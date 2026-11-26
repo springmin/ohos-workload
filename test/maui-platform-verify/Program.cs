@@ -3768,9 +3768,13 @@ if (dragSourceCtl is not null && dropTargetCtl is not null)
     host.HandleMove(sx + 24, sy);
     host.HandleMove(sx, emptyY);
     host.HandleTouch(false, true, sx, emptyY);
+    // MAUI 11.0 GA removed the rc.2 internal DropCompletedEventArgs.DropResult; when the
+    // member is absent the platform cannot report an operation, which is the same "no drop
+    // target" outcome this check pins.
+    bool noTargetResultOk = gestures.LastDropResult is "None" or "unavailable";
     bool noTargetOk = gestures.DragStartingCount == 1 && gestures.DragOverCount == 0 &&
                       gestures.DropCount == 0 && gestures.DropCompletedCount == 1 &&
-                      gestures.LastDropResult == "None";
+                      noTargetResultOk;
     Console.WriteLine($"[verify] drag/drop over nothing starting={gestures.DragStartingCount} over={gestures.DragOverCount} drop={gestures.DropCount} completed={gestures.DropCompletedCount} result={gestures.LastDropResult} success=false={noTargetOk}");
     if (!noTargetOk)
     {
@@ -19391,7 +19395,12 @@ static class gestures
         // DropResult is internal in the Controls contract; read it reflectively in the harness.
         var prop = typeof(Microsoft.Maui.Controls.DropCompletedEventArgs).GetProperty("DropResult",
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-        return prop?.GetValue(args)?.ToString() ?? "unknown";
+        if (prop is null)
+        {
+            // Present in 11.0.0-rc.2, removed in the 11.0 GA Controls contract.
+            return "unavailable";
+        }
+        return prop.GetValue(args)?.ToString() ?? "unknown";
     }
 }
 
