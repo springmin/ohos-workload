@@ -7772,6 +7772,10 @@ static string? FindHostSource(string relativePath)
 {
     var roots = new List<string?>
     {
+        // A CI-built verify.dll embeds the build machine's MauiSliceDir; when the
+        // binary runs on the gate host that path is gone. Prefer the slice the gate
+        // checked out next to the workload so the source-contract checks still run.
+        Environment.GetEnvironmentVariable("MAUI_SLICE_DIR"),
         Environment.GetEnvironmentVariable("OHOS_WORKLOAD_ROOT"),
         Environment.GetEnvironmentVariable("OHOS_HOST_SRC"),
         AppContext.BaseDirectory,
