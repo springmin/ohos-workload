@@ -19228,9 +19228,10 @@ if (!bsDefaultsOk)
 // a direct LibraryImport call whose DllNotFound/EntryPointNotFound miss is cached (-1). This pin
 // scans the compiled slice directory (the same top-level *.cs glob as verify.csproj) for the
 // `NativeLibrary.` API marker; the prose mentions of the retired family stay allowed.
-string preprobeSliceDir = typeof(TestApp).Assembly
-    .GetCustomAttributes<AssemblyMetadataAttribute>()
-    .FirstOrDefault(a => a.Key == "MauiSliceDir")?.Value ?? string.Empty;
+string preprobeSliceDir = Environment.GetEnvironmentVariable("MAUI_SLICE_DIR")
+    ?? typeof(TestApp).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>()
+        .FirstOrDefault(a => a.Key == "MauiSliceDir")?.Value ?? string.Empty;
 string[] preprobeSliceFiles = Directory.Exists(preprobeSliceDir)
     ? Directory.GetFiles(preprobeSliceDir, "*.cs")
     : Array.Empty<string>();
