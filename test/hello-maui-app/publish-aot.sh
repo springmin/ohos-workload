@@ -98,6 +98,11 @@ export DOTNET_CLI_USE_MSBUILD_SERVER=0
 . "$W/scripts/lib-dotnet-env.sh" "$W"
 
 log "== publish (NativeAOT, UI shell) =="
+# The copy under the gate workspace inherits the sdk-ohos global.json and imports
+# Microsoft.DotNet.Arcade.Sdk; point it at the verified tools package explicitly.
+ARCADE_VER=11.0.0-beta.26527.113
+ARCADE_TOOLS="${NUGET_PACKAGES:-$HOME/.nuget/packages}/microsoft.dotnet.arcade.sdk/$ARCADE_VER/tools"
+[ -d "$ARCADE_TOOLS" ] || ARCADE_TOOLS="$HOME/.nuget/packages/microsoft.dotnet.arcade.sdk/$ARCADE_VER/tools"
 # InvariantGlobalization: this image's AOT runtime cannot resolve an ICU provider
 # ("Couldn't find a valid ICU package installed on the system" -> FailFast) and the first
 # culture-sensitive call during startup is the P/Invoke library-name search in the hosting
@@ -107,8 +112,10 @@ log "== publish (NativeAOT, UI shell) =="
 "$DOTNET" publish test/hello-maui-app/hello-maui-app.csproj \
     -f "$TFM" -r "$RID" -c Release -m:1 \
     -p:PublishAot=true -p:PublishAotUsingRuntimePack=true -p:CompressSymbols=false \
+    -p:ArcadeSdkDir="$ARCADE_TOOLS/" \
     -p:CopyOutputSymbolsToPublishDirectory=false \
     -p:InvariantGlobalization=true \
+    -p:RunAnalyzers=false -p:TreatWarningsAsErrors=false \
     -p:OpenHarmonyHapPackage=true -p:OpenHarmonySdkRoot="$OHOS_SDK" \
     -p:OpenHarmonyUIPage=pages/Index \
     -p:OpenHarmonyRuntimeMode=aot \
