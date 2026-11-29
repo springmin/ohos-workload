@@ -41,5 +41,11 @@ if ! "$HDC" shell hilog -x 2>/dev/null | grep -q 'plain-hap-probe managed start'
     exit 1
 fi
 PID="$("$HDC" shell pidof "$BUNDLE" 2>/dev/null | tr -d '\r' | head -1)"
-[ -n "$PID" ] || { echo "ERROR: plain HAP process not running" >&2; exit 1; }
-echo "plain HAP managed start OK (pid=$PID)"
+# The probe returns from Main, so the host may reap the process after the
+# managed-start line. The hilog assertion above is the startup contract; keep
+# the pid as informational instead of failing a slow/reaped process.
+if [ -n "$PID" ]; then
+    echo "plain HAP managed start OK (pid=$PID)"
+else
+    echo "plain HAP managed start OK (process exited after logging; hilog assertion passed)"
+fi
