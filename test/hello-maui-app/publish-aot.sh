@@ -77,7 +77,9 @@ log "MemAvailable=${AVAIL_KB}kB ok"
 
 i=0
 while [ "$i" -lt 30 ]; do
-    if ! ps -eo args | grep -E 'ninja|cmake|clang\+\+|hvigor|dotnet (build|publish|restore)|ilc ' | grep -v grep >/dev/null; then
+    # hvigor/ArkTS daemons are ignored: they are not NativeAOT compilers, and
+    # a shared host may have an unrelated HAP build running.
+    if ! ps -eo args | grep -E 'ninja|cmake|clang\+\+|dotnet (build|publish|restore)|ilc ' | grep -v grep >/dev/null; then
         log "GUARD-CLEAR after ${i} min at $(date '+%H:%M:%S')"
         break
     fi
