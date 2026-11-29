@@ -67,6 +67,10 @@
 #                  startWindow*Id), resources.index/resources/** are STORED with no directory
 #                  entries, and the default feature set declares INTERNET with reason/usedScene.
 #                  Same conditions as T9 (OHOS_SDK_ROOT + OpenHarmony-enabled dotnet).
+#   T15 plain HAP  the active pack defaults a plain app to OpenHarmonyUIPage=pages/Index and the
+#                  UI ArkTS shell; OpenHarmonyHeadless=true or an explicit shell keeps the
+#                  headless route; a page paired with the headless shell fails the build with
+#                  the blank-page root cause named.
 #
 # The fixture imports the real pack targets (so the UsingTask under test is the shipped one) and
 # calls the task directly. Needs a dotnet SDK; when dotnet is unavailable the functional half is
@@ -1174,19 +1178,19 @@ section "T12 ArkTS shell bundle gate"
 if ! command -v "$DOTNET" >/dev/null 2>&1 || [ -z "${FIX:-}" ]; then
     skip_ "T12 needs the T2/T3 dotnet fixture"
 else
-    run_shell_gate() { # <log> <bundle> <ui-page|-> <explicit-abc>
-        _log="$1"; _bundle="$2"; _page="$3"; _abc="$4"
+    run_shell_gate() { # <log> <bundle> <ui-page|-> <explicit-abc> [extra msbuild args...]
+        _log="$1"; _bundle="$2"; _page="$3"; _abc="$4"; shift 4
         _args="-p:TargetPlatformIdentifier=openharmony -p:OpenHarmonyHapPackage=true -p:OpenHarmonyBundleName=$_bundle"
         [ "$_page" = "-" ] || _args="$_args -p:OpenHarmonyUIPage=$_page"
         [ -z "$_abc" ] || _args="$_args -p:OpenHarmonyArktsModulesAbc=$_abc"
-        ( cd "$FIX" && "$DOTNET" msbuild fixture.proj -t:_OpenHarmonyValidateArktsShellBundle -nologo -v:m $_args ) > "$WORK/$_log.log" 2>&1
+        ( cd "$FIX" && "$DOTNET" msbuild fixture.proj -t:_OpenHarmonyValidateArktsShellBundle -nologo -v:m $_args "$@" ) > "$WORK/$_log.log" 2>&1
     }
     run_shell_gate T12-ui com.example.other pages/Index ""; rc=$?
     assert_rc 1 $rc "T12 a custom UI bundle without an explicit shell fails"
     grep -qF 'bundled ArkTS UI shell was compiled for bundle' "$WORK/T12-ui.log"         && pass_ "T12 the UI failure names the bundled shell bundle"         || fail_ "T12 the UI failure does not name the bundled shell bundle"
     grep -qF "ARKTS_SHELL_BUNDLE_NAME='com.example.other'" "$WORK/T12-ui.log"         && pass_ "T12 the UI failure prints the per-bundle rebuild command"         || fail_ "T12 the UI failure does not print the rebuild command"
 
-    run_shell_gate T12-headless com.example.other - ""; rc=$?
+    run_shell_gate T12-headless com.example.other - "" -p:OpenHarmonyHeadless=true; rc=$?
     assert_rc 1 $rc "T12 a custom headless bundle without an explicit shell fails"
     grep -qF 'bundled ArkTS headless shell was compiled for bundle' "$WORK/T12-headless.log"         && pass_ "T12 the headless failure names the bundled shell bundle"         || fail_ "T12 the headless failure does not name the bundled shell bundle"
     grep -qF "ARKTS_SHELL_VARIANT=headless" "$WORK/T12-headless.log"         && pass_ "T12 the headless failure prints the headless rebuild command"         || fail_ "T12 the headless failure does not print the headless rebuild command"
@@ -1327,6 +1331,75 @@ import json, sys
 doc = json.load(open(sys.argv[1]))
 assert doc == {'mode': 'both', 'systemCaDir': '/system/etc/security/certificates'}, doc
 PY
+fi
+
+
+# ---- T15: plain-HAP default UI shell + fail-closed -----------------------------------
+# A plain app (no OpenHarmonyUIPage, no ets shell) must get the host-starting UI page by
+# default; headless callers must opt in (OpenHarmonyHeadless=true or an explicit shell).
+# A page paired with the headless shell is the blank-page root cause and must fail closed.
+section "T15 plain-HAP default UI shell + fail-closed"
+PACK_ACTIVE="$W/packs/Microsoft.OpenHarmony.Sdk/1.0.0"
+if ! command -v "$DOTNET" >/dev/null 2>&1; then
+    skip_ "T15 needs dotnet"
+elif [ ! -f "$PACK_ACTIVE/targets/OpenHarmony.Hap.targets" ]; then
+    skip_ "T15 needs the active 1.0.0 pack targets"
+else
+    T15="$WORK/T15"
+    rm -rf "$T15"; mkdir -p "$T15"
+    cat > "$T15/plain.proj" <<EOF
+<Project>
+  <PropertyGroup>
+    <TargetPlatformIdentifier>openharmony</TargetPlatformIdentifier>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyBundleName>mauidemo.dotnet.springmin.com</OpenHarmonyBundleName>
+    <_OpenHarmonySdkPackDir>$PACK_ACTIVE/</_OpenHarmonySdkPackDir>
+    <MicrosoftNETBuildTasksAssembly>\$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll</MicrosoftNETBuildTasksAssembly>
+  </PropertyGroup>
+  <Import Project="$PACK_ACTIVE/targets/OpenHarmony.Hap.targets" />
+  <Target Name="Dump" DependsOnTargets="_OpenHarmonyValidatePlainUIShell">
+    <WriteLinesToFile File="\$(MSBuildProjectDirectory)/props.txt"
+                      Lines="ui=\$(OpenHarmonyUIPage);abc=\$(OpenHarmonyArktsModulesAbc);headless=\$(OpenHarmonyHeadless)"
+                      Overwrite="true" />
+  </Target>
+</Project>
+EOF
+    run_plain() { # <log> [extra msbuild args...]
+        _pl_log="$1"; shift
+        ( cd "$T15" && "$DOTNET" msbuild plain.proj -t:Dump -nologo -v:m "$@" ) > "$WORK/$_pl_log.log" 2>&1
+    }
+    plain_props() { tr ';' '\n' < "$T15/props.txt" 2>/dev/null; }
+
+    run_plain T15-default; rc=$?
+    assert_rc 0 $rc "T15 a plain HAP without a page/shell builds"
+    plain_props | grep -qx 'ui=pages/Index' \
+        && pass_ "T15 the default page is pages/Index" \
+        || fail_ "T15 the default page is not pages/Index ($(plain_props | tr '\n' ' '))"
+    plain_props | grep -q 'abc=.*/templates/ets/modules.ui.abc$' \
+        && pass_ "T15 the default page selects the UI ArkTS shell" \
+        || fail_ "T15 the default page did not select the UI shell"
+
+    run_plain T15-headless -p:OpenHarmonyHeadless=true; rc=$?
+    assert_rc 0 $rc "T15 an explicit headless caller builds"
+    plain_props | grep -qx 'ui=' \
+        && pass_ "T15 headless leaves OpenHarmonyUIPage empty" \
+        || fail_ "T15 headless still defaults a UI page"
+    plain_props | grep -q 'abc=.*/templates/ets/modules.abc$' \
+        && pass_ "T15 headless keeps the headless shell" \
+        || fail_ "T15 headless did not keep the headless shell"
+
+    run_plain T15-explicit -p:OpenHarmonyArktsModulesAbc="$PACK_ACTIVE/templates/ets/modules.abc"; rc=$?
+    assert_rc 0 $rc "T15 an explicit headless shell (no page) builds"
+    plain_props | grep -qx 'ui=' \
+        && pass_ "T15 an explicit shell leaves the page unset" \
+        || fail_ "T15 an explicit shell was overridden by the default page"
+
+    run_plain T15-headless-page -p:OpenHarmonyUIPage=pages/Index \
+        -p:OpenHarmonyArktsModulesAbc="$PACK_ACTIVE/templates/ets/modules.abc"; rc=$?
+    assert_rc 1 $rc "T15 a page paired with the headless shell fails closed"
+    grep -qF 'OpenHarmonyUIPage requires the UI ArkTS shell' "$WORK/T15-headless-page.log" \
+        && pass_ "T15 the failure names the headless-shell mismatch" \
+        || fail_ "T15 the failure does not name the headless-shell mismatch"
 fi
 
 log "checks: $CHECKS, failed: $FAILED, skipped: $SKIP"

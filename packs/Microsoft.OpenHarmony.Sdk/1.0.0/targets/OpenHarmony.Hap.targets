@@ -116,7 +116,11 @@
     <!-- UI builds: point OpenHarmonyArktsModulesAbc at a modules.abc produced by the ArkTS
          toolchain (ets-loader/hvigor or DevEco Studio, which compiles both the ability and
          the ArkUI pages), and set OpenHarmonyUIPage to the page record (e.g. pages/Index).
-         The headless shell (this pack's template) is used when the property is empty. -->
+         Plain apps get the host-starting UI page (pages/Index) by default; a truly
+         headless caller sets OpenHarmonyHeadless=true (or points
+         OpenHarmonyArktsModulesAbc at its own shell) and keeps the headless shell. -->
+    <OpenHarmonyHeadless Condition=" '$(OpenHarmonyHeadless)' == '' ">false</OpenHarmonyHeadless>
+    <OpenHarmonyUIPage Condition=" '$(OpenHarmonyUIPage)' == '' and '$(OpenHarmonyHeadless)' != 'true' and '$(OpenHarmonyArktsModulesAbc)' == '' ">pages/Index</OpenHarmonyUIPage>
     <OpenHarmonyUIPage Condition=" '$(OpenHarmonyUIPage)' == '' "></OpenHarmonyUIPage>
     <!-- OpenSSL trust-store policy (see docs/openharmony-hap-packaging.md "CA trust"): the
          packaging writes trust.json + trust-ca.pem into the payload, and the native host applies
@@ -753,6 +757,24 @@
        publish copy and before the hap staging by listing them in OpenHarmonyAfterPublishDependsOn
        (e.g. a custom asset staging target). The staged libs are re-signed below, after the payload
        staging and before the zip, so the .codesign pass always covers the final libs/<abi>/ tree. -->
+  <!-- Plain HAPs must either get the default host-starting UI page or opt into
+       the headless shell explicitly. A page without the UI shell (headless template
+       or a missing template) is a fail-closed build error instead of a blank page. -->
+  <Target Name="_OpenHarmonyValidatePlainUIShell"
+          BeforeTargets="_OpenHarmonyStageHap;_OpenHarmonyPackHap"
+          DependsOnTargets="_OpenHarmonyValidateBundleName"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(OpenHarmonyHapPackage)' == 'true' ">
+    <PropertyGroup>
+      <_OpenHarmonyTemplatesDir>$(_OpenHarmonySdkPackDir)templates/</_OpenHarmonyTemplatesDir>
+    </PropertyGroup>
+    <Error Condition=" '$(OpenHarmonyHeadless)' != 'true' and '$(OpenHarmonyUIPage)' == '' and '$(OpenHarmonyArktsModulesAbc)' == '' "
+           Text="Plain OpenHarmony HAP has no UI page. Set -p:OpenHarmonyUIPage=pages/Index (UI shell), -p:OpenHarmonyHeadless=true (headless shell), or point OpenHarmonyArktsModulesAbc at your own shell." />
+    <Error Condition=" '$(OpenHarmonyUIPage)' != '' and !Exists('$(_OpenHarmonyTemplatesDir)ets/modules.ui.abc') "
+           Text="OpenHarmonyUIPage is set but the platform SDK pack has no UI ArkTS shell ($(_OpenHarmonyTemplatesDir)ets/modules.ui.abc)." />
+    <Error Condition=" '$(OpenHarmonyUIPage)' != '' and $([System.String]::Copy('$(OpenHarmonyArktsModulesAbc)').EndsWith('/templates/ets/modules.abc')) "
+           Text="OpenHarmonyUIPage requires the UI ArkTS shell, but OpenHarmonyArktsModulesAbc points at the headless shell. Set OpenHarmonyArktsModulesAbc to modules.ui.abc or a UI shell built for this bundle." />
+  </Target>
+
   <Target Name="_OpenHarmonyStageHap"
           AfterTargets="Publish"
           DependsOnTargets="$(OpenHarmonyAfterPublishDependsOn);_OpenHarmonyDetectToolchain;_OpenHarmonyResolveHapStageDir;_OpenHarmonyStageBlazorAssets;_OpenHarmonyStageHybridWebViewScript;_OpenHarmonyStageWasmSite;_OpenHarmonyResolvePermissions"

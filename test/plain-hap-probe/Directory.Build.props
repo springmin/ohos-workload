@@ -1,0 +1,3 @@
+<Project>
+  <!-- Keep the workload repository build props out of this device test app. -->
+</Project>
