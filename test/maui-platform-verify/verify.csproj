@@ -7,6 +7,12 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- This harness compiles the foreign maui-ohos platform slice from source. That
+         slice's own .editorconfig escalates shipping-code analyzers (e.g. CA5394) to
+         errors, which makes the r3 runtime gate depend on a foreign repo's analyzer
+         policy. The gate verifies platform behavior, not that policy; run analyzers off
+         here so a slice policy change cannot fail the release gate. -->
+    <RunAnalyzers>false</RunAnalyzers>
   </PropertyGroup>
   <ItemGroup>
     <!-- The R2b drift assertion walks up from the slice directory to find the native host source
