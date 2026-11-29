@@ -41,18 +41,18 @@
     <KnownFrameworkReference Update="Microsoft.AspNetCore.App"
                               RuntimePackRuntimeIdentifiers="%(RuntimePackRuntimeIdentifiers);openharmony-arm64"
                               TargetingPackVersion="11.0.0"
-                              DefaultRuntimeFrameworkVersion="11.0.0"
-                              LatestRuntimeFrameworkVersion="11.0.0" />
+                              DefaultRuntimeFrameworkVersion="11.0.1"
+                              LatestRuntimeFrameworkVersion="11.0.1" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
     <!-- Version-only TargetFramework: this item only exists for openharmony projects. -->
     <KnownFrameworkReference Include="Microsoft.OpenHarmony"
                               TargetFramework="net11.0"
                               RuntimeFrameworkName="Microsoft.OpenHarmony"
-                              DefaultRuntimeFrameworkVersion="1.0.0-preview.32"
-                              LatestRuntimeFrameworkVersion="1.0.0-preview.32"
+                              DefaultRuntimeFrameworkVersion="1.0.0"
+                              LatestRuntimeFrameworkVersion="1.0.0"
                               TargetingPackName="Microsoft.OpenHarmony.Ref.$(TargetPlatformVersion)"
-                              TargetingPackVersion="1.0.0-preview.32"
+                              TargetingPackVersion="1.0.0"
                               RuntimePackNamePatterns="Microsoft.OpenHarmony.Runtime.$(TargetPlatformVersion).**RID**"
                               RuntimePackRuntimeIdentifiers="openharmony-arm64"
                               />

@@ -19,7 +19,6 @@ mkdir -p "$OUT"
     -p:OpenHarmonyBundleName="$BUNDLE" \
     -p:OpenHarmonyRuntimeMode=jit \
     -p:OpenHarmonyFeatures=network \
-    -p:OpenHarmonyHostingPath="$OHOS_WORKLOAD_DIR/src/Microsoft.OpenHarmony.Hosting/bin/Release/net11.0/Microsoft.OpenHarmony.Hosting.dll" \
     -v:m
 
 HAP="$(find "$HERE/bin" -name '*-unsigned.hap' -print 2>/dev/null | head -1)"

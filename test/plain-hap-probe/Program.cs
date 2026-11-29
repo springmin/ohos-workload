@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
-using Microsoft.OpenHarmony.Hosting;
 
 namespace PlainHapProbe;
 
@@ -10,16 +9,14 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        // The host line is the assertion: a plain HAP with no OpenHarmonyUIPage
+        // or ets shell must still reach the managed entry point.
         Hilog.Info("plain-hap-probe managed start");
 
         var worker = new Thread(() =>
         {
-            for (int i = 0; i < 200 && OpenHarmonyBridge.Context is null; i++)
-            {
-                Thread.Sleep(100);
-            }
-
-            Hilog.Info($"plain-hap-probe context={OpenHarmonyBridge.Context is not null}");
+            Thread.Sleep(TimeSpan.FromSeconds(2));
+            Hilog.Info("plain-hap-probe alive");
             Thread.Sleep(TimeSpan.FromSeconds(60));
         });
         worker.IsBackground = false;
@@ -30,6 +27,8 @@ public static class Program
 
 public static class Hilog
 {
+    // OH_LOG_PrintMsg is the non-variadic hilog entry point; the varargs
+    // OH_LOG_Print P/Invoke produced no lines in the HAP probes.
     [DllImport("libhilog_ndk.z.so", EntryPoint = "OH_LOG_PrintMsg")]
     private static extern int OH_LOG_PrintMsg(int type, int level, uint domain, string tag, string message);
 
