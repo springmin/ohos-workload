@@ -16,6 +16,10 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
+    <!-- The release gate must not depend on nuget.org reachability: all build
+         packages are already in the host cache, and NuGet's audit source
+         lookup hangs on the device runner's blocked egress. -->
+    <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
     <!-- CA1418: 'openharmony' is not one of the analyzer's built-in platform names yet. Declare
