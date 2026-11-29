@@ -147,6 +147,10 @@
     <OpenHarmonyStaticOpenSsl Condition=" '$(OpenHarmonyStaticOpenSsl)' == '' ">false</OpenHarmonyStaticOpenSsl>
     <OpenHarmonyStaticOpenSslDir Condition=" '$(OpenHarmonyStaticOpenSslDir)' == '' "></OpenHarmonyStaticOpenSslDir>
     <OpenHarmonyStaticCryptoArchive Condition=" '$(OpenHarmonyStaticCryptoArchive)' == '' "></OpenHarmonyStaticCryptoArchive>
+    <!-- AOT link validation: a real AOT library must link the runtime native
+         archive (no undefined SystemNative_*) and export openharmony_app_main.
+         Tests with synthetic non-ELF fixtures can opt out. -->
+    <OpenHarmonyValidateAotAppLibrary Condition=" '$(OpenHarmonyValidateAotAppLibrary)' == '' ">true</OpenHarmonyValidateAotAppLibrary>
     <!-- Deep links / app links (see "Deep links / activation" in the packaging doc):
          OpenHarmonyAppLinkHosts is the ';'-separated https host allow-list (for example
          "example.com;www.example.com"). One property feeds both declaration sides of the P2c
@@ -589,6 +593,7 @@
        tools/Microsoft.OpenHarmony.Tasks.dll, so the pack is self-contained and does not need an
        OpenHarmony-patched .NET SDK. -->
   <UsingTask TaskName="OpenHarmonyCodesign" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
+  <UsingTask TaskName="OpenHarmonyValidateAotLibrary" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
 
   <!-- Feature permissions (see "Feature permissions" in the packaging doc): the single feature
        -> permission matrix, the request-point scan over the shell sources and the validation.
@@ -732,6 +737,9 @@
            Text="OpenHarmonyRuntimeMode '$(OpenHarmonyRuntimeMode)' is not a runtime mode: use jit (the default), aot or interp. See &quot;Runtime mode switch&quot; in docs/openharmony-hap-packaging.md." />
     <Error Condition=" '$(OpenHarmonyRuntimeMode)' == 'aot' and !Exists('$(_OpenHarmonyRuntimeModePublishDir)$(_OpenHarmonyRuntimeModeAotLibName)') "
            Text="OpenHarmonyRuntimeMode=aot requires the NativeAOT application library $(_OpenHarmonyRuntimeModeAotLibName) in the publish payload ('$(_OpenHarmonyRuntimeModePublishDir)'); publish the AOT variant (-p:PublishAot=true -p:PublishAotUsingRuntimePack=true -p:NativeLib=Shared, the aot-haps build) or set OpenHarmonyRuntimeMode=jit. See &quot;Runtime mode switch&quot; in docs/openharmony-hap-packaging.md." />
+    <OpenHarmonyValidateAotLibrary
+        Condition=" '$(OpenHarmonyRuntimeMode)' == 'aot' and '$(OpenHarmonyValidateAotAppLibrary)' == 'true' and Exists('$(_OpenHarmonyRuntimeModePublishDir)$(_OpenHarmonyRuntimeModeAotLibName)') "
+        LibraryPath="$(_OpenHarmonyRuntimeModePublishDir)$(_OpenHarmonyRuntimeModeAotLibName)" />
     <Error Condition=" '$(OpenHarmonyInterpreterPack)' != '' and '$(OpenHarmonyRuntimeMode)' != 'interp' "
            Text="OpenHarmonyInterpreterPack '$(OpenHarmonyInterpreterPack)' is only meaningful with OpenHarmonyRuntimeMode=interp (got '$(OpenHarmonyRuntimeMode)'): it replaces the runtime natives the jit/aot launch shapes resolve from the publish payload." />
     <ItemGroup>

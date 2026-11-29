@@ -702,7 +702,7 @@ PY
         || fail_ "T7 the aot error does not point at the AOT publish flags"
 
     rm -rf "$RF/stage"
-    run_mode ModeAot -p:OpenHarmonyRuntimeMode=aot -p:PublishDir="$RF/publish"
+    run_mode ModeAot -p:OpenHarmonyRuntimeMode=aot -p:PublishDir="$RF/publish" -p:OpenHarmonyValidateAotAppLibrary=false
     assert_rc 0 $? "T7 aot with the application library stages"
     [ "$(mode_marker)" = "aot" ] && pass_ "T7 the aot marker is runtime-mode.txt=aot" \
                                   || fail_ "T7 the aot marker is '$(mode_marker)'"
