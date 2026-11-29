@@ -34,8 +34,19 @@ SIGNED="$OUT/plain-hap-probe.hap"
 "$HDC" install -r "$SIGNED"
 "$HDC" shell hilog -r >/dev/null 2>&1 || true
 "$HDC" shell aa start -a EntryAbility -b "$BUNDLE" >/dev/null 2>&1 || true
-sleep 5
-if ! "$HDC" shell hilog -x 2>/dev/null | grep -q 'plain-hap-probe managed start'; then
+# Cold start can exceed 5 s on the device runner under load; poll instead of
+# assuming a fixed delay.
+_started=0
+i=0
+while [ "$i" -lt 30 ]; do
+    if "$HDC" shell hilog -x 2>/dev/null | grep -q 'plain-hap-probe managed start'; then
+        _started=1
+        break
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+if [ "$_started" != 1 ]; then
     echo "ERROR: plain HAP did not start the managed host (default UI page/shell)" >&2
     "$HDC" shell hilog -x 2>/dev/null | tail -40 >&2 || true
     exit 1
