@@ -28,6 +28,11 @@
          BlazorWebView package reference; the demo needs both or a BlazorWebView control has no
          OpenHarmony handler and renders nothing. -->
     <DefineConstants>$(DefineConstants);OPENHARMONY_BLAZOR_WEBVIEW</DefineConstants>
+    <!-- This app compiles the foreign maui-ohos platform slice from source. That
+         slice's own .editorconfig escalates shipping-code analyzers (e.g. CA5394) to
+         errors; the demo is a runtime/device test, not shipping slice code, so keep
+         analyzer policy out of its build (matching the root warnings policy). -->
+    <RunAnalyzers>false</RunAnalyzers>
     <!-- S1/#app mount (SAMPLE-FIX): the same opt-in as hello-maui-razor. Microsoft.AspNetCore.
          Components.WebView's JsonSerializerOptionsProvider only adds its reflection type-info
          resolver when JsonSerializer.IsReflectionEnabledByDefault is true, and the .NET SDK turns
