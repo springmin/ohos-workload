@@ -340,7 +340,14 @@ cross-compile for OpenHarmony and expects a host OpenSSL installation).
 
 The runtime pack's `libSystem.Security.Cryptography.Native.OpenSsl.a` is the **dlopen shim**
 archive: it stays the default so ordinary NativeAOT apps can load a shared OpenSSL from the
-payload. A static app must use a **direct** archive (no `opensslshim.c.o`, direct `SSL_*`/
+payload.
+**Do not add a bare `LinkerArg` item to an app project.** On the OpenHarmony SDK a project-level
+`LinkerArg` item replaces the SDK's own `@(NativeLibrary)` link arguments, so `libSystem.Native.a`
+is not linked and the AOT app library ends up with undefined `SystemNative_*` symbols; the host
+then cannot `dlopen` it and silently falls back to the JIT route. Use `ExtraLinkerArg` for custom
+linker flags. The release gate asserts that the AOT app library has no undefined `SystemNative_*`
+and exports `openharmony_app_main`.
+ A static app must use a **direct** archive (no `opensslshim.c.o`, direct `SSL_*`/
 `X509_*`/`EVP_*` calls) and link the matching static OpenSSL libraries. Build that archive and
 stage the three files with:
 
