@@ -267,6 +267,23 @@
       <LinkerArg Include="-Wl,-Bdynamic" />
     </ItemGroup>
     <Message Importance="high" Text="OpenHarmony: NativeAOT static OpenSSL: replaced the pack crypto shim with $(_OpenHarmonyStaticCryptoArchivePath); static libssl.a/libcrypto.a from $(_OpenHarmonyStaticOpenSslDirNormalized)" />
+    <!-- LinkNative's up-to-date check only compares file timestamps, and the direct crypto
+         archive can be older than a previously shim-linked app .so. Removing the app binary
+         forces the link whenever static OpenSSL is requested. -->
+    <Delete Files="$(NativeBinary)" Condition=" '$(NativeBinary)' != '' " />
+    <MakeDir Directories="$(NativeIntermediateOutputPath)" Condition=" '$(NativeIntermediateOutputPath)' != '' " />
+    <Touch Files="$(NativeIntermediateOutputPath)static-openssl.marker"
+           AlwaysCreate="true"
+           Condition=" '$(NativeIntermediateOutputPath)' != '' " />
+  </Target>
+
+  <!-- Turning static OpenSSL back off must also relink: the app .so from the previous static
+       build is newer than the pack's shim archive, so LinkNative would otherwise keep it. -->
+  <Target Name="_OpenHarmonyResetStaticOpenSslLink"
+          BeforeTargets="LinkNative"
+          Condition=" '$(OpenHarmonyStaticOpenSsl)' != 'true' and '$(PublishAot)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(NativeIntermediateOutputPath)' != '' and Exists('$(NativeIntermediateOutputPath)static-openssl.marker') ">
+    <Delete Files="$(NativeIntermediateOutputPath)static-openssl.marker;$(NativeBinary)" />
+    <Message Importance="high" Text="OpenHarmony: NativeAOT static OpenSSL disabled: removed the previous static app binary to force a shim relink" />
   </Target>
 
   <!-- Remove the shared crypto natives from the publish directory before the HAP staging

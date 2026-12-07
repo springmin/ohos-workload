@@ -1,0 +1,8 @@
+@* Rendered through HtmlRenderer by /blazor/render; the Blazor Server hub itself
+   is mapped at /blazor and checked through its negotiate endpoint. *@
+<p id="blazor">Hello, @Name from Blazor Server on OpenHarmony!</p>
+
+@code {
+    [Parameter]
+    public string Name { get; set; } = "world";
+}

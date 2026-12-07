@@ -1,0 +1,4 @@
+<Project>
+  <!-- Intentionally empty: this device test app defines its own properties and
+       must not inherit the repository's build props. -->
+</Project>

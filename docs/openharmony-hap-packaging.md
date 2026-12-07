@@ -391,6 +391,16 @@ expiry/trust-chain, TLS 1.3, public HTTPS and the custom-root/negative controls 
 `failures=0`. The OpenSSL archives are not part of the SDK pack; distributing an app built this
 way carries the OpenSSL license and the provider's own redistribution obligations.
 
+The switch is incremental-build aware: `NativeAOT`'s `LinkNative` target only compares file
+timestamps, so a `.so` linked with the pack shim can be newer than the direct archive and would
+otherwise survive a static publish unchanged. `_OpenHarmonyPrepareStaticOpenSsl` adds the direct
+archive to `NativeLibrary` (a `LinkNative` input) and deletes the app binary before the link;
+`_OpenHarmonyResetStaticOpenSslLink` deletes the binary again when static OpenSSL is turned back
+off. This matters in practice: a shim-linked AOT app on OpenHarmony aborts on the first
+WebSocket handshake because SHA-1 initializes the crypto shim, which tries to dlopen the absent
+`libssl.so.3`. The device round on 2026-12-08 (HAD-W32) passed `/ws`, QUIC and HTTP/3 only after
+the app was relinked with the static archive.
+
 ## Runtime mode kits
 
 `scripts/make-mode-kit.sh` builds the three switch shapes of one project into per-mode
@@ -1827,11 +1837,15 @@ per-project switches:
 Consumer effect: `dotnet restore` and `dotnet publish -r openharmony-arm64` work out of the box
 for projects that pull AspNetCore in transitively; `test/hello-maui-app` no longer carries the
 `DisableTransitiveFrameworkReferenceDownloads` workaround. A transitive framework pack is
-downloaded for restore but not staged into the app output (the demo payload is unchanged); a
-*direct* `FrameworkReference` would stage the linux-musl-arm64 shared framework, so apps that
-actually host ASP.NET Core on the device still wait for the openharmony-native AspNetCore runtime
-pack (aspnetcore-ohos). A clean machine downloads the two RC1 GA packs once; for an offline
-build pre-seed them, e.g.:
+downloaded for restore but not staged into the app output (the demo payload is unchanged).
+
+Workload 1.0.6 and later carry `Microsoft.AspNetCore.App.Runtime.openharmony-arm64` **11.0.1**
+and the KFR above maps `openharmony-arm64`, so a direct `Microsoft.NET.Sdk.Web` HAP now stages
+the OpenHarmony ASP.NET Core assemblies. `test/hello-web` is the device test: it publishes the
+Web SDK HAP, starts Kestrel on loopback, and checks `/health` over `hdc fport`. The RC1 pin text
+and commands below are retained as historical bootstrap notes; a clean machine for the current
+band resolves the 11.0.1 pack from the workload/feed. For an offline build pre-seed the packs,
+e.g.:
 
 ```sh
 curl -fL -o Microsoft.AspNetCore.App.Ref.11.0.0-rc.1.26425.128.nupkg \

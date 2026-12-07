@@ -21,6 +21,12 @@
     <SupportedOSPlatformVersion Condition=" '$(SupportedOSPlatformVersion)' != '' and !$(SupportedOSPlatformVersion.Contains('.')) ">$(SupportedOSPlatformVersion).0</SupportedOSPlatformVersion>
     <!-- Host model: the .hap host, not a classic apphost. -->
     <UseAppHost Condition=" '$(UseAppHost)' == '' ">false</UseAppHost>
+    <!-- The HAP sandbox's address-space limit rejects server GC's 256 GiB virtual reservation
+         before CoreCLR starts (GC heap initialization 0x8007000E). Workstation GC is the only
+         usable mode on this platform; this also covers ASP.NET Core/Web SDK projects whose
+         default is server GC. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <!-- No openharmony apphost pack exists; the .hap host loads hostfxr. ResolveAppHosts still
          emitted apphost PackageDownloads for every RID in RuntimeIdentifiers (e.g. a restore
          with -r, where the SDK maps openharmony-arm64 to the linux-musl apphost pack at an
@@ -65,4 +71,9 @@
        different path cannot duplicate them). -->
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenHarmony.PlatformItems.targets"
           Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' " />
+
+  <!-- Note: the Web/Worker SDK sets ServerGarbageCollection=true after this file is evaluated.
+       A Web app on OpenHarmony must set ServerGarbageCollection=false in its project; the
+       property above remains the default for non-Web manifests. Server GC's 256 GiB virtual
+       reservation fails in the HAP sandbox before CoreCLR starts (0x8007000E). -->
 </Project>

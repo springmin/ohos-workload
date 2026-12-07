@@ -1,0 +1,4 @@
+<Project>
+  <!-- Intentionally empty: hello-web.csproj sets its own GC and AOT properties;
+       the shared test-tree defaults do not apply here. -->
+</Project>

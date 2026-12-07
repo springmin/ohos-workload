@@ -1,0 +1,10 @@
+<Project>
+  <!-- OpenHarmony apps run inside the HAP sandbox's address-space limit. Server GC reserves
+       256 GiB of virtual address space before CoreCLR starts and fails with 0x8007000E, so
+       every test app (including ASP.NET Core/Web projects whose SDK sets
+       ServerGarbageCollection=true after this file's props) must use workstation GC. -->
+  <PropertyGroup Condition="'$(TargetPlatformIdentifier)' == 'openharmony'">
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+</Project>

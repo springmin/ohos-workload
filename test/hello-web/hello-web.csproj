@@ -1,0 +1,102 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-openharmony26.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <!-- The project name has a hyphen; the Razor component generator derives its
+         namespace from RootNamespace, so keep it aligned with the C# namespace. -->
+    <RootNamespace>HelloWeb</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Required on OHOS: the HAP sandbox's address-space limit rejects server GC's 256 GiB
+         virtual reservation before CoreCLR starts (GC initialization 0x8007000E). The Web SDK
+         sets ServerGarbageCollection=true after the workload's early property, so the app must
+         override it here. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- The run-device harness selects a clean port; the value is written next to the app
+         payload so the HAP host needs no environment plumbing. -->
+    <HelloWebUrl Condition="'$(HelloWebUrl)' == ''">http://127.0.0.1:5080</HelloWebUrl>
+
+
+    <!-- HAP packaging is owned by the OpenHarmony SDK pack. The default
+         host-starting UI page is enough for a headless Kestrel process. -->
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyHapSigning>false</OpenHarmonyHapSigning>
+    <!-- Keep the SDK pack's bundled ArkTS shell. A custom bundle name requires
+         rebuilding that shell with ARKTS_SHELL_BUNDLE_NAME; see the SDK error
+         text and scripts/build-arkts-shell.sh. The device runner uninstalls the
+         previous test app before installing this one. -->
+    <OpenHarmonyBundleName>mauidemo.dotnet.springmin.com</OpenHarmonyBundleName>
+    <OpenHarmonyRuntimeMode>jit</OpenHarmonyRuntimeMode>
+    <OpenHarmonyFeatures>network</OpenHarmonyFeatures>
+    <!-- The bundled shell asks for camera/mic/contacts/etc.; a web server
+         never uses them, so do not declare or request them. -->
+    <OpenHarmonyPermissionsOptOut>ohos.permission.ACCESS_BLUETOOTH;ohos.permission.APPROXIMATELY_LOCATION;ohos.permission.CAMERA;ohos.permission.MICROPHONE;ohos.permission.READ_CALENDAR;ohos.permission.READ_CONTACTS;ohos.permission.WRITE_CALENDAR</OpenHarmonyPermissionsOptOut>
+
+    <!-- The device images used by the port have no system ICU. The HAP host
+         also probes libicuuc and forces invariant mode, but setting the switch
+         here keeps a direct apphost run (and `dotnet publish` output) usable
+         without extra environment variables. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- Optional app-local libmsquic for System.Net.Quic / Kestrel HTTP/3. Build it for
+         OpenHarmony with msquic-ohos and pass -p:MsQuicLibrary=<path>/libmsquic.so. The
+         HAP payload-in-libs staging carries the .so into libs/<abi>/. -->
+    <MsQuicLibrary Condition="'$(MsQuicLibrary)' == ''"></MsQuicLibrary>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MsQuicLibrary)' != ''">
+    <None Include="$(MsQuicLibrary)" Link="libmsquic.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildProjectDirectory)/hello-web-url.txt" Link="hello-web-url.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- A Web server is a long-running task; the SDK pack has no backgroundModes property, so
+       patch the restool-resolved module.json after restool and before the HAP packer. -->
+  <Target Name="AddOpenHarmonyContinuousTask"
+          AfterTargets="_OpenHarmonyGenerateResourceIndex"
+          Condition="'$(OpenHarmonyHapPackage)' == 'true'">
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/add-background-mode.py&quot; &quot;$(_OpenHarmonyHapStageDir)module.json&quot;" />
+  </Target>
+
+  <Target Name="WriteHelloWebUrl" BeforeTargets="PrepareForBuild;AssignTargetPaths;CopyFilesToOutputDirectory;Publish">
+    <WriteLinesToFile File="$(MSBuildProjectDirectory)/hello-web-url.txt" Lines="$(HelloWebUrl)" Overwrite="true" />
+  </Target>
+
+  <!-- MVC is not NativeAOT-compatible. Keep the JIT HAP on MVC and drop the
+       controllers from the AOT variant (minimal API + WebSocket only). -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <HelloWebEnableMvc>false</HelloWebEnableMvc>
+    <!-- NativeAOT shared-library mode needs a library output; AotEntryPoint.cs is the
+         host's openharmony_app_main launch surface. The OHOS SDK's lld lacks zlib, so the
+         native link must not ask for compressed debug sections. -->
+    <OutputType>Library</OutputType>
+    <DebugType>none</DebugType>
+    <NativeDebugSymbols>false</NativeDebugSymbols>
+    <DefineConstants>$(DefineConstants);OPENHARMONY_AOT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <!-- The OHOS SDK's lld lacks zlib; disable debug-section compression for the native link. -->
+    <LinkerArg Include="-gz=none" />
+  </ItemGroup>
+  <Target Name="RemoveZlibCompression" BeforeTargets="IlcCompile" Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <LinkerArg Remove="-gz=zlib" />
+      <LinkerArg Remove="--compress-debug-sections=zlib" />
+      <LinkerArg Include="-gz=none" />
+    </ItemGroup>
+  </Target>
+  <PropertyGroup Condition="'$(HelloWebEnableMvc)' != 'false'">
+    <DefineConstants>$(DefineConstants);HELLO_WEB_MVC</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(HelloWebEnableMvc)' == 'false'">
+    <Compile Remove="Controllers/**/*.cs" />
+    <Compile Remove="Hubs/**/*.cs" />
+    <Content Remove="Views/**/*.cshtml" />
+    <Content Remove="Components/**/*.razor" />
+  </ItemGroup>
+
+</Project>
