@@ -11,6 +11,10 @@ pack:
 - `GET /hub` → SignalR JSON hub (`Echo`/`Add`), negotiated and invoked over WebSocket (JIT only)
 - `GET /blazor` → Blazor Server hub negotiate endpoint (JIT only)
 - `GET /blazor/render` → a Razor component rendered through `HtmlRenderer` (JIT only)
+- `GET /login`, `/logout`, `/secure` → cookie authentication (JIT only; `/secure` is 401
+  before login and 200 after)
+- `GET /dp/protect?value=...`, `/dp/unprotect?token=...` → DataProtection round-trip; keys
+  persist under the HAP files dir, so a token survives a force-stop/restart (JIT only)
 - `GET /ws` → WebSocket text echo
 - `GET /sha1` → SHA-1 of `ping`; also exercises the crypto stack that the
   WebSocket handshake uses
@@ -57,6 +61,10 @@ AOT_PACKS_FEED=/tmp/ohos-aot-feed sh run-device.sh --mode aot --device <hdc-targ
 # createdump gate (JIT only; NativeAOT has no CoreCLR/DAC). The listener receives
 # the DiagClient status + dump on 127.0.0.1:5090 and writes a ~2 GB file to out/.
 sh run-device.sh --mode jit --device <hdc-target> --dump
+
+# auth + DataProtection gate: cookie login, protected key round-trip, then a
+# force-stop/start and a second unprotect to prove the key ring persisted.
+sh run-device.sh --mode jit --device <hdc-target> --auth
 ```
 
 The script publishes, signs, installs, starts the ability, forwards

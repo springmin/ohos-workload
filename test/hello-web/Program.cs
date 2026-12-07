@@ -11,7 +11,12 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 #if HELLO_WEB_MVC
+using System.Security.Claims;
+using System.Text.Json;
 using HelloWeb.Hubs;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 #endif
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -82,12 +87,35 @@ public static class Program
         builder.Services.AddControllersWithViews();
         builder.Services.AddSignalR();
         builder.Services.AddServerSideBlazor();
+
+        // DataProtection keys live in the HAP files dir (not ~/.aspnet), so the key
+        // ring survives a force-stop/restart inside the sandbox.
+        builder.Services.AddDataProtection()
+            .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(ResolveFilesDir(), "dp-keys")))
+            .SetApplicationName("hello-web");
+
+        builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+            .AddCookie(options =>
+            {
+                options.Cookie.Name = "hello-web-auth";
+                options.Cookie.SecurePolicy = CookieSecurePolicy.None;
+                options.SlidingExpiration = false;
+                options.Events.OnRedirectToLogin = context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return Task.CompletedTask;
+                };
+            });
+        builder.Services.AddAuthorization();
 #endif
 
         var app = builder.Build();
 
         app.UseWebSockets();
 #if HELLO_WEB_MVC
+        app.UseAuthentication();
+        app.UseAuthorization();
+
         app.MapControllers();
         app.MapHub<EchoHub>("/hub");
         app.MapBlazorHub("/blazor");
@@ -108,6 +136,44 @@ public static class Program
                 return output.ToHtmlString();
             });
             return Results.Content(html, "text/html");
+        });
+
+        app.MapGet("/login", async (HttpContext context) =>
+        {
+            var identity = new ClaimsIdentity(
+                new[] { new Claim(ClaimTypes.Name, "device-user") },
+                CookieAuthenticationDefaults.AuthenticationScheme);
+            await context.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                new ClaimsPrincipal(identity));
+            return Results.Text("login-ok");
+        });
+
+        app.MapGet("/logout", async (HttpContext context) =>
+        {
+            await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return Results.Text("logout-ok");
+        });
+
+        app.MapGet("/secure", (HttpContext context) =>
+            context.User.Identity?.IsAuthenticated == true
+                ? Results.Text("secure-ok")
+                : Results.Unauthorized())
+            .RequireAuthorization();
+
+        app.MapGet("/dp/protect", (IDataProtectionProvider provider, string value) =>
+            Results.Text(provider.CreateProtector("hello-web.dp").Protect(value)));
+
+        app.MapGet("/dp/unprotect", (IDataProtectionProvider provider, string token) =>
+        {
+            try
+            {
+                return Results.Text(provider.CreateProtector("hello-web.dp").Unprotect(token));
+            }
+            catch (CryptographicException)
+            {
+                return Results.Text("unprotect-failed", statusCode: StatusCodes.Status400BadRequest);
+            }
         });
 #endif
         app.Map("/ws", async context =>
@@ -166,6 +232,30 @@ public static class Program
         Hilog.Info($"hello-web listening on {ListenUrl}");
         app.Run();
     }
+
+#if HELLO_WEB_MVC
+    private static string ResolveFilesDir()
+    {
+        try
+        {
+            var context = Environment.GetEnvironmentVariable("OHOS_HOST_APP_CONTEXT");
+            if (!string.IsNullOrEmpty(context))
+            {
+                using var doc = JsonDocument.Parse(context);
+                if (doc.RootElement.TryGetProperty("filesDir", out var filesDir) &&
+                    filesDir.GetString() is { Length: > 0 } value)
+                {
+                    return value;
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to the runtime's base directory below.
+        }
+        return AppContext.BaseDirectory;
+    }
+#endif
 
     private static bool IsQuicSupported()
     {

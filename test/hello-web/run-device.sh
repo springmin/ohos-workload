@@ -7,6 +7,7 @@
 #   sh run-device.sh [--mode jit|aot] [--device <hdc target>] [--udid <udid>]
 #                    [--port 5080] [--keep-installed] [--uninstall] [--expect-quic]
 #                    [--dump]   (JIT only; createdump needs CoreCLR)
+#                    [--auth]   (JIT only; cookie auth + DataProtection key persistence)
 #
 # Env: DOTNET, HDC, DEVICE, UDID, OUT, PORT, OHOS_WORKLOAD_DIR, BUNDLE,
 #      SHELL_ABC (a modules.abc built for BUNDLE via scripts/build-arkts-shell.sh),
@@ -32,6 +33,7 @@ KEEP=0
 UNINSTALL=0
 EXPECT_QUIC=0
 DUMP=0
+AUTH=0
 DIAG_HOST="${DIAG_HOST:-127.0.0.1}"
 BUNDLE="${BUNDLE:-mauidemo.dotnet.springmin.com}"
 SHELL_ABC="${SHELL_ABC:-}"
@@ -54,6 +56,7 @@ while [ $# -gt 0 ]; do
         --uninstall) UNINSTALL=1 ;;
         --expect-quic) EXPECT_QUIC=1 ;;
         --dump) DUMP=1 ;;
+        --auth) AUTH=1 ;;
         -h|--help) usage ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -301,6 +304,45 @@ if [ "$DUMP" = 1 ]; then
     cat "$OUT/diag.log" | tee -a "$LOG"
     [ -s "$OUT/hello-web.dmp" ] || fail "createdump produced an empty dump file"
     log "createdump dump: $(wc -c <"$OUT/hello-web.dmp") bytes at $OUT/hello-web.dmp"
+fi
+
+if [ "$AUTH" = 1 ]; then
+    [ "$MODE" = jit ] || fail "--auth requires --mode jit (the AOT variant trims the auth stack)"
+    base="http://127.0.0.1:$PORT"
+    secure_status="$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "$base/secure")"
+    [ "$secure_status" = 401 ] || fail "/secure without a cookie returned $secure_status (expected 401)"
+
+    login="$(curl -fsS -m 5 -c "$OUT/cookies.txt" "$base/login")"
+    [ "$login" = "login-ok" ] || fail "unexpected /login body: $login"
+    secure="$(curl -fsS -m 5 -b "$OUT/cookies.txt" "$base/secure")"
+    [ "$secure" = "secure-ok" ] || fail "cookie auth failed: $secure"
+
+    token="$(curl -fsS -m 5 --get --data-urlencode 'value=hello-dp' "$base/dp/protect")"
+    [ -n "$token" ] || fail "/dp/protect returned an empty token"
+    printf '%s' "$token" >"$OUT/dp-token.txt"
+    roundtrip="$(curl -fsS -m 5 --get --data-urlencode "token=$token" "$base/dp/unprotect")"
+    [ "$roundtrip" = "hello-dp" ] || fail "DataProtection round-trip returned: $roundtrip"
+    log "cookie auth + DataProtection round-trip OK"
+
+    log "restarting $BUNDLE to verify key persistence"
+    hdc_cmd shell aa force-stop "$BUNDLE" >/dev/null 2>&1 || true
+    sleep 2
+    hdc_cmd shell aa start -a EntryAbility -b "$BUNDLE" 2>&1 | tee -a "$LOG" || fail "restart failed"
+    i=0
+    while [ "$i" -lt 60 ]; do
+        if body="$(curl -fsS -m 2 "$base/health" 2>/dev/null)" && [ "$body" = "ok" ]; then
+            break
+        fi
+        i=$((i + 1))
+        sleep 1
+    done
+    [ "$i" -lt 60 ] || fail "restarted app did not answer /health"
+
+    after="$(curl -fsS -m 5 --get --data-urlencode "token=$token" "$base/dp/unprotect")"
+    [ "$after" = "hello-dp" ] || fail "DataProtection key did not survive restart: $after"
+    secure_after="$(curl -fsS -m 5 -b "$OUT/cookies.txt" "$base/secure")"
+    [ "$secure_after" = "secure-ok" ] || fail "cookie auth did not survive restart: $secure_after"
+    log "cookie auth + DataProtection keys survived restart OK"
 fi
 
 log "hello-web $MODE device round PASS"
