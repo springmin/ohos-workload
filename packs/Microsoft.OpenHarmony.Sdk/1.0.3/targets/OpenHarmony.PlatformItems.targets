@@ -34,9 +34,10 @@
        runtime pack was never published to nuget.org. With the workload RID graph,
        openharmony-arm64 imports linux-musl-arm64, so a RID-specific restore resolves
        Microsoft.AspNetCore.App.Runtime.linux-musl-arm64 - at the unpublished SDK version it
-       failed NU1102. Pin ref+runtime to the published RC1 band so projects that reference
-       AspNetCore transitively (Microsoft.AspNetCore.Components.WebView.Maui and friends)
-       restore. net10.0 does not need this: its KFR points at a published 10.0.x version. -->
+       failed NU1102. Pin the targeting pack to the published 11.0.0 ref and the runtime to the
+       shipped 11.0.1 pack so projects that reference AspNetCore transitively
+       (Microsoft.AspNetCore.Components.WebView.Maui and friends) restore. net10.0 does not
+       need this: its KFR points at a published 10.0.x version. -->
   <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(TargetFrameworkVersion)' == 'v11.0' ">
     <KnownFrameworkReference Update="Microsoft.AspNetCore.App"
                               RuntimePackRuntimeIdentifiers="%(RuntimePackRuntimeIdentifiers);openharmony-arm64"

@@ -17,7 +17,9 @@
 #      AOT_PACKS_FEED (local feed from sdk-ohos/eng/ohos-install/fetch-nativeaot-packs.sh),
 #      AOT_STATIC_OPENSSL_DIR (runtime-ohos/scripts/build-ohos-aot-static-openssl.sh output;
 #      links OpenSSL into the AOT app instead of dlopening libssl.so.3, which OHOS lacks),
-#      DIAG_HOST (host address for the --dump listener; default 127.0.0.1)
+#      DIAG_HOST (host address for the --dump listener; default 127.0.0.1),
+#      H2_PORT (cleartext HTTP/2 listener; default 5081),
+#      HTTPS_PORT (self-signed TLS listener; default 5443)
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -28,6 +30,8 @@ DEVICE="${DEVICE:-}"
 UDID="${UDID:-}"
 OUT="${OUT:-$HERE/out}"
 PORT="${PORT:-5080}"
+H2_PORT="${H2_PORT:-5081}"
+HTTPS_PORT="${HTTPS_PORT:-5443}"
 MODE="jit"
 KEEP=0
 UNINSTALL=0
@@ -179,7 +183,11 @@ if [ "$local_target" = 1 ]; then
     log "local hdc target: skipping hdc fport (the app listens on host loopback)"
 else
     hdc_cmd fport rm "tcp:$PORT" "tcp:$PORT" >/dev/null 2>&1 || true
+    hdc_cmd fport rm "tcp:$H2_PORT" "tcp:$H2_PORT" >/dev/null 2>&1 || true
+    hdc_cmd fport rm "tcp:$HTTPS_PORT" "tcp:$HTTPS_PORT" >/dev/null 2>&1 || true
     hdc_cmd fport "tcp:$PORT" "tcp:$PORT" 2>&1 | tee -a "$LOG" || fail "hdc fport failed"
+    hdc_cmd fport "tcp:$H2_PORT" "tcp:$H2_PORT" 2>&1 | tee -a "$LOG" || fail "h2c hdc fport failed"
+    hdc_cmd fport "tcp:$HTTPS_PORT" "tcp:$HTTPS_PORT" 2>&1 | tee -a "$LOG" || fail "HTTPS hdc fport failed"
 fi
 
 DIAG_PID=""
@@ -190,6 +198,8 @@ cleanup() {
     fi
     hdc_cmd shell aa force-stop "$BUNDLE" >/dev/null 2>&1 || true
     hdc_cmd fport rm "tcp:$PORT" "tcp:$PORT" >/dev/null 2>&1 || true
+    hdc_cmd fport rm "tcp:$H2_PORT" "tcp:$H2_PORT" >/dev/null 2>&1 || true
+    hdc_cmd fport rm "tcp:$HTTPS_PORT" "tcp:$HTTPS_PORT" >/dev/null 2>&1 || true
     if [ "$UNINSTALL" = 1 ] && [ "$KEEP" = 0 ]; then
         hdc_cmd uninstall "$BUNDLE" >/dev/null 2>&1 || true
     fi
@@ -232,6 +242,24 @@ done
 root="$(curl -fsS -m 5 "http://127.0.0.1:$PORT/")"
 [ "$root" = "Hello Web!" ] || fail "unexpected / body: $root"
 log "GET / -> $root"
+
+if curl --version 2>/dev/null | grep -qi "http2"; then
+    h2_body="$(curl -fsS -m 5 --http2-prior-knowledge "http://127.0.0.1:$H2_PORT/health")"
+    [ "$h2_body" = "ok" ] || fail "unexpected h2c /health body: $h2_body"
+    h2_version="$(curl -sS -o /dev/null -w '%{http_version}' -m 5 \
+        --http2-prior-knowledge "http://127.0.0.1:$H2_PORT/health")"
+    [ "$h2_version" = "2" ] || fail "h2c response used HTTP/$h2_version, expected 2"
+    log "GET http://127.0.0.1:$H2_PORT/health -> ok (h2c, http_version=$h2_version)"
+
+    https_body="$(curl -k -fsS -m 5 --http2 "https://127.0.0.1:$HTTPS_PORT/health")"
+    [ "$https_body" = "ok" ] || fail "unexpected HTTPS /health body: $https_body"
+    https_version="$(curl -k -sS -o /dev/null -w '%{http_version}' -m 5 \
+        --http2 "https://127.0.0.1:$HTTPS_PORT/health")"
+    [ "$https_version" = "2" ] || fail "HTTPS response used HTTP/$https_version, expected 2"
+    log "GET https://127.0.0.1:$HTTPS_PORT/health -> ok (TLS + HTTP/2)"
+else
+    log "note: curl has no HTTP/2 support; skipping the h2c probe"
+fi
 
 # The WebSocket handshake hashes Sec-WebSocket-Key with SHA-1. Check the same crypto
 # stack directly so a regression is reported even when node is unavailable.

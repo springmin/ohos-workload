@@ -9,6 +9,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 #if HELLO_WEB_MVC
 using System.Security.Claims;
@@ -20,12 +21,22 @@ using Microsoft.AspNetCore.DataProtection;
 #endif
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
 
 namespace HelloWeb;
 
 public static class Program
 {
     private static readonly string ListenUrl = ResolveListenUrl();
+
+    // Cleartext HTTP/2 (h2c) listener for the device transport gate. It is separate from
+    // the HTTP/1.1 Kestrel URL so the test proves HTTP/2 framing without TLS setup.
+    private const int Http2Port = 5081;
+
+    // Self-signed TLS listener for the device HTTPS + ALPN gate. curl -k is used by
+    // the harness; the certificate is regenerated on each app start.
+    private const int HttpsPort = 5443;
 
     private static string ResolveListenUrl()
     {
@@ -82,7 +93,26 @@ public static class Program
         var builder = WebApplication.CreateBuilder(args);
         builder.Logging.ClearProviders();
         builder.Logging.AddSimpleConsole(options => options.SingleLine = true);
-        builder.WebHost.UseUrls(ListenUrl);
+        // UseUrls is ignored once ConfigureKestrel adds explicit endpoints, so both
+        // listeners are configured here: the HAP URL for HTTP/1.1 and a separate h2c port.
+        var listenUri = new Uri(ListenUrl);
+        var listenAddress = IPAddress.Loopback;
+        if (IPAddress.TryParse(listenUri.Host, out var parsedAddress))
+        {
+            listenAddress = parsedAddress;
+        }
+        builder.WebHost.ConfigureKestrel(options =>
+        {
+            options.Listen(listenAddress, listenUri.Port, listen =>
+                listen.Protocols = HttpProtocols.Http1);
+            options.Listen(IPAddress.Loopback, Http2Port, listen =>
+                listen.Protocols = HttpProtocols.Http2);
+            options.Listen(IPAddress.Loopback, HttpsPort, listen =>
+            {
+                listen.Protocols = HttpProtocols.Http1AndHttp2;
+                listen.UseHttps(CreateSelfSignedCertificate());
+            });
+        });
 #if HELLO_WEB_MVC
         builder.Services.AddControllersWithViews();
         builder.Services.AddSignalR();
@@ -231,6 +261,29 @@ public static class Program
 
         Hilog.Info($"hello-web listening on {ListenUrl}");
         app.Run();
+    }
+
+    private static X509Certificate2 CreateSelfSignedCertificate()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest(
+            "CN=hello-web.local",
+            rsa,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddIpAddress(IPAddress.Loopback);
+        san.AddDnsName("localhost");
+        request.CertificateExtensions.Add(san.Build());
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+            new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") },
+            critical: false));
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddYears(1));
+        // Linux/SslStream needs the private key material re-imported from PKCS#12.
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), null);
     }
 
 #if HELLO_WEB_MVC
