@@ -54,7 +54,7 @@ In `springmin/sdk-ohos` → Actions → **ohos-full-build** → Run workflow:
 
 The workflow runs on `ubuntu-24.04`, applies the R2R/signing steps, and uploads
 the runtime/ASP.NET Core nupkgs and tarballs. Check the artifact (or the
-`-ohos` releases) for the two nupkgs listed in section 0 before continuing.
+`-openharmony` releases) for the two nupkgs listed in section 0 before continuing.
 
 ## 2. Build the workload bundle
 
