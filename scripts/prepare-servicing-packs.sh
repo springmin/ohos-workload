@@ -77,9 +77,13 @@ for api in 20.0 26.0; do
         || die "missing source Runtime pack: packs/Microsoft.OpenHarmony.Runtime.$api.openharmony-arm64/$OLD_INTERNAL_PACK"
 done
 
-log "copying Sdk pack $OLD_SDK_PACK -> $NEW_SDK_PACK"
-rm -rf "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
-cp -a "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
+if [ "$OLD_SDK_PACK" = "$NEW_SDK_PACK" ]; then
+    log "keeping Sdk pack $NEW_SDK_PACK"
+else
+    log "copying Sdk pack $OLD_SDK_PACK -> $NEW_SDK_PACK"
+    rm -rf "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
+    cp -a "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
+fi
 
 for api in 20.0 26.0; do
     if [ "$OLD_INTERNAL_PACK" = "$NEW_INTERNAL_PACK" ]; then
@@ -125,16 +129,21 @@ root = pathlib.Path(sys.argv[1])
 old_internal, new_internal, new_runtime, new_aspnetcore_ref = sys.argv[2:6]
 platform = root / "targets" / "OpenHarmony.PlatformItems.targets"
 text = platform.read_text(encoding="utf-8")
-for old, new in [
-    (f'DefaultRuntimeFrameworkVersion="{old_internal}"', f'DefaultRuntimeFrameworkVersion="{new_internal}"'),
-    (f'LatestRuntimeFrameworkVersion="{old_internal}"', f'LatestRuntimeFrameworkVersion="{new_internal}"'),
-    (f'TargetingPackVersion="{old_internal}"', f'TargetingPackVersion="{new_internal}"'),
-    ('TargetingPackVersion="11.0.0"', f'TargetingPackVersion="{new_aspnetcore_ref}"'),
-    ('DefaultRuntimeFrameworkVersion="11.0.0"', f'DefaultRuntimeFrameworkVersion="{new_runtime}"'),
-    ('LatestRuntimeFrameworkVersion="11.0.0"', f'LatestRuntimeFrameworkVersion="{new_runtime}"'),
-]:
-    if text.count(old) == 0:
-        raise SystemExit(f"missing version token: {old}")
+# Idempotent: the source Sdk pack may already carry the target 11.0.x runtime
+# version (the 1.0.3 pack is already pinned to 11.0.2), so replace every known
+# servicing token and skip a no-op instead of failing on it.
+replacements = []
+for token in ("DefaultRuntimeFrameworkVersion", "LatestRuntimeFrameworkVersion"):
+    for old in ("11.0.0", "11.0.1", "11.0.2"):
+        replacements.append((f'{token}="{old}"', f'{token}="{new_runtime}"'))
+for old in ("11.0.0", "11.0.1", "11.0.2"):
+    replacements.append((f'TargetingPackVersion="{old}"', f'TargetingPackVersion="{new_aspnetcore_ref}"'))
+for token in ("DefaultRuntimeFrameworkVersion", "LatestRuntimeFrameworkVersion", "TargetingPackVersion"):
+    replacements.append((f'{token}="{old_internal}"', f'{token}="{new_internal}"'))
+
+for old, new in replacements:
+    if old == new:
+        continue
     text = text.replace(old, new)
 platform.write_text(text, encoding="utf-8")
 print(f"patched {platform}")

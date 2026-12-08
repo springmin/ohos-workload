@@ -1,21 +1,27 @@
 name: ohos-workload-bundle
 
 # Build the versioned OpenHarmony workload bundle on a Linux runner. The pack
-# layout is prepared from the GA 1.0.0 layout (stable internal packs 1.0.0,
-# Sdk pack/workload 1.0.1, runtime/aspnetcore 11.0.1) and then packed with
-# scripts/pack-workload-bundle.sh. Manual dispatch only; pass a release_tag to
-# publish the tarball + SHA256SUMS to a GitHub release.
+# layout is prepared from the GA 1.0.0 layout (stable internal packs 1.0.0),
+# copying the repo's Sdk pack 1.0.3 -> 1.0.4 and pinning runtime/aspnetcore
+# 11.0.2, then packed with scripts/pack-workload-bundle.sh. Manual dispatch
+# only; pass a release_tag to publish the tarball + SHA256SUMS to a GitHub
+# release. The SDK installer consumes the bundle from the sdk-ohos release
+# workload-<version>; mirror the asset there for install-dotnet-ohos.sh.
 on:
   workflow_dispatch:
     inputs:
       workload_version:
         description: Workload/manifest version
         required: true
-        default: '1.0.1'
+        default: '1.0.7'
       sdk_pack_version:
         description: Microsoft.OpenHarmony.Sdk pack version
         required: true
-        default: '1.0.1'
+        default: '1.0.4'
+      old_sdk_pack:
+        description: Source Microsoft.OpenHarmony.Sdk pack version to copy from
+        required: true
+        default: '1.0.3'
       internal_pack_version:
         description: Ref/Runtime pack version
         required: true
@@ -23,7 +29,7 @@ on:
       runtime_version:
         description: Microsoft.NETCore.App/AspNetCore runtime version
         required: true
-        default: '11.0.1'
+        default: '11.0.2'
       release_tag:
         description: Release tag to publish to (empty builds an artifact only)
         required: false
@@ -46,6 +52,8 @@ jobs:
         env:
           NEW_WORKLOAD_VERSION: ${{ inputs.workload_version }}
           NEW_SDK_PACK: ${{ inputs.sdk_pack_version }}
+          OLD_SDK_PACK: ${{ inputs.old_sdk_pack }}
+          OLD_INTERNAL_VERSION: '1.0.0'
           NEW_INTERNAL_PACK: ${{ inputs.internal_pack_version }}
           NEW_RUNTIME_VERSION: ${{ inputs.runtime_version }}
         run: sh scripts/prepare-servicing-packs.sh

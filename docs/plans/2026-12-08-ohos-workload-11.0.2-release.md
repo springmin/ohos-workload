@@ -1,0 +1,175 @@
+# OpenHarmony workload bundle 11.0.2 — runner checklist
+
+**Date:** 2026-12-08
+**Scope:** build and publish the `openharmony-workload-1.0.7.tar.gz` bundle that
+carries the 11.0.2 runtime/ASP.NET Core packs and the Sdk pack 1.0.4.
+
+This is the release step that runs **after** the runtime/ASP.NET Core 11.0.2
+packs exist. It runs on a GitHub-hosted `ubuntu-latest` runner (Linux x64); the
+OHOS device is only used for the final device gates.
+
+## 0. Prerequisites
+
+- `runtime-ohos` `release/ohos-11.0.2` pushed (`b8fcf6bace5` or later).
+- `aspnetcore-ohos` `release/ohos-11.0.2` pushed (`2118847042` or later).
+- `ohos-workload` `prep/11.0.2` pushed (manifest 1.0.7, Sdk pack 1.0.4,
+  runtime/aspnetcore 11.0.2).
+- `sdk-ohos` `prep/11.0.2` pushed (`RT_VERSION=11.0.2`,
+  `WORKLOAD_RUNTIME_VERSION=11.0.2`).
+- Runtime/ASP.NET Core 11.0.2 releases exist:
+  - `springmin/runtime-ohos` release `v11.0.2-ohos` with
+    `Microsoft.NETCore.App.Runtime.openharmony-arm64.11.0.2.nupkg`
+  - `springmin/aspnetcore-ohos` release `v11.0.2-ohos` with
+    `Microsoft.AspNetCore.App.Runtime.openharmony-arm64.11.0.2.nupkg`
+
+`ohos-workload/scripts/prepare-servicing-packs.sh` downloads exactly those two
+assets from those URLs. If the 11.0.2 packs are only workflow artifacts, upload
+them to the two releases first (or run `ohos-full-build` with
+`upload_release=true` and an `OHOS_RELEASE_TOKEN` that can write to both repos).
+
+## 1. Build the runtime and ASP.NET Core 11.0.2 packs
+
+In `springmin/sdk-ohos` → Actions → **ohos-full-build** → Run workflow:
+
+| Input | Value |
+|---|---|
+| Branch | `prep/11.0.2` |
+| `runtime_ref` | `release/ohos-11.0.2` |
+| `aspnetcore_ref` | `release/ohos-11.0.2` |
+| `sdk_ref` | `prep/11.0.2` |
+| `buildid` | `20261208.1` |
+| `rid` | `openharmony-arm64` |
+| `skip_sdk` | `true` (pack validation; no SDK redist) |
+| `upload_release` | `true` only if `OHOS_RELEASE_TOKEN` is configured; otherwise `false` and upload the artifacts manually |
+| `in_tree_r2r` | `false` |
+| `publish_aot_mirror` | `false` |
+| `crossgen2_version` | empty |
+| `aspnetcore_prerelease_iteration` / `sdk_prerelease_iteration` | empty |
+| `*_sha256` | empty |
+
+The workflow runs on `ubuntu-24.04`, applies the R2R/signing steps, and uploads
+the runtime/ASP.NET Core nupkgs and tarballs. Check the artifact (or the
+`-ohos` releases) for the two nupkgs listed in section 0 before continuing.
+
+## 2. Build the workload bundle
+
+In `springmin/ohos-workload` → Actions → **ohos-workload-bundle** → Run workflow:
+
+| Input | Value |
+|---|---|
+| Branch | `prep/11.0.2` |
+| `workload_version` | `1.0.7` |
+| `sdk_pack_version` | `1.0.4` |
+| `old_sdk_pack` | `1.0.3` |
+| `internal_pack_version` | `1.0.0` |
+| `runtime_version` | `11.0.2` |
+| `release_tag` | empty for a validation artifact, or a release tag (see below) |
+
+What the workflow does:
+
+1. Downloads the GA 1.0.0 bundle from
+   `sdk-ohos/releases/download/v11.0.100-ohos/openharmony-workload-1.0.0.tar.gz`
+   and extracts the Ref/Runtime 1.0.0 packs.
+2. Copies the repo's `packs/Microsoft.OpenHarmony.Sdk/1.0.3` to
+   `packs/Microsoft.OpenHarmony.Sdk/1.0.4`.
+3. Downloads the two 11.0.2 runtime/ASP.NET Core nupkgs from the `v11.0.2-ohos`
+   releases.
+4. Patches `OpenHarmony.PlatformItems.targets` (idempotent for the 11.0.2
+   tokens) and the workload manifest.
+5. Produces `dist/openharmony-workload-1.0.7.tar.gz` and `dist/SHA256SUMS`.
+
+`release_tag` publishes the tarball + `SHA256SUMS` to the **ohos-workload**
+repo. The SDK installer (`sdk-ohos/eng/ohos-install/install-dotnet-ohos.sh`)
+looks for the bundle in the **sdk-ohos** repo:
+
+```text
+https://github.com/springmin/sdk-ohos/releases/download/workload-1.0.7/openharmony-workload-1.0.7.tar.gz
+```
+
+So either:
+
+- run the workflow with `release_tag` empty, download the artifact, and mirror
+  it to `sdk-ohos` (recommended for the first release), or
+- run it with a tag in `ohos-workload`, then mirror/upload the same bytes to
+  `sdk-ohos` release `workload-1.0.7`.
+
+Mirror commands (needs a token with `contents: write` on `sdk-ohos`):
+
+```bash
+gh release create workload-1.0.7 --repo springmin/sdk-ohos \
+  --title "OpenHarmony workload 1.0.7 (11.0.2)" \
+  --notes "Sdk pack 1.0.4; runtime/aspnetcore 11.0.2; built from ohos-workload prep/11.0.2."
+gh release upload workload-1.0.7 --repo springmin/sdk-ohos \
+  openharmony-workload-1.0.7.tar.gz SHA256SUMS
+```
+
+## 3. Pin the bundle in the SDK installer
+
+In `sdk-ohos` `prep/11.0.2`, update
+`eng/ohos-install/versions.env`:
+
+```bash
+WORKLOAD_BUNDLE_VERSION=1.0.7
+WORKLOAD_BUNDLE_SHA256=<the sha256 line for openharmony-workload-1.0.7.tar.gz>
+WORKLOAD_RUNTIME_VERSION=11.0.2
+```
+
+`WORKLOAD_BUNDLE_VERSION` is the **bundle/manifest asset version** (1.0.7), not
+the Sdk pack version (1.0.4). Commit and push. The installer verifies the
+tarball against `WORKLOAD_BUNDLE_SHA256`; an unpinned bundle is refused unless
+`ALLOW_UNVERIFIED=1`.
+
+## 4. Update the workload repo manifest (already in the branch)
+
+`ohos-workload` `prep/11.0.2` has:
+
+- `WorkloadManifest.json` version `1.0.7`
+- `Microsoft.OpenHarmony.Sdk` version `1.0.4`
+- `Microsoft.NETCore.App.Runtime.openharmony-arm64` = `11.0.2`
+- `Microsoft.AspNetCore.App.Runtime.openharmony-arm64` = `11.0.2`
+- `OpenHarmony.PlatformItems.targets` `Default/LatestRuntimeFrameworkVersion`
+  = `11.0.2`; `TargetingPackVersion` remains the published `11.0.0` ref.
+
+The 1.0.4 Sdk pack is generated by the workflow from 1.0.3; do not commit a
+generated `packs/Microsoft.OpenHarmony.Sdk/1.0.4` directory.
+
+## 5. Verify
+
+1. Install the SDK + bundle with `sdk-ohos/eng/ohos-install/install-dotnet-ohos.sh`
+   (or unpack the bundle and run `install-ohos-workload.sh`).
+2. `dotnet workload list` shows `openharmony`; a `net11.0-openharmony26.0`
+   project restores `Microsoft.AspNetCore.App.Runtime.openharmony-arm64`
+   11.0.2.
+3. Re-run the `ohos-workload-selftest` workflow (script contracts) and the
+   `ohos-aspnetcore-device`/`hello-web` device gates for JIT and AOT.
+4. Confirm `/diagnostics` and the transport matrix (HTTP/1.1, h2c,
+   HTTPS/HTTP/2, HTTP/3) still pass with the 11.0.2 runtime pack.
+
+## 6. Release notes
+
+Record:
+
+- bundle version 1.0.7, Sdk pack 1.0.4
+- runtime/ASP.NET Core 11.0.2
+- the `sdk-ohos` release tag `workload-1.0.7` and SHA256
+- the device gate result and the source commits
+  (`runtime 7515360be92`/`b8fcf6bace5`, `aspnetcore 2118847042`,
+  `ohos-workload` prep branch).
+
+## Pitfalls
+
+- **Wrong release host:** the bundle workflow publishes to `ohos-workload`;
+  `install-dotnet-ohos.sh` reads `sdk-ohos`. Mirror the asset or update the
+  installer URL intentionally.
+- **Sdk pack content:** `prepare-servicing-packs.sh` must use
+  `OLD_SDK_PACK=1.0.3` (the repo's current pack), not the GA 1.0.0 default;
+  otherwise the 1.0.4 pack loses the static OpenSSL relink/GC/11.0.2 target
+  changes.
+- **Idempotent patch:** the 1.0.3 `PlatformItems.targets` already carries
+  `Default/LatestRuntimeFrameworkVersion="11.0.2"`; the script skips no-op
+  replacements instead of failing on missing `11.0.0` tokens.
+- **Targeting pack:** `NEW_ASPNETCORE_REF_VERSION` stays `11.0.0` unless the
+  ASP.NET Core 11.0.2 build publishes a new ref pack.
+- **Official release:** the public 11.0.2 stable release is still waiting for
+  the upstream .NET 11.0.2 tag; this checklist is for the fork's validation and
+  release preparation, not a reason to publish ahead of upstream.
