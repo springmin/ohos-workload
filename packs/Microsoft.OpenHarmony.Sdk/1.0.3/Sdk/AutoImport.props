@@ -15,4 +15,15 @@ it only marks the pack (used by consumers such as .NET MAUI to detect the worklo
   <ItemGroup Condition=" '$(TargetFramework)' != '' and $(TargetFramework.Contains('-openharmony')) ">
     <!-- Default items for OpenHarmony projects belong in the platform SDK targets, not here. -->
   </ItemGroup>
+
+  <!-- Sign the generated apphost on the OpenHarmony host so plain-TFM test
+       projects (MTP) and apps are executable in the device sandbox. The
+       platform TFM signs through OpenHarmonyCodesign; this covers net11.0
+       test/app projects that the workload does not sign. OSName is empty at
+       evaluation time, so use the portable SDK RID. -->
+  <Target Name="OpenHarmonySignAppHost"
+          AfterTargets="Build"
+          Condition=" '$(NETCoreSdkPortableRuntimeIdentifier)' == 'openharmony-arm64' and '$(UseAppHost)' == 'true' and Exists('$(TargetDir)$(AssemblyName)') ">
+    <Exec Command="dotnet selfsign &quot;$(TargetDir)$(AssemblyName)&quot;" />
+  </Target>
 </Project>
