@@ -17,6 +17,10 @@
 #   NEW_RUNTIME_VERSION    Microsoft.NETCore.App/AspNetCore version (default 11.0.1)
 #   OLD_SDK_PACK           source Sdk pack version (default 1.0.0)
 #   OLD_INTERNAL_PACK      source Ref/Runtime version (default 1.0.0-preview.32)
+#   RUNTIME_NUPKG          optional local Microsoft.NETCore.App.Runtime nupkg
+#   ASPNETCORE_NUPKG       optional local Microsoft.AspNetCore.App.Runtime nupkg
+#                          (both skip the GitHub release download for offline
+#                          validation builds)
 set -eu
 
 W="$(cd "$(dirname "$0")/.." && pwd)"
@@ -107,10 +111,20 @@ fetch_bcl_pack() { # <repo> <pack-id>
     repo="$1"; id="$2"
     url="https://github.com/springmin/$repo/releases/download/v${NEW_RUNTIME_VERSION}-ohos/${id}.${NEW_RUNTIME_VERSION}.nupkg"
     nupkg="$W/.feed/.$id.$NEW_RUNTIME_VERSION.nupkg"
-    log "fetching $id $NEW_RUNTIME_VERSION from $repo"
+    local_override=""
+    case "$repo" in
+        runtime-ohos) local_override="${RUNTIME_NUPKG:-}" ;;
+        aspnetcore-ohos) local_override="${ASPNETCORE_NUPKG:-}" ;;
+    esac
     mkdir -p "$W/.feed"
-    curl -fL --retry 3 --connect-timeout 20 -o "$nupkg" "$url" \
-        || die "failed to download $url"
+    if [ -n "$local_override" ]; then
+        log "using local $id $NEW_RUNTIME_VERSION: $local_override"
+        cp -f "$local_override" "$nupkg" || die "failed to copy $local_override"
+    else
+        log "fetching $id $NEW_RUNTIME_VERSION from $repo"
+        curl -fL --retry 3 --connect-timeout 20 -o "$nupkg" "$url" \
+            || die "failed to download $url"
+    fi
     rm -rf "$W/packs/$id/$NEW_RUNTIME_VERSION"
     mkdir -p "$W/packs/$id/$NEW_RUNTIME_VERSION"
     python3 - "$nupkg" "$W/packs/$id/$NEW_RUNTIME_VERSION" <<'PY'
