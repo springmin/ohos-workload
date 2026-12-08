@@ -63,6 +63,13 @@ For the 11.0.2 runtime/ASP.NET Core release use `skip_sdk=true`,
 `upload_release=true`: the publish step now skips the SDK redist when no
 `dotnet-sdk-*` tarball exists.
 
+The packaging path can be rehearsed before the official 11.0.2 packs with
+`ohos-sdk-pack-selftest` (default branch workflow): it builds the 11.0.102
+redist from the published 11.0.1 Host/Runtime/Ref/AspNetCore feed. Run
+`47994734101` passed the MSBuild/Roslyn pipe patch (17 DLLs), the static
+OpenSSL 3.6.5 shim check, signed 27 ELF and produced
+`dotnet-sdk-11.0.102-openharmony-arm64.tar.gz`.
+
 For the upstream-consistent SDK redist, run with `sdk_ref=release/ohos-11.0.102`,
 `skip_sdk=false`, `upload_release=true` and
 `sdk_release_tag=v11.0.102-openharmony`. Upstream versions 11.0.2 as SDK
