@@ -15,7 +15,9 @@ OHOS device is only used for the final device gates.
 - `ohos-workload` `prep/11.0.2` pushed (manifest 1.0.7, Sdk pack 1.0.4,
   runtime/aspnetcore 11.0.2).
 - `sdk-ohos` `prep/11.0.2` pushed (`RT_VERSION=11.0.2`,
-  `WORKLOAD_RUNTIME_VERSION=11.0.2`).
+  `WORKLOAD_RUNTIME_VERSION=11.0.2`) for the runtime/aspnetcore pack build.
+- `sdk-ohos` `release/ohos-11.0.102` pushed for the SDK redist (upstream pairs
+  11.0.2 with SDK 11.0.102; the branch tracks `dotnet/sdk release/11.0.1xx`).
 - Runtime/ASP.NET Core 11.0.2 releases exist **under the exact tag
   `v11.0.2-openharmony`**:
   - `springmin/runtime-ohos` release `v11.0.2-openharmony` with
@@ -46,7 +48,7 @@ In `springmin/sdk-ohos` → Actions → **ohos-full-build** → Run workflow:
 | `rid` | `openharmony-arm64` |
 | `skip_sdk` | `true` (pack validation; no SDK redist) |
 | `upload_release` | `true` only if `OHOS_RELEASE_TOKEN` is configured; otherwise `false` and upload the artifacts manually |
-| `sdk_release_tag` | empty for the pack-only run; for an SDK redist use an `-rN` tag (e.g. `v11.0.100-openharmony-r4`) so the published GA/servicing SDK release is not overwritten |
+| `sdk_release_tag` | empty for the pack-only run; for the SDK redist use `v11.0.102-openharmony` (`-rN` only if that release already exists) |
 | `in_tree_r2r` | `false` |
 | `publish_aot_mirror` | `false` |
 | `crossgen2_version` | empty |
@@ -59,10 +61,14 @@ the runtime/ASP.NET Core nupkgs and tarballs. Check the artifact (or the
 
 For the 11.0.2 runtime/ASP.NET Core release use `skip_sdk=true`,
 `upload_release=true`: the publish step now skips the SDK redist when no
-`dotnet-sdk-*` tarball exists. `prep/11.0.2` is a 12.0 SDK tooling checkout, not
-an 11.0 SDK redist source; an SDK redist needs a separate `sdk_ref` on the 11.0
-line and a matching `sdk_release_tag` (e.g. `v11.0.102-openharmony`, or `-rN`
-if that release already exists).
+`dotnet-sdk-*` tarball exists.
+
+For the upstream-consistent SDK redist, run with `sdk_ref=release/ohos-11.0.102`,
+`skip_sdk=false`, `upload_release=true` and
+`sdk_release_tag=v11.0.102-openharmony`. Upstream versions 11.0.2 as SDK
+11.0.102 on `release/11.0.1xx` (the patch digit increments on the same band
+branch). `prep/11.0.2` is a 12.0 SDK tooling checkout and must not build the
+redist; the publish step fails closed if the tarball is not 11.0.102.
 
 ## 2. Build the workload bundle
 
