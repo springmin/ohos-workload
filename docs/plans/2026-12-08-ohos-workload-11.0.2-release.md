@@ -57,6 +57,13 @@ The workflow runs on `ubuntu-24.04`, applies the R2R/signing steps, and uploads
 the runtime/ASP.NET Core nupkgs and tarballs. Check the artifact (or the
 `-openharmony` releases) for the two nupkgs listed in section 0 before continuing.
 
+For the 11.0.2 runtime/ASP.NET Core release use `skip_sdk=true`,
+`upload_release=true`: the publish step now skips the SDK redist when no
+`dotnet-sdk-*` tarball exists. `prep/11.0.2` is a 12.0 SDK tooling checkout, not
+an 11.0 SDK redist source; an SDK redist needs a separate `sdk_ref` on the 11.0
+line and a matching `sdk_release_tag` (e.g. `v11.0.102-openharmony`, or `-rN`
+if that release already exists).
+
 ## 2. Build the workload bundle
 
 In `springmin/ohos-workload` → Actions → **ohos-workload-bundle** → Run workflow:
