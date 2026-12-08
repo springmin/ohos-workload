@@ -16,11 +16,16 @@ OHOS device is only used for the final device gates.
   runtime/aspnetcore 11.0.2).
 - `sdk-ohos` `prep/11.0.2` pushed (`RT_VERSION=11.0.2`,
   `WORKLOAD_RUNTIME_VERSION=11.0.2`).
-- Runtime/ASP.NET Core 11.0.2 releases exist:
+- Runtime/ASP.NET Core 11.0.2 releases exist **under the exact tag
+  `v11.0.2-ohos`**:
   - `springmin/runtime-ohos` release `v11.0.2-ohos` with
     `Microsoft.NETCore.App.Runtime.openharmony-arm64.11.0.2.nupkg`
   - `springmin/aspnetcore-ohos` release `v11.0.2-ohos` with
     `Microsoft.AspNetCore.App.Runtime.openharmony-arm64.11.0.2.nupkg`
+  - The historical 11.0.1 runtime tag `v11.0.1-openharmony-r2` is not the
+    convention; `prepare-servicing-packs.sh` hardcodes
+    `v${NEW_RUNTIME_VERSION}-ohos`, and `ohos-full-build` publishes
+    `v$RT_VERSION-ohos`. Do not reuse the 11.0.1 tag for 11.0.2.
 
 `ohos-workload/scripts/prepare-servicing-packs.sh` downloads exactly those two
 assets from those URLs. If the 11.0.2 packs are only workflow artifacts, upload
@@ -154,6 +159,24 @@ The script then uses the local nupkgs instead of the `v11.0.2-ohos`
 releases. This still downloads the GA 1.0.0 bundle for the Ref/Runtime 1.0.0
 packs; pre-place `.ga-workload-1.0.0.tar.gz` to make it fully offline.
 
+## 4c. Release helper
+
+`sdk-ohos/eng/ohos-install/release-11.0.2.sh` automates the mechanical
+post-release steps:
+
+```bash
+GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh          # dry run
+GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --apply  # update bootstrap pins
+GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --dispatch --validation
+GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --verify
+```
+
+`--dispatch` uses `prep/11.0.2`; push the pin change first. Use the
+`--validation` shape (`skip_sdk=true`, `upload_release=false`) for a
+pack-only check, or the default full/upload shape with the repository's
+`OHOS_RELEASE_TOKEN` secret for release assets. The script prints the
+workload-bundle inputs and the remaining host/ref SHA pins.
+
 ## 5. Verify
 
 1. Install the SDK + bundle with `sdk-ohos/eng/ohos-install/install-dotnet-ohos.sh`
@@ -162,7 +185,9 @@ packs; pre-place `.ga-workload-1.0.0.tar.gz` to make it fully offline.
    project restores `Microsoft.AspNetCore.App.Runtime.openharmony-arm64`
    11.0.2.
 3. Re-run the `ohos-workload-selftest` workflow (script contracts) and the
-   `ohos-aspnetcore-device`/`hello-web` device gates for JIT and AOT.
+   `ohos-aspnetcore-device`/`hello-web` device gates for JIT and AOT. The
+   `hello-web` gate now includes `/exec` (`Process.Start`), which must return
+   `exec-ok|0` and covers the OpenHarmony `pal_process.c` fallback.
 4. Confirm `/diagnostics` and the transport matrix (HTTP/1.1, h2c,
    HTTPS/HTTP/2, HTTP/3) still pass with the 11.0.2 runtime pack.
 
@@ -182,6 +207,13 @@ Record:
 - **Wrong release host:** the bundle workflow publishes to `ohos-workload`;
   `install-dotnet-ohos.sh` reads `sdk-ohos`. Mirror the asset or update the
   installer URL intentionally.
+- **Wrong runtime tag:** the 11.0.2 runtime/aspnetcore releases must be
+  `v11.0.2-ohos`; the 11.0.1 runtime's `v11.0.1-openharmony-r2` tag is a
+  historical exception. `prepare-servicing-packs.sh` will 404 on the wrong
+  tag.
+- **Pre-release dry run:** the local 1.0.7 bundle built with the published
+  11.0.1 nupkgs (51 MB, sha256 `4f5215b0...`) validates the Sdk 1.0.4 copy,
+  idempotent patch and packing path; it is not an 11.0.2 artifact.
 - **Sdk pack content:** `prepare-servicing-packs.sh` must use
   `OLD_SDK_PACK=1.0.3` (the repo's current pack), not the GA 1.0.0 default;
   otherwise the 1.0.4 pack loses the static OpenSSL relink/GC/11.0.2 target
