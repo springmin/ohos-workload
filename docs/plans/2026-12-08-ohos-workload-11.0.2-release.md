@@ -217,6 +217,28 @@ Record:
   (`runtime 7515360be92`/`b8fcf6bace5`, `aspnetcore 2118847042`,
   `ohos-workload` prep branch).
 
+## 7. Release-day pin checklist
+
+Order matters; each row is a commit/push before the next dispatch.
+
+| Step | Where | What |
+|---|---|---|
+| 1 | `sdk-ohos` `release/ohos-11.0.102` | Merge `dotnet/sdk release/11.0.1xx` at `VersionSDKMinorPatch=2` (upstream 11.0.2 SDK sources); keep the branch's ported tooling |
+| 2 | same | `GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --preflight` (must pass) |
+| 3 | same | `--apply` sets `BOOTSTRAP_SDK_VERSION`/`BOOTSTRAP_RUNTIME_VERSION` from the official 11.0.2 metadata; review the backup |
+| 4 | same `versions.env` | `HOST_PACK_DNCENG_DOTNET11_VERSION`, `HOST_PACK_BRANCH_VERSION`, `REFERENCE_RUNTIME_PACK_VERSION` + their SHA pins from the official/fork 11.0.2 packs |
+| 5 | `ohos-full-build` | Validation dispatch: `sdk_ref=release/ohos-11.0.102`, `skip_sdk=true`, `upload_release=false` |
+| 6 | `ohos-full-build` | Release dispatch: `skip_sdk=false`, `upload_release=true`, `sdk_release_tag=v11.0.102-openharmony` |
+| 7 | `ohos-workload` | Bundle 1.0.7 (Sdk 1.0.4), mirror to `sdk-ohos` release `workload-1.0.7` |
+| 8 | `sdk-ohos` | `WORKLOAD_BUNDLE_VERSION=1.0.7` + SHA, `WORKLOAD_RUNTIME_VERSION=11.0.2` |
+| 9 | `sdk-ohos` | `refresh-release-anchors.sh`; update `SDK_TARBALL_SHA256`/`RUNTIME_TARBALL_SHA256`/`SELFSIGN_SHA256`; bump `SDK_RELEASE_TAG=v11.0.102-openharmony`, `SDK_VERSION=11.0.102` |
+| 10 | `sdk-ohos` | Publish the AOT mirror (`aot-packs-11.0.2`), add the `aot_packs_tag`/assets/SHA entries, set `AOT_PACKS_VERSION=11.0.2` |
+| 11 | device | Re-run the JIT/AOT matrix (Kestrel/MVC/SignalR/Blazor, h2c, TLS/HTTP2, HTTP/3, `/exec`) |
+
+Rollback: the `-openharmony` tags are new for 11.0.2; deleting and re-creating them is
+safe until the anchors in step 9 are published. The SDK 11.0.102 release is independent
+of the runtime/aspnetcore tags, so a failed SDK packaging run does not block them.
+
 ## Pitfalls
 
 - **Wrong release host:** the bundle workflow publishes to `ohos-workload`;
