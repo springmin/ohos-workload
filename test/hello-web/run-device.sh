@@ -277,6 +277,11 @@ fi
 sha1="$(curl -fsS -m 5 "http://127.0.0.1:$PORT/sha1")"
 [ "$sha1" = "572982BBC4F29EE92AE2D65A9EDC2453D2C9170C" ] || fail "unexpected /sha1 body: $sha1"
 log "GET /sha1 -> $sha1"
+# Process.Start exercises the native fork/exec path (the OpenHarmony
+# RestrictHandleInheritance fallback); it must return the child's stdout and 0.
+exec_out="$(curl -fsS -m 5 "http://127.0.0.1:$PORT/exec")"
+[ "$exec_out" = "exec-ok||0" ] || fail "Process.Start /exec failed: $exec_out"
+log "GET /exec -> $exec_out (Process.Start / pal_process)"
 
 if [ "$MODE" = jit ]; then
     mvc="$(curl -fsS -m 5 "http://127.0.0.1:$PORT/api/ping")"
