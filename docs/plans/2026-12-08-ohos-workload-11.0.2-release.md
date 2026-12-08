@@ -73,8 +73,9 @@ OpenSSL 3.6.5 shim check, signed 27 ELF and produced
 The same tarball was installed on the OHOS device (scratch release
 `sdk-selftest-11.0.102`): SDK 11.0.102, runtime 11.0.1, workload 1.0.6 packs;
 it built and ran a `net11.0-openharmony26.0` app with 0 warnings. Device-side
-`dotnet build` works; `dotnet test`/VSTest currently fails on the testhost
-path (see `docs/plans/2026-12-08-msbuild-openharmony-support.md`).
+`dotnet build` works. `dotnet test` uses xUnit v3/MTP
+(`scripts/run-ohos-tests.sh`); VSTest's testhost path is not usable on OHOS
+(see `sdk-ohos/docs/plans/2026-12-08-msbuild-openharmony-support.md`).
 
 For the upstream-consistent SDK redist, run with `sdk_ref=release/ohos-11.0.102`,
 `skip_sdk=false`, `upload_release=true` and
