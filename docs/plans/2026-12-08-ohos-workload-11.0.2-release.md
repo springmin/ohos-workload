@@ -46,6 +46,7 @@ In `springmin/sdk-ohos` → Actions → **ohos-full-build** → Run workflow:
 | `rid` | `openharmony-arm64` |
 | `skip_sdk` | `true` (pack validation; no SDK redist) |
 | `upload_release` | `true` only if `OHOS_RELEASE_TOKEN` is configured; otherwise `false` and upload the artifacts manually |
+| `sdk_release_tag` | empty for the pack-only run; for an SDK redist use an `-rN` tag (e.g. `v11.0.100-openharmony-r4`) so the published GA/servicing SDK release is not overwritten |
 | `in_tree_r2r` | `false` |
 | `publish_aot_mirror` | `false` |
 | `crossgen2_version` | empty |
