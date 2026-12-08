@@ -1,5 +1,5 @@
 {
-  "version": "1.0.6",
+  "version": "1.0.7",
   "workloads": {
     "openharmony": {
       "description": ".NET SDK for OpenHarmony",
@@ -29,11 +29,11 @@
     },
     "Microsoft.NETCore.App.Runtime.openharmony-arm64": {
       "kind": "framework",
-      "version": "11.0.1"
+      "version": "11.0.2"
     },
     "Microsoft.AspNetCore.App.Runtime.openharmony-arm64": {
       "kind": "framework",
-      "version": "11.0.1"
+      "version": "11.0.2"
     },
     "Microsoft.OpenHarmony.Ref.26.0": {
       "kind": "framework",
