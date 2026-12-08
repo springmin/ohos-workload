@@ -109,7 +109,9 @@ public static class Program
                 listen.Protocols = HttpProtocols.Http2);
             options.Listen(IPAddress.Loopback, HttpsPort, listen =>
             {
-                listen.Protocols = HttpProtocols.Http1AndHttp2;
+                // HTTP/3 uses QUIC on UDP 5443; Kestrel shares the TLS cert and
+                // advertises Alt-Svc on the TCP responses.
+                listen.Protocols = HttpProtocols.Http1AndHttp2AndHttp3;
                 listen.UseHttps(CreateSelfSignedCertificate());
             });
         });

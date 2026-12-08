@@ -257,6 +257,17 @@ if curl --version 2>/dev/null | grep -qi "http2"; then
         --http2 "https://127.0.0.1:$HTTPS_PORT/health")"
     [ "$https_version" = "2" ] || fail "HTTPS response used HTTP/$https_version, expected 2"
     log "GET https://127.0.0.1:$HTTPS_PORT/health -> ok (TLS + HTTP/2)"
+
+    if [ "$local_target" = 1 ] && curl --version 2>/dev/null | grep -qi "HTTP3"; then
+        h3_body="$(curl -k -fsS -m 10 --http3-only "https://127.0.0.1:$HTTPS_PORT/health")"
+        [ "$h3_body" = "ok" ] || fail "unexpected HTTP/3 /health body: $h3_body"
+        h3_version="$(curl -k -sS -o /dev/null -w '%{http_version}' -m 10 \
+            --http3-only "https://127.0.0.1:$HTTPS_PORT/health")"
+        [ "$h3_version" = "3" ] || fail "HTTP/3 response used HTTP/$h3_version, expected 3"
+        log "GET https://127.0.0.1:$HTTPS_PORT/health -> ok (HTTP/3, http_version=$h3_version)"
+    else
+        log "note: HTTP/3 probe needs a local target and curl with HTTP3; skipping"
+    fi
 else
     log "note: curl has no HTTP/2 support; skipping the h2c probe"
 fi

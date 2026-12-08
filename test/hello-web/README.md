@@ -20,9 +20,10 @@ pack:
   WebSocket handshake uses
 - `GET /diagnostics` → JSON with the RID, invariant globalization state, and
   `System.Net.Quic` / HTTP/3 availability.
-- Cleartext HTTP/2 (h2c) on `127.0.0.1:5081` and HTTPS + HTTP/2 (ALPN, self-signed
-  certificate generated at startup) on `127.0.0.1:5443`, alongside the HTTP/1.1
-  listener from `hello-web-url.txt`.
+- Cleartext HTTP/2 (h2c) on `127.0.0.1:5081` and HTTPS with HTTP/1.1 + HTTP/2
+  (ALPN) + HTTP/3 (QUIC, via `libmsquic`) on `127.0.0.1:5443`, using a
+  self-signed certificate generated at startup, alongside the HTTP/1.1 listener
+  from `hello-web-url.txt`.
 
 The app targets `net11.0-openharmony26.0`, so the workload's
 `KnownFrameworkReference` selects the OpenHarmony ASP.NET Core runtime pack
@@ -74,7 +75,8 @@ The script publishes, signs, installs, starts the ability, forwards
 `tcp:5080`/`tcp:5081`/`tcp:5443` with `hdc fport` **unless the hdc target is the
 local host** (`127.0.0.1`/`localhost`/`::1`), and polls `/health`, `/`,
 `/api/ping`, `/ws`, `/razor`, `/blazor/render`, `/hub`, `/blazor`,
-`/diagnostics`, the h2c port and the HTTPS port. When the app
+`/diagnostics`, the h2c port, HTTPS/HTTP/2, and HTTP/3 (local target only;
+`hdc fport` cannot forward UDP). When the app
 and the host are the same machine, the app already listens on host loopback;
 adding `fport` would bind `127.0.0.1:5080` first and make Kestrel fail with
 `address already in use`.
