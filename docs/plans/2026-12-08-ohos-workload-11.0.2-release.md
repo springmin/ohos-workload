@@ -246,7 +246,7 @@ Order matters; each row is a commit/push before the next dispatch.
 | 7 | `ohos-workload` | Bundle 1.0.7 (Sdk 1.0.4), mirror to `sdk-ohos` release `workload-1.0.7` |
 | 8 | `sdk-ohos` | `WORKLOAD_BUNDLE_VERSION=1.0.7` + SHA, `WORKLOAD_RUNTIME_VERSION=11.0.2` |
 | 9 | `sdk-ohos` | `refresh-release-anchors.sh`; update `SDK_TARBALL_SHA256`/`RUNTIME_TARBALL_SHA256`/`SELFSIGN_SHA256`; bump `SDK_RELEASE_TAG=v11.0.102-openharmony`, `SDK_VERSION=11.0.102` |
-| 10 | `sdk-ohos` | Publish the AOT mirror (`aot-packs-11.0.2`), add the `aot_packs_tag`/assets/SHA entries, set `AOT_PACKS_VERSION=11.0.2` |
+| 10 | `sdk-ohos` | Publish `aot-packs-11.0.2`, then run `eng/ohos-install/update-aot-pins-11.0.2.sh` (discovers the ILLink asset, writes the four SHA pins, sets `AOT_PACKS_VERSION=11.0.2`) |
 | 11 | device | Re-run the JIT/AOT matrix (Kestrel/MVC/SignalR/Blazor, h2c, TLS/HTTP2, HTTP/3, `/exec`) |
 
 Rollback: the `-openharmony` tags are new for 11.0.2; deleting and re-creating them is
