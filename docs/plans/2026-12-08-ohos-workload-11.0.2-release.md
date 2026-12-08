@@ -251,6 +251,12 @@ Order matters; each row is a commit/push before the next dispatch.
 | 10 | `sdk-ohos` | Publish `aot-packs-11.0.2`, then run `eng/ohos-install/update-aot-pins-11.0.2.sh` (discovers the ILLink asset, writes the four SHA pins, sets `AOT_PACKS_VERSION=11.0.2`) |
 | 11 | device | Re-run the JIT/AOT matrix (Kestrel/MVC/SignalR/Blazor, h2c, TLS/HTTP2, HTTP/3, `/exec`) |
 
+The `OHOS_RELEASE_TOKEN` secret is exercised by
+`.github/workflows/ohos-release-token-check.yml` (draft create/upload/list/delete
+in runtime-ohos, aspnetcore-ohos and sdk-ohos). Run it after any token rotation;
+the 2026-12-08 check found the old secret invalid (401) and the secret was
+refreshed.
+
 Rollback: the `-openharmony` tags are new for 11.0.2; deleting and re-creating them is
 safe until the anchors in step 9 are published. The SDK 11.0.102 release is independent
 of the runtime/aspnetcore tags, so a failed SDK packaging run does not block them.
