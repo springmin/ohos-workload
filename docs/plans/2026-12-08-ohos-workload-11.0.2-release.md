@@ -43,10 +43,10 @@ In `springmin/sdk-ohos` → Actions → **ohos-full-build** → Run workflow:
 | Branch | `prep/11.0.2` |
 | `runtime_ref` | `release/ohos-11.0.2` |
 | `aspnetcore_ref` | `release/ohos-11.0.2` |
-| `sdk_ref` | `prep/11.0.2` |
+| `sdk_ref` | `prep/11.0.2` for the pack-only run; `release/ohos-11.0.102` for the SDK redist |
 | `buildid` | `20261208.1` |
 | `rid` | `openharmony-arm64` |
-| `skip_sdk` | `true` (pack validation; no SDK redist) |
+| `skip_sdk` | `true` for the pack/validation run; `false` for the SDK redist |
 | `upload_release` | `true` only if `OHOS_RELEASE_TOKEN` is configured; otherwise `false` and upload the artifacts manually |
 | `sdk_release_tag` | empty for the pack-only run; for the SDK redist use `v11.0.102-openharmony` (`-rN` only if that release already exists) |
 | `in_tree_r2r` | `false` |
