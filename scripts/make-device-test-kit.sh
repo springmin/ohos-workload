@@ -65,7 +65,7 @@
 # leak into SHA256SUMS. verify-kit.sh always comes from the repo; 自签说明.md and
 # README-交付说明.md come from runtime-ohos docs/plans (2026-09-21-ohos-tester-selfsign.md,
 # 2026-09-21-ohos-delivery-kit-readme.md) and 真机操作手册.md / 最终状态.md from
-# 2026-09-21-openharmony-device-run-playbook.md / 2026-09-21-ohos-final-status.md, when that checkout
+# 2026-09-21-ohos-device-run-playbook.md / 2026-09-21-ohos-final-status.md, when that checkout
 # exists (updated repo docs are never shadowed by stale kit copies), else from a previous kit
 # run; the SHA256SUMS *.md glob picks every shipped doc up.
 # --publish passes DEVICE_TEST_KIT_SHA256 (plus the bundle's digest) and
@@ -623,7 +623,7 @@ fi
 log "== copying docs =="
 copy_doc "$RUNTIME_PLANS/2026-09-19-ohos-hap-acceptance-for-testers.md" "验收说明.md"
 copy_doc "$RUNTIME_PLANS/2026-09-20-ohos-tester-quickstart.md" "快速开始.md"
-copy_doc "$RUNTIME_PLANS/2026-09-21-openharmony-device-run-playbook.md" "真机操作手册.md"
+copy_doc "$RUNTIME_PLANS/2026-09-21-ohos-device-run-playbook.md" "真机操作手册.md"
 copy_doc "$RUNTIME_PLANS/README.md" "文档索引.md"
 copy_doc "$RUNTIME_PLANS/2026-09-19-ohos-signing-and-udid-guide.md" "签名与UDID指南.md"
 copy_doc "$SELF_SIGN_SRC" "自签说明.md"
