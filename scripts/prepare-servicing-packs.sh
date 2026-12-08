@@ -36,7 +36,7 @@ die() { log "ERROR: $*" >&2; exit 1; }
 # The repo's preview.32 Ref/Runtime directories are incomplete (they predate
 # the hosting/graphics assemblies). Pull the GA 1.0.0 bundle feed and extract
 # its Sdk/Ref/Runtime packs as the 1.0.0 content.
-GA_BUNDLE_URL="${GA_BUNDLE_URL:-https://github.com/springmin/sdk-ohos/releases/download/v11.0.100-ohos/openharmony-workload-1.0.0.tar.gz}"
+GA_BUNDLE_URL="${GA_BUNDLE_URL:-https://github.com/springmin/sdk-ohos/releases/download/v11.0.100-openharmony/openharmony-workload-1.0.0.tar.gz}"
 GA_TAR="$W/.ga-workload-1.0.0.tar.gz"
 GA_DIR="$W/.ga-workload"
 if [ ! -f "$GA_TAR" ]; then
@@ -101,7 +101,7 @@ done
 # runtime/aspnetcore releases and lay them out as packs/<id>/<version>.
 fetch_bcl_pack() { # <repo> <pack-id>
     repo="$1"; id="$2"
-    url="https://github.com/springmin/$repo/releases/download/v${NEW_RUNTIME_VERSION}-ohos/${id}.${NEW_RUNTIME_VERSION}.nupkg"
+    url="https://github.com/springmin/$repo/releases/download/v${NEW_RUNTIME_VERSION}-openharmony/${id}.${NEW_RUNTIME_VERSION}.nupkg"
     nupkg="$W/.feed/.$id.$NEW_RUNTIME_VERSION.nupkg"
     log "fetching $id $NEW_RUNTIME_VERSION from $repo"
     mkdir -p "$W/.feed"

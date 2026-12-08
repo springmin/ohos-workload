@@ -135,7 +135,7 @@ fixture_docs() { # <docs-dir> <kit#> <ui-plain> <hl-plain> [<style:zh|en>]
     _uig="$(group_fixture "$_ui")"; _hlg="$(group_fixture "$_hl")"; _prev=$((_k - 1))
     mkdir -p "$_dd"
     for _f in $(sed -n '/^docs_wave_list()/,/^EOF/p' "$CUT" | sed -n '/^[0-9]/p'); do
-        if [ "$_f" = "2026-09-18-ohos-device-validation-checklist.md" ] && [ "$_style" = en ]; then
+        if [ "$_f" = "2026-09-18-openharmony-device-validation-checklist.md" ] && [ "$_style" = en ]; then
             printf '# fixture\n\n> **2026-10-08 update (kit #%s — current):** fixture; unified parameter: `sh verify-kit.sh` green as-is (shipped default re-anchored %s,%s) / `--expected-abc %s` (#%s=123456 old values FAIL by design); shell abc **%s / `deadbeef…`**, headless %s / `feedbeef…`.\n' \
                 "$_k" "$_ui" "$_hl" "$_ui" "$_prev" "$_uig" "$_hlg" > "$_dd/$_f"
         else
@@ -583,7 +583,7 @@ check "sh -n scripts/bump-tester-docs.sh" $?
 F6="$T/fixture-bump"; make_fixture "$F6" 98 987654 54321 || exit 1
 fixture_docs "$F6/docs" 98 987654 54321 en   # checklist in the en marker style (kit #98 — current))
 DQ="$F6/docs/2026-09-20-ohos-tester-quickstart.md"
-DE="$F6/docs/2026-09-18-ohos-device-validation-checklist.md"
+DE="$F6/docs/2026-09-18-openharmony-device-validation-checklist.md"
 _sum6() { find "$F6/docs" -name '*.md' -exec sha256sum {} \; | sort; }
 _sum6 > "$T/t6-before"
 
@@ -697,7 +697,7 @@ chmod 644 "$F6G/docs/README.md"
 F6I="$T/fixture-sha"; make_fixture "$F6I" 98 987654 54321 || exit 1
 fixture_docs "$F6I/docs" 98 987654 54321 en
 DQI="$F6I/docs/2026-09-20-ohos-tester-quickstart.md"
-DEI="$F6I/docs/2026-09-18-ohos-device-validation-checklist.md"
+DEI="$F6I/docs/2026-09-18-openharmony-device-validation-checklist.md"
 printf '> #97 口径：abc **987,654（`0123abcd…`）** historical\n' >> "$DQI"
 _sum6i() { find "$F6I/docs" -name '*.md' -exec sha256sum {} \; | sort; }
 _sum6i > "$T/t6i-before"

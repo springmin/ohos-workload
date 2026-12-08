@@ -30,11 +30,11 @@ fi
 . "$W/scripts/lib-dotnet-env.sh" "$W"
 RTV="${RUNTIME_VERSION:-11.0.0}"
 # sha256 (64 hex chars) of Microsoft.NETCore.App.Runtime.openharmony-arm64.11.0.0.nupkg
-# on the v11.0.0-ohos release; cross-check with
-#   gh api repos/springmin/runtime-ohos/releases/tags/v11.0.0-ohos \
+# on the v11.0.0-openharmony release; cross-check with
+#   gh api repos/springmin/runtime-ohos/releases/tags/v11.0.0-openharmony \
 #     --jq '.assets[] | select(.name=="Microsoft.NETCore.App.Runtime.openharmony-arm64.'$RTV'.nupkg") | .digest'
 SHA="${WORKLOAD_BCL_SHA256:-608da5f05a77c76a68fc03ed2e81c239fb0125ab9a972c1fd1392d087d5ab028}"
-URL="${WORKLOAD_BCL_URL:-https://github.com/springmin/runtime-ohos/releases/download/v11.0.0-ohos/Microsoft.NETCore.App.Runtime.openharmony-arm64.$RTV.nupkg}"
+URL="${WORKLOAD_BCL_URL:-https://github.com/springmin/runtime-ohos/releases/download/v11.0.0-openharmony/Microsoft.NETCore.App.Runtime.openharmony-arm64.$RTV.nupkg}"
 BCL="$W/packs/Microsoft.NETCore.App.Runtime.openharmony-arm64/$RTV"
 
 # Expected digest of whatever artifact gets unpacked. EXPECT_SHA_SRC records where it came
