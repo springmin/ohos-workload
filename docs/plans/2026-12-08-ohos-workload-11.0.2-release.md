@@ -166,6 +166,7 @@ packs; pre-place `.ga-workload-1.0.0.tar.gz` to make it fully offline.
 post-release steps:
 
 ```bash
+GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --preflight  # readiness check (runnable now)
 GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh          # dry run
 GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --apply  # update bootstrap pins
 GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --dispatch --validation
