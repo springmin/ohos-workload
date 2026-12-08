@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -251,6 +252,32 @@ public static class Program
         app.MapGet("/", () => "Hello Web!");
         app.MapGet("/health", () => "ok");
         app.MapGet("/sha1", () => Convert.ToHexString(SHA1.HashData(Encoding.ASCII.GetBytes("ping"))));
+        app.MapGet("/exec", () =>
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("/bin/echo")
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                };
+                psi.ArgumentList.Add("exec-ok");
+                using var process = Process.Start(psi);
+                if (process is null)
+                {
+                    return Results.Text("start-failed");
+                }
+                string stdout = process.StandardOutput.ReadToEnd().Trim();
+                string stderr = process.StandardError.ReadToEnd().Trim();
+                process.WaitForExit(5000);
+                return Results.Text($"{stdout}|{stderr}|{process.ExitCode}");
+            }
+            catch (Exception ex)
+            {
+                return Results.Text($"exec-error:{ex.GetType().Name}:{ex.Message}");
+            }
+        });
         app.MapGet("/diagnostics", () =>
         {
             // Hand-serialize this tiny payload: the AOT/trimmed app cannot use
