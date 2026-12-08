@@ -241,17 +241,38 @@ Order matters; each row is a commit/push before the next dispatch.
 | 2 | same | `GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --preflight` (must pass) |
 | 3 | same | `--apply` sets `BOOTSTRAP_SDK_VERSION`/`BOOTSTRAP_RUNTIME_VERSION` from the official 11.0.2 metadata; review the backup |
 | 4 | same `versions.env` | `HOST_PACK_DNCENG_DOTNET11_VERSION`, `HOST_PACK_BRANCH_VERSION`, `REFERENCE_RUNTIME_PACK_VERSION` + their SHA pins from the official/fork 11.0.2 packs |
-| 5 | `ohos-full-build` | Validation dispatch: `sdk_ref=release/ohos-11.0.102`, `skip_sdk=true`, `upload_release=false` |
-| 6 | `ohos-full-build` | Release dispatch: `skip_sdk=false`, `upload_release=true`, `sdk_release_tag=v11.0.102-openharmony` |
+| 5 | `release-11.0.2.sh` | `--print-dispatch` check, then `--validation` (sdk_ref=prep/11.0.2, skip_sdk=true, upload_release=false) |
+| 6 | `release-11.0.2.sh` | `--dispatch` (sdk_ref=release/ohos-11.0.102, skip_sdk=false, upload_release=true, sdk_release_tag=v11.0.102-openharmony, publish_aot_mirror=true) |
 | 7 | `ohos-workload` | Bundle 1.0.7 (Sdk 1.0.4), mirror to `sdk-ohos` release `workload-1.0.7` |
 | 8 | `sdk-ohos` | `WORKLOAD_BUNDLE_VERSION=1.0.7` + SHA, `WORKLOAD_RUNTIME_VERSION=11.0.2` |
-| 9 | `sdk-ohos` | `refresh-release-anchors.sh`; update `SDK_TARBALL_SHA256`/`RUNTIME_TARBALL_SHA256`/`SELFSIGN_SHA256`; bump `SDK_RELEASE_TAG=v11.0.102-openharmony`, `SDK_VERSION=11.0.102` |
+| 9 | `sdk-ohos` | `release-11.0.2.sh --finalize-sdk` (bumps `SDK_RELEASE_TAG`/`SDK_VERSION`), then `refresh-release-anchors.sh` and update `SDK_TARBALL_SHA256`/`RUNTIME_TARBALL_SHA256`/`SELFSIGN_SHA256` |
 | 10 | `sdk-ohos` | Publish `aot-packs-11.0.2`, then run `eng/ohos-install/update-aot-pins-11.0.2.sh` (discovers the ILLink asset, writes the four SHA pins, sets `AOT_PACKS_VERSION=11.0.2`) |
 | 11 | device | Re-run the JIT/AOT matrix (Kestrel/MVC/SignalR/Blazor, h2c, TLS/HTTP2, HTTP/3, `/exec`) |
 
 Rollback: the `-openharmony` tags are new for 11.0.2; deleting and re-creating them is
 safe until the anchors in step 9 are published. The SDK 11.0.102 release is independent
 of the runtime/aspnetcore tags, so a failed SDK packaging run does not block them.
+
+### Host/ref pin sources
+
+| Variable | Source |
+|---|---|
+| `BOOTSTRAP_SDK_VERSION` / `BOOTSTRAP_RUNTIME_VERSION` | official 11.0.2 `releases.json` (`latest-sdk`, `latest-runtime`); `--apply` writes them |
+| `HOST_PACK_DNCENG_DOTNET11_VERSION` | dnceng `dotnet11` flat2 (linux-x64 host packs / crossgen2) |
+| `HOST_PACK_BRANCH_VERSION` | fork `host-runtime-packs` release |
+| `REFERENCE_RUNTIME_PACK_VERSION` | runtime-ohos R2R-PGO release (historical `-ohos` fallback for that asset) |
+| `SDK_TARBALL_SHA256` / `RUNTIME_TARBALL_SHA256` / `SELFSIGN_SHA256` | `refresh-release-anchors.sh` after the release |
+| `WORKLOAD_BUNDLE_SHA256` | `workload-1.0.7` `SHA256SUMS` |
+
+### Device matrix baseline
+
+| Gate | Evidence |
+|---|---|
+| Build/test gate (MTP) | `ohos-device-round` `msbuild_gate` |
+| Stage-4 packaging | run `47994734101` (11.0.1 feed; `dotnet-sdk-11.0.102`) |
+| HttpListener targeted | run `47998696463` (673/0/18) |
+| JIT/AOT matrix | `<run id>` |
+| HTTP/3 + `/exec` | `<run id>` |
 
 ## Pitfalls
 
