@@ -17,15 +17,15 @@ OHOS device is only used for the final device gates.
 - `sdk-ohos` `prep/11.0.2` pushed (`RT_VERSION=11.0.2`,
   `WORKLOAD_RUNTIME_VERSION=11.0.2`).
 - Runtime/ASP.NET Core 11.0.2 releases exist **under the exact tag
-  `v11.0.2-ohos`**:
-  - `springmin/runtime-ohos` release `v11.0.2-ohos` with
+  `v11.0.2-openharmony`**:
+  - `springmin/runtime-ohos` release `v11.0.2-openharmony` with
     `Microsoft.NETCore.App.Runtime.openharmony-arm64.11.0.2.nupkg`
-  - `springmin/aspnetcore-ohos` release `v11.0.2-ohos` with
+  - `springmin/aspnetcore-ohos` release `v11.0.2-openharmony` with
     `Microsoft.AspNetCore.App.Runtime.openharmony-arm64.11.0.2.nupkg`
   - The historical 11.0.1 runtime tag `v11.0.1-openharmony-r2` is not the
     convention; `prepare-servicing-packs.sh` hardcodes
-    `v${NEW_RUNTIME_VERSION}-ohos`, and `ohos-full-build` publishes
-    `v$RT_VERSION-ohos`. Do not reuse the 11.0.1 tag for 11.0.2.
+    `v${NEW_RUNTIME_VERSION}-openharmony`, and `ohos-full-build` publishes
+    `v$RT_VERSION-openharmony`. Do not reuse the 11.0.1 tag for 11.0.2.
 
 `ohos-workload/scripts/prepare-servicing-packs.sh` downloads exactly those two
 assets from those URLs. If the 11.0.2 packs are only workflow artifacts, upload
@@ -73,11 +73,11 @@ In `springmin/ohos-workload` → Actions → **ohos-workload-bundle** → Run wo
 What the workflow does:
 
 1. Downloads the GA 1.0.0 bundle from
-   `sdk-ohos/releases/download/v11.0.100-ohos/openharmony-workload-1.0.0.tar.gz`
+   `sdk-ohos/releases/download/v11.0.100-openharmony/openharmony-workload-1.0.0.tar.gz`
    and extracts the Ref/Runtime 1.0.0 packs.
 2. Copies the repo's `packs/Microsoft.OpenHarmony.Sdk/1.0.3` to
    `packs/Microsoft.OpenHarmony.Sdk/1.0.4`.
-3. Downloads the two 11.0.2 runtime/ASP.NET Core nupkgs from the `v11.0.2-ohos`
+3. Downloads the two 11.0.2 runtime/ASP.NET Core nupkgs from the `v11.0.2-openharmony`
    releases.
 4. Patches `OpenHarmony.PlatformItems.targets` (idempotent for the 11.0.2
    tokens) and the workload manifest.
@@ -155,7 +155,7 @@ sh scripts/prepare-servicing-packs.sh
 sh scripts/pack-workload-bundle.sh dist
 ```
 
-The script then uses the local nupkgs instead of the `v11.0.2-ohos`
+The script then uses the local nupkgs instead of the `v11.0.2-openharmony`
 releases. This still downloads the GA 1.0.0 bundle for the Ref/Runtime 1.0.0
 packs; pre-place `.ga-workload-1.0.0.tar.gz` to make it fully offline.
 
@@ -208,7 +208,7 @@ Record:
   `install-dotnet-ohos.sh` reads `sdk-ohos`. Mirror the asset or update the
   installer URL intentionally.
 - **Wrong runtime tag:** the 11.0.2 runtime/aspnetcore releases must be
-  `v11.0.2-ohos`; the 11.0.1 runtime's `v11.0.1-openharmony-r2` tag is a
+  `v11.0.2-openharmony`; the 11.0.1 runtime's `v11.0.1-openharmony-r2` tag is a
   historical exception. `prepare-servicing-packs.sh` will 404 on the wrong
   tag.
 - **Pre-release dry run:** the local 1.0.7 bundle built with the published
