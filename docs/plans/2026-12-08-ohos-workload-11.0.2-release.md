@@ -70,8 +70,10 @@ redist from the published 11.0.1 Host/Runtime/Ref/AspNetCore feed. Run
 OpenSSL 3.6.5 shim check, signed 27 ELF and produced
 `dotnet-sdk-11.0.102-openharmony-arm64.tar.gz`.
 
-The same tarball was installed on the OHOS device (scratch release
-`sdk-selftest-11.0.102`): SDK 11.0.102, runtime 11.0.1, workload 1.0.6 packs;
+The installer (`install-dotnet-ohos.sh`) now runs the workload step from the
+SDK root, so a repo cwd with a different `global.json` no longer breaks it
+(fix `876b59b111`). The same tarball was installed on the OHOS device (scratch
+release `sdk-selftest-11.0.102`): SDK 11.0.102, runtime 11.0.1, workload 1.0.6 packs;
 it built and ran a `net11.0-openharmony26.0` app with 0 warnings. Device-side
 `dotnet build` works. `dotnet test` uses xUnit v3/MTP
 (`scripts/run-ohos-tests.sh`); VSTest's testhost path is not usable on OHOS
@@ -268,7 +270,8 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
 
 | Gate | Evidence |
 |---|---|
-| Build/test gate (MTP) | `ohos-device-round` `msbuild_gate` |
+| Build/test gate (MTP) | `ohos-device-round` `msbuild_gate` / `ohos-msbuild-gate` |
+| Bundle 1.0.7 dry-run | 1.0.7 + Sdk 1.0.4 installed into SDK 11.0.102; MTP gate 2/2, auto-signed |
 | Stage-4 packaging | run `47994734101` (11.0.1 feed; `dotnet-sdk-11.0.102`) |
 | HttpListener targeted | run `47998696463` (673/0/18) |
 | JIT/AOT matrix | `<run id>` |
