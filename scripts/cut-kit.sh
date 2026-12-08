@@ -193,14 +193,14 @@ done
 # carry the target kit's current block and the current shell abc. Two of them are English.
 docs_wave_list() {
     cat <<'EOF'
-2026-09-18-openharmony-device-validation-checklist.md
+2026-09-18-ohos-device-validation-checklist.md
 2026-09-19-ohos-hap-acceptance-for-testers.md
 2026-09-20-ohos-tester-quickstart.md
 2026-09-21-ohos-crash-probes.md
 2026-09-21-ohos-delivery-kit-readme.md
-2026-09-21-openharmony-device-crash-diagnostics.md
-2026-09-21-openharmony-device-report-template.md
-2026-09-21-openharmony-device-run-playbook.md
+2026-09-21-ohos-device-crash-diagnostics.md
+2026-09-21-ohos-device-report-template.md
+2026-09-21-ohos-device-run-playbook.md
 2026-09-21-ohos-tester-selfsign.md
 2026-09-22-ohos-maui-coverage-matrix.md
 2026-09-22-ohos-new-features-device-checklist.md
@@ -220,7 +220,7 @@ packed_docs_list() {
     cat <<'EOF'
 验收说明.md|2026-09-19-ohos-hap-acceptance-for-testers.md|block
 快速开始.md|2026-09-20-ohos-tester-quickstart.md|block
-真机操作手册.md|2026-09-21-openharmony-device-run-playbook.md|block
+真机操作手册.md|2026-09-21-ohos-device-run-playbook.md|block
 文档索引.md|README.md|index
 签名与UDID指南.md|2026-09-19-ohos-signing-and-udid-guide.md|exists
 自签说明.md|2026-09-21-ohos-tester-selfsign.md|block
