@@ -189,6 +189,21 @@ The script then uses the local nupkgs instead of the `v11.0.2-openharmony`
 releases. This still downloads the GA 1.0.0 bundle for the Ref/Runtime 1.0.0
 packs; pre-place `.ga-workload-1.0.0.tar.gz` to make it fully offline.
 
+The 1.0.4 Sdk pack also needs `hosts/arm64-v8a/libopenharmonyhost.so`. That
+binary is gitignored, so a clean checkout does not carry it and a bundle built
+without it installs fine but every HAP build stops with
+
+```text
+error : Missing libopenharmonyhost.so in the platform SDK pack
+```
+
+`prepare-servicing-packs.sh` now seeds the file from the previous published
+bundle (`workload-1.0.6`, sha256
+`da143c97…`) before copying 1.0.3 to 1.0.4, and fails closed if it is still
+missing. Set `PREVIOUS_BUNDLE_URL`/`PREVIOUS_BUNDLE_SHA256` for a different
+source. `scripts/build-host.sh` (with `HOST_PACK_VERSION=1.0.4`) is the
+regeneration path; it now re-signs an already-signed link output.
+
 ## 4c. Release helper
 
 `sdk-ohos/eng/ohos-install/release-11.0.2.sh` automates the mechanical
@@ -209,6 +224,13 @@ pack-only check, or the default full/upload shape with the repository's
 workload-bundle inputs and the remaining host/ref SHA pins.
 
 ## 5. Verify
+
+The 2026-12-09 JIT baseline used SDK 11.0.102 + bundle 1.0.7 (11.0.1
+validation packs) with the DevEco demo profile for this device. It passed
+`/health`, `/`, h2c, TLS+HTTP/2, `/exec`, MVC/Razor/Blazor/SignalR and the
+WebSocket echo. HTTP/3 was skipped (no `libmsquic`); AOT is blocked on
+`aot-packs-11.0.2` because the 11.0.1 ILCompiler rejects
+`TargetOS=openharmony`.
 
 1. Install the SDK + bundle with `sdk-ohos/eng/ohos-install/install-dotnet-ohos.sh`
    (or unpack the bundle and run `install-ohos-workload.sh`).
@@ -251,11 +273,30 @@ Order matters; each row is a commit/push before the next dispatch.
 | 10 | `sdk-ohos` | Publish `aot-packs-11.0.2`, then run `eng/ohos-install/update-aot-pins-11.0.2.sh` (discovers the ILLink asset, writes the four SHA pins, sets `AOT_PACKS_VERSION=11.0.2`) |
 | 11 | device | Re-run the JIT/AOT matrix (Kestrel/MVC/SignalR/Blazor, h2c, TLS/HTTP2, HTTP/3, `/exec`) |
 
+Three constraints the table cannot express:
+
+- Keep `REFERENCE_RUNTIME_PACK_VERSION`/`HOST_PACK_BRANCH_VERSION` at the
+  current rc.1 pins for the first dispatch. The 11.0.2 Ref/host packs are
+  produced by that build; bumping the pins first makes the host-pack install
+  step 404. Refresh them only after the release exists.
+- `--validation` is intentionally blocked until the official runtime exists:
+  the workflow's "build tooling runtime for the requested patch" preflight
+  requires `Microsoft.NETCore.App 11.0.2`. Do not dispatch it early. The
+  validation shape also reads its pins from `prep/11.0.2`, so run `--apply`
+  there before using `--validation`.
+- `--preflight` now derives the SDK version from `sdk_release_tag` and fails
+  when upstream `VersionSDKMinorPatch` implies a different SDK (for example
+  `11.0.103`), instead of publishing the wrong redist.
+
 The `OHOS_RELEASE_TOKEN` secret is exercised by
 `.github/workflows/ohos-release-token-check.yml` (draft create/upload/list/delete
 in runtime-ohos, aspnetcore-ohos and sdk-ohos). Run it after any token rotation;
 the 2026-12-08 check found the old secret invalid (401) and the secret was
 refreshed.
+
+The anchor/AOT pin scripts need `gh`; Harmonybrew's `arm64_ohos` bottle works
+(`brew install gh`). `refresh-release-anchors.sh` accepts both `SHA256SUMS`
+and `RUNTIME-SHA256SUMS`, and accepts explicit tags for a read-only rehearsal.
 
 Rollback: the `-openharmony` tags are new for 11.0.2; deleting and re-creating them is
 safe until the anchors in step 9 are published. The SDK 11.0.102 release is independent
@@ -279,9 +320,12 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
 | Build/test gate (MTP) | `ohos-device-round` `msbuild_gate` / `ohos-msbuild-gate` |
 | Bundle 1.0.7 dry-run | 1.0.7 + Sdk 1.0.4 installed into SDK 11.0.102; MTP gate 2/2, auto-signed |
 | Stage-4 packaging | run `47994734101` (11.0.1 feed; `dotnet-sdk-11.0.102`) |
+| Final-branch packaging | run `48200754351` (`release/ohos-11.0.102` at `31276ab956`, success) |
 | HttpListener targeted | run `47998696463` (673/0/18) |
-| JIT/AOT matrix | `<run id>` |
-| HTTP/3 + `/exec` | `<run id>` |
+| JIT matrix | 2026-12-09 local PASS: SDK 11.0.102 + bundle 1.0.7, DevEco demo profile, `demo.example.com` |
+| AOT matrix | pending `aot-packs-11.0.2` (11.0.1 ILCompiler rejects `TargetOS=openharmony`) |
+| `/exec` | JIT PASS (`exec-ok||0`) |
+| HTTP/3 | skipped on the JIT baseline (no `libmsquic`); rerun with `--expect-quic` once MsQuic is available |
 
 ## Pitfalls
 
@@ -304,6 +348,17 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
   replacements instead of failing on missing `11.0.0` tokens.
 - **Targeting pack:** `NEW_ASPNETCORE_REF_VERSION` stays `11.0.0` unless the
   ASP.NET Core 11.0.2 build publishes a new ref pack.
+- **Host packs:** the linux-x64 host packs are not in the post-rename
+  `runtime-ohos` release; they live in `sdk-ohos` `host-runtime-packs`.
+  `ohos-full-build` now selects that release for versions listed in
+  `HOST_PACK_GITHUB_VERSIONS` (previously the `-openharmony` URL 404'd).
+- **Upstream merge conflict:** `release/ohos-11.0.102` is 35 commits behind
+  `dotnet/sdk release/11.0.1xx`; merging the current tip conflicts in
+  `eng/Versions.props`, `eng/Version.Details.props` and
+  `eng/Version.Details.xml`. Resolve the version files in a dedicated commit
+  (keep `VersionSDKMinorPatch=2` and the OpenHarmony resolver pin), then rerun
+  the packaging selftest before dispatching. `runtime-ohos` is one Windows-only
+  commit behind; `aspnetcore-ohos` is current.
 - **Official release:** the public 11.0.2 stable release is still waiting for
   the upstream .NET 11.0.2 tag; this checklist is for the fork's validation and
   release preparation, not a reason to publish ahead of upstream.
