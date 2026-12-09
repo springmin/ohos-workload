@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 // Same join shape as the host's private path_join: a '/' is always inserted. Returns 0 on
 // success, -1 when the result does not fit (dst is left truncated but never overrun).
@@ -38,10 +39,13 @@ int OhosHostStatusAppendLine(const char* dir, const char* message) {
         flat[keep++] = '.';
     }
     flat[keep] = '\0';
-    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd < 0) {
         return 0;
     }
+    // Make the diagnostic readable by the host shell even when an earlier
+    // build created it as 0600.
+    (void)fchmod(fd, 0644);
     ssize_t wrote = write(fd, flat, keep);
     ssize_t newline = wrote == (ssize_t)keep ? write(fd, "\n", 1) : (ssize_t)-1;
     close(fd);
