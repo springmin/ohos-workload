@@ -148,5 +148,5 @@ if [ "${SKIP_SIGN:-0}" = "1" ]; then
 fi
 
 echo "== signing libopenharmonyhost.so (SDK selfsign algorithm) =="
-sh "$W/scripts/selfsign.sh" "$OUT/libopenharmonyhost.so"
+SELFSIGN_FORCE=1 sh "$W/scripts/selfsign.sh" "$OUT/libopenharmonyhost.so"
 ls -l "$OUT/libopenharmonyhost.so"

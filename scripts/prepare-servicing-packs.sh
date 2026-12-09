@@ -21,6 +21,10 @@
 #   ASPNETCORE_NUPKG       optional local Microsoft.AspNetCore.App.Runtime nupkg
 #                          (both skip the GitHub release download for offline
 #                          validation builds)
+#   PREVIOUS_BUNDLE_URL / PREVIOUS_BUNDLE_SHA256
+#                          previous published bundle used to seed the ignored
+#                          prebuilt host library when the checkout lacks it
+#                          (default: workload-1.0.6)
 set -eu
 
 W="$(cd "$(dirname "$0")/.." && pwd)"
@@ -71,6 +75,43 @@ for name, rel in mapping.items():
     zipfile.ZipFile(src).extractall(dst)
     print(f'extracted {name} -> {rel}')
 PY
+
+# The repo does not track the prebuilt host library
+# (packs/**/hosts/**/*.so is ignored), so a bundle built from a clean checkout
+# would lose it and every HAP build would fail with
+# "Missing libopenharmonyhost.so in the platform SDK pack". Seed the source
+# Sdk pack from the previous published bundle before the versioned copy.
+HOST_SO="$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK/hosts/arm64-v8a/libopenharmonyhost.so"
+if [ ! -f "$HOST_SO" ]; then
+    PREV_URL="${PREVIOUS_BUNDLE_URL:-https://github.com/springmin/sdk-ohos/releases/download/workload-1.0.6/openharmony-workload-1.0.6.tar.gz}"
+    PREV_SHA="${PREVIOUS_BUNDLE_SHA256:-da143c97600701864ce835b39a5a6dabc79b56a5c38c59b8d107872416977398}"
+    PREV_TAR="$W/.previous-workload.tar.gz"
+    PREV_DIR="$W/.previous-workload"
+    if [ ! -f "$PREV_TAR" ]; then
+        log "fetching the previous workload bundle for the host library"
+        curl -fL --retry 3 --connect-timeout 20 -o "$PREV_TAR" "$PREV_URL" \
+            || die "failed to download $PREV_URL"
+    fi
+    echo "$PREV_SHA  $PREV_TAR" | sha256sum -c - >/dev/null \
+        || die "previous bundle sha256 mismatch: $PREV_TAR"
+    rm -rf "$PREV_DIR"
+    mkdir -p "$PREV_DIR"
+    tar -xzf "$PREV_TAR" -C "$PREV_DIR" || die "failed to extract $PREV_TAR"
+    PREV_NUPKG="$(find "$PREV_DIR" -name "Microsoft.OpenHarmony.Sdk.$OLD_SDK_PACK.nupkg" -print | head -1)"
+    [ -n "$PREV_NUPKG" ] || die "previous bundle has no Sdk $OLD_SDK_PACK pack"
+    python3 - "$PREV_NUPKG" "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" <<'PYSEED'
+import sys, zipfile
+src, dst = sys.argv[1:3]
+z = zipfile.ZipFile(src)
+names = [n for n in z.namelist() if n.startswith('hosts/')]
+if not names:
+    raise SystemExit(f'no hosts/ payload in {src}')
+for n in names:
+    z.extract(n, dst)
+print(f'seeded {len(names)} host file(s) from {src}')
+PYSEED
+fi
+[ -f "$HOST_SO" ] || die "missing $HOST_SO (run scripts/build-host.sh or set PREVIOUS_BUNDLE_URL)"
 
 [ -d "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" ] \
     || die "missing source Sdk pack: packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK"
