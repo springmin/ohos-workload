@@ -264,7 +264,7 @@ Order matters; each row is a commit/push before the next dispatch.
 | 1 | `sdk-ohos` `release/ohos-11.0.102` | Merge `dotnet/sdk release/11.0.1xx` at `VersionSDKMinorPatch=2` (upstream 11.0.2 SDK sources); keep the branch's ported tooling |
 | 2 | same | `GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --preflight` (must pass) |
 | 3 | same | `--apply` sets `BOOTSTRAP_SDK_VERSION`/`BOOTSTRAP_RUNTIME_VERSION` from the official 11.0.2 metadata; review the backup |
-| 4 | same `versions.env` | `HOST_PACK_DNCENG_DOTNET11_VERSION`, `HOST_PACK_BRANCH_VERSION`, `REFERENCE_RUNTIME_PACK_VERSION` + their SHA pins from the official/fork 11.0.2 packs |
+| 4 | same `versions.env` | After the first dispatch: refresh `HOST_PACK_DNCENG_DOTNET11_VERSION`, `HOST_PACK_BRANCH_VERSION`, `REFERENCE_RUNTIME_PACK_VERSION` + SHA pins from the official/fork 11.0.2 packs. Keep the rc.1 pins for the first build; the 11.0.2 Ref/host packs are its output. |
 | 5 | `release-11.0.2.sh` | `--print-dispatch` check, then `--validation` (sdk_ref=prep/11.0.2, skip_sdk=true, upload_release=false) |
 | 6 | `release-11.0.2.sh` | `--dispatch` (sdk_ref=release/ohos-11.0.102, skip_sdk=false, upload_release=true, sdk_release_tag=v11.0.102-openharmony, publish_aot_mirror=true) |
 | 7 | `ohos-workload` | Bundle 1.0.7 (Sdk 1.0.4), mirror to `sdk-ohos` release `workload-1.0.7` |
