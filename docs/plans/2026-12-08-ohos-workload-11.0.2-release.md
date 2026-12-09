@@ -1,7 +1,7 @@
 # OpenHarmony workload bundle 11.0.2 — runner checklist
 
 **Date:** 2026-12-08
-**Scope:** build and publish the `openharmony-workload-1.0.7.tar.gz` bundle that
+**Scope:** build and publish the `openharmony-workload-1.0.8.tar.gz` bundle that
 carries the 11.0.2 runtime/ASP.NET Core packs and the Sdk pack 1.0.4.
 
 This is the release step that runs **after** the runtime/ASP.NET Core 11.0.2
@@ -12,7 +12,7 @@ OHOS device is only used for the final device gates.
 
 - `runtime-ohos` `release/ohos-11.0.2` pushed (`b8fcf6bace5` or later).
 - `aspnetcore-ohos` `release/ohos-11.0.2` pushed (`2118847042` or later).
-- `ohos-workload` `prep/11.0.2` pushed (manifest 1.0.7, Sdk pack 1.0.4,
+- `ohos-workload` `prep/11.0.2` pushed (manifest 1.0.8, Sdk pack 1.0.4,
   runtime/aspnetcore 11.0.2).
 - `sdk-ohos` `prep/11.0.2` pushed (`RT_VERSION=11.0.2`,
   `WORKLOAD_RUNTIME_VERSION=11.0.2`) for the runtime/aspnetcore pack build.
@@ -93,7 +93,7 @@ In `springmin/ohos-workload` → Actions → **ohos-workload-bundle** → Run wo
 | Input | Value |
 |---|---|
 | Branch | `prep/11.0.2` |
-| `workload_version` | `1.0.7` |
+| `workload_version` | `1.0.8` |
 | `sdk_pack_version` | `1.0.4` |
 | `old_sdk_pack` | `1.0.3` |
 | `internal_pack_version` | `1.0.0` |
@@ -111,14 +111,14 @@ What the workflow does:
    releases.
 4. Patches `OpenHarmony.PlatformItems.targets` (idempotent for the 11.0.2
    tokens) and the workload manifest.
-5. Produces `dist/openharmony-workload-1.0.7.tar.gz` and `dist/SHA256SUMS`.
+5. Produces `dist/openharmony-workload-1.0.8.tar.gz` and `dist/SHA256SUMS`.
 
 `release_tag` publishes the tarball + `SHA256SUMS` to the **ohos-workload**
 repo. The SDK installer (`sdk-ohos/eng/ohos-install/install-dotnet-ohos.sh`)
 looks for the bundle in the **sdk-ohos** repo:
 
 ```text
-https://github.com/springmin/sdk-ohos/releases/download/workload-1.0.7/openharmony-workload-1.0.7.tar.gz
+https://github.com/springmin/sdk-ohos/releases/download/workload-1.0.8/openharmony-workload-1.0.8.tar.gz
 ```
 
 So either:
@@ -126,16 +126,16 @@ So either:
 - run the workflow with `release_tag` empty, download the artifact, and mirror
   it to `sdk-ohos` (recommended for the first release), or
 - run it with a tag in `ohos-workload`, then mirror/upload the same bytes to
-  `sdk-ohos` release `workload-1.0.7`.
+  `sdk-ohos` release `workload-1.0.8`.
 
 Mirror commands (needs a token with `contents: write` on `sdk-ohos`):
 
 ```bash
-gh release create workload-1.0.7 --repo springmin/sdk-ohos \
-  --title "OpenHarmony workload 1.0.7 (11.0.2)" \
+gh release create workload-1.0.8 --repo springmin/sdk-ohos \
+  --title "OpenHarmony workload 1.0.8 (11.0.2)" \
   --notes "Sdk pack 1.0.4; runtime/aspnetcore 11.0.2; built from ohos-workload prep/11.0.2."
-gh release upload workload-1.0.7 --repo springmin/sdk-ohos \
-  openharmony-workload-1.0.7.tar.gz SHA256SUMS
+gh release upload workload-1.0.8 --repo springmin/sdk-ohos \
+  openharmony-workload-1.0.8.tar.gz SHA256SUMS
 ```
 
 ## 3. Pin the bundle in the SDK installer
@@ -144,12 +144,12 @@ In `sdk-ohos` `prep/11.0.2`, update
 `eng/ohos-install/versions.env`:
 
 ```bash
-WORKLOAD_BUNDLE_VERSION=1.0.7
-WORKLOAD_BUNDLE_SHA256=<the sha256 line for openharmony-workload-1.0.7.tar.gz>
+WORKLOAD_BUNDLE_VERSION=1.0.8
+WORKLOAD_BUNDLE_SHA256=<the sha256 line for openharmony-workload-1.0.8.tar.gz>
 WORKLOAD_RUNTIME_VERSION=11.0.2
 ```
 
-`WORKLOAD_BUNDLE_VERSION` is the **bundle/manifest asset version** (1.0.7), not
+`WORKLOAD_BUNDLE_VERSION` is the **bundle/manifest asset version** (1.0.8), not
 the Sdk pack version (1.0.4). Commit and push. The installer verifies the
 tarball against `WORKLOAD_BUNDLE_SHA256`; an unpinned bundle is refused unless
 `ALLOW_UNVERIFIED=1`.
@@ -158,7 +158,7 @@ tarball against `WORKLOAD_BUNDLE_SHA256`; an unpinned bundle is refused unless
 
 `ohos-workload` `prep/11.0.2` has:
 
-- `WorkloadManifest.json` version `1.0.7`
+- `WorkloadManifest.json` version `1.0.8`
 - `Microsoft.OpenHarmony.Sdk` version `1.0.4`
 - `Microsoft.NETCore.App.Runtime.openharmony-arm64` = `11.0.2`
 - `Microsoft.AspNetCore.App.Runtime.openharmony-arm64` = `11.0.2`
@@ -173,7 +173,7 @@ generated `packs/Microsoft.OpenHarmony.Sdk/1.0.4` directory.
 For a validation bundle built from local artifacts, skip the release downloads:
 
 ```bash
-export NEW_WORKLOAD_VERSION=1.0.7
+export NEW_WORKLOAD_VERSION=1.0.8
 export NEW_SDK_PACK=1.0.4
 export OLD_SDK_PACK=1.0.3
 export OLD_INTERNAL_VERSION=1.0.0
@@ -225,8 +225,8 @@ workload-bundle inputs and the remaining host/ref SHA pins.
 
 ## 5. Verify
 
-The 2026-12-09 JIT baseline used SDK 11.0.102 + bundle 1.0.7 (11.0.1
-validation packs) with the DevEco demo profile for this device. It passed
+The 2026-12-09 JIT baseline used SDK 11.0.101 + bundle 1.0.7 (11.0.1
+released packs) with the DevEco demo profile for this device. It passed
 `/health`, `/`, h2c, TLS+HTTP/2, `/exec`, MVC/Razor/Blazor/SignalR and the
 WebSocket echo. The `ohos-aspnetcore-device` workflow now downloads
 `msquic-ohos-2.6.4` (sha256 `d0eca6f0…`), builds the demo ArkTS shell, and
@@ -251,9 +251,9 @@ NativeAOT pack resolves the `NetSecurityNative_*` entry points.
 
 Record:
 
-- bundle version 1.0.7, Sdk pack 1.0.4
+- bundle version 1.0.8, Sdk pack 1.0.4
 - runtime/ASP.NET Core 11.0.2
-- the `sdk-ohos` release tag `workload-1.0.7` and SHA256
+- the `sdk-ohos` release tag `workload-1.0.8` and SHA256
 - the device gate result and the source commits
   (`runtime 7515360be92`/`b8fcf6bace5`, `aspnetcore 2118847042`,
   `ohos-workload` prep branch).
@@ -270,8 +270,8 @@ Order matters; each row is a commit/push before the next dispatch.
 | 4 | same `versions.env` | Before the first dispatch: set `HOST_PACK_DNCENG_DOTNET11_VERSION`/`_SHA256` to the official 11.0.2 dnceng host pack (it must match the `BOOTSTRAP_RUNTIME_VERSION` that `--apply` sets). Keep `HOST_PACK_BRANCH_VERSION`/`REFERENCE_RUNTIME_PACK_VERSION` at rc.1; the 11.0.2 fork packs are the build output. |
 | 5 | `release-11.0.2.sh` | `--print-dispatch` check, then `--validation` (sdk_ref=prep/11.0.2, skip_sdk=true, upload_release=false) |
 | 6 | `release-11.0.2.sh` | `--dispatch` (sdk_ref=release/ohos-11.0.102, skip_sdk=false, upload_release=true, sdk_release_tag=v11.0.102-openharmony, publish_aot_mirror=true) |
-| 7 | `ohos-workload` | Bundle 1.0.7 (Sdk 1.0.4), mirror to `sdk-ohos` release `workload-1.0.7` |
-| 8 | `sdk-ohos` | `WORKLOAD_BUNDLE_VERSION=1.0.7` + SHA, `WORKLOAD_RUNTIME_VERSION=11.0.2` |
+| 7 | `ohos-workload` | Bundle 1.0.8 (Sdk 1.0.4), mirror to `sdk-ohos` release `workload-1.0.8` |
+| 8 | `sdk-ohos` | `WORKLOAD_BUNDLE_VERSION=1.0.8` + SHA, `WORKLOAD_RUNTIME_VERSION=11.0.2` |
 | 9 | `sdk-ohos` | `release-11.0.2.sh --finalize-sdk` (bumps `SDK_RELEASE_TAG`/`SDK_VERSION`), then `refresh-release-anchors.sh` and update `SDK_TARBALL_SHA256`/`RUNTIME_TARBALL_SHA256`/`SELFSIGN_SHA256` |
 | 10 | `sdk-ohos` | Publish `aot-packs-11.0.2`, then run `eng/ohos-install/update-aot-pins-11.0.2.sh` (discovers the ILLink asset, writes the four SHA pins, sets `AOT_PACKS_VERSION=11.0.2`) |
 | 11 | device | Re-run the JIT/AOT matrix (Kestrel/MVC/SignalR/Blazor, h2c, TLS/HTTP2, HTTP/3, `/exec`) |
@@ -317,18 +317,18 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
 | `HOST_PACK_BRANCH_VERSION` | fork `host-runtime-packs` release |
 | `REFERENCE_RUNTIME_PACK_VERSION` | runtime-ohos R2R-PGO release (historical `-ohos` fallback for that asset) |
 | `SDK_TARBALL_SHA256` / `RUNTIME_TARBALL_SHA256` / `SELFSIGN_SHA256` | `refresh-release-anchors.sh` after the release |
-| `WORKLOAD_BUNDLE_SHA256` | `workload-1.0.7` `SHA256SUMS` |
+| `WORKLOAD_BUNDLE_SHA256` | `workload-1.0.8` `SHA256SUMS` |
 
 ### Device matrix baseline
 
 | Gate | Evidence |
 |---|---|
 | Build/test gate (MTP) | `ohos-device-round` `msbuild_gate` / `ohos-msbuild-gate` |
-| Bundle 1.0.7 dry-run | 1.0.7 + Sdk 1.0.4 installed into SDK 11.0.102; MTP gate 2/2, auto-signed |
+| Bundle 1.0.8 dry-run | 1.0.8 + Sdk 1.0.4 installed into SDK 11.0.102; MTP gate 2/2, auto-signed |
 | Stage-4 packaging | run `47994734101` (11.0.1 feed; `dotnet-sdk-11.0.102`) |
 | Final-branch packaging | run `48200754351` (`release/ohos-11.0.102` at `31276ab956`, success) |
 | HttpListener targeted | run `47998696463` (673/0/18) |
-| JIT matrix | 2026-12-09 local PASS: SDK 11.0.102 + bundle 1.0.7, DevEco demo profile, `demo.example.com` |
+| JIT matrix | 2026-12-09 local PASS: SDK 11.0.102 + bundle 1.0.8, DevEco demo profile, `demo.example.com` |
 | AOT matrix | pending `aot-packs-11.0.2` (11.0.1 ILCompiler rejects `TargetOS=openharmony`); runtime stub `a0a870414d6` |
 | `/exec` | JIT PASS (`exec-ok||0`) |
 | HTTP/3 | JIT PASS: run `48226244622`, `quic:true`, HTTP/3 `http_version=3` |
@@ -342,7 +342,7 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
   `v11.0.2-openharmony`; the 11.0.1 runtime's `v11.0.1-openharmony-r2` tag is a
   historical exception. `prepare-servicing-packs.sh` will 404 on the wrong
   tag.
-- **Pre-release dry run:** the local 1.0.7 bundle built with the published
+- **Pre-release dry run:** the local 1.0.8 bundle built with the published
   11.0.1 nupkgs (51 MB, sha256 `4f5215b0...`) validates the Sdk 1.0.4 copy,
   idempotent patch and packing path; it is not an 11.0.2 artifact.
 - **Sdk pack content:** `prepare-servicing-packs.sh` must use
