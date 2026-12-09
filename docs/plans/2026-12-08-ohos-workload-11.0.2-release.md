@@ -264,7 +264,7 @@ Order matters; each row is a commit/push before the next dispatch.
 | 1 | `sdk-ohos` `release/ohos-11.0.102` | Merge `dotnet/sdk release/11.0.1xx` at `VersionSDKMinorPatch=2` (upstream 11.0.2 SDK sources); keep the branch's ported tooling |
 | 2 | same | `GH_TOKEN=... sh eng/ohos-install/release-11.0.2.sh --preflight` (must pass) |
 | 3 | same | `--apply` sets `BOOTSTRAP_SDK_VERSION`/`BOOTSTRAP_RUNTIME_VERSION` from the official 11.0.2 metadata; review the backup |
-| 4 | same `versions.env` | After the first dispatch: refresh `HOST_PACK_DNCENG_DOTNET11_VERSION`, `HOST_PACK_BRANCH_VERSION`, `REFERENCE_RUNTIME_PACK_VERSION` + SHA pins from the official/fork 11.0.2 packs. Keep the rc.1 pins for the first build; the 11.0.2 Ref/host packs are its output. |
+| 4 | same `versions.env` | Before the first dispatch: set `HOST_PACK_DNCENG_DOTNET11_VERSION`/`_SHA256` to the official 11.0.2 dnceng host pack (it must match the `BOOTSTRAP_RUNTIME_VERSION` that `--apply` sets). Keep `HOST_PACK_BRANCH_VERSION`/`REFERENCE_RUNTIME_PACK_VERSION` at rc.1; the 11.0.2 fork packs are the build output. |
 | 5 | `release-11.0.2.sh` | `--print-dispatch` check, then `--validation` (sdk_ref=prep/11.0.2, skip_sdk=true, upload_release=false) |
 | 6 | `release-11.0.2.sh` | `--dispatch` (sdk_ref=release/ohos-11.0.102, skip_sdk=false, upload_release=true, sdk_release_tag=v11.0.102-openharmony, publish_aot_mirror=true) |
 | 7 | `ohos-workload` | Bundle 1.0.7 (Sdk 1.0.4), mirror to `sdk-ohos` release `workload-1.0.7` |
@@ -275,9 +275,12 @@ Order matters; each row is a commit/push before the next dispatch.
 
 Three constraints the table cannot express:
 
+- Update `HOST_PACK_DNCENG_DOTNET11_VERSION`/`_SHA256` before the first
+  dispatch: `--apply` moves `BOOTSTRAP_RUNTIME_VERSION` to 11.0.2, and the
+  host-pack install step needs the matching linux-x64 pack from dnceng.
 - Keep `REFERENCE_RUNTIME_PACK_VERSION`/`HOST_PACK_BRANCH_VERSION` at the
   current rc.1 pins for the first dispatch. The 11.0.2 Ref/host packs are
-  produced by that build; bumping the pins first makes the host-pack install
+  produced by that build; bumping those pins first makes the host-pack install
   step 404. Refresh them only after the release exists.
 - `--validation` is intentionally blocked until the official runtime exists:
   the workflow's "build tooling runtime for the requested patch" preflight
