@@ -32,10 +32,12 @@ SIGNER_BIN="$(find_selfsign_bin || true)"
 SIGNER_DLL="$(ensure_selfsign_dll || true)"
 
 for file in "$@"; do
+    force=""
+    [ "${SELFSIGN_FORCE:-0}" = "1" ] && force="--force"
     if [ -n "$SIGNER_BIN" ]; then
-        "$SIGNER_BIN" "$file"
+        "$SIGNER_BIN" "$file" $force
     elif [ -n "$SIGNER_DLL" ]; then
-        "$DOTNET" "$SIGNER_DLL" "$file"
+        "$DOTNET" "$SIGNER_DLL" "$file" $force
     else
         TOOLCHAIN="${OHOS_TOOLCHAIN:-}"
         if [ -n "$TOOLCHAIN" ] && [ -x "$TOOLCHAIN/binary-sign-tool" ]; then
