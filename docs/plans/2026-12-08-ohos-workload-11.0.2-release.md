@@ -228,9 +228,12 @@ workload-bundle inputs and the remaining host/ref SHA pins.
 The 2026-12-09 JIT baseline used SDK 11.0.102 + bundle 1.0.7 (11.0.1
 validation packs) with the DevEco demo profile for this device. It passed
 `/health`, `/`, h2c, TLS+HTTP/2, `/exec`, MVC/Razor/Blazor/SignalR and the
-WebSocket echo. HTTP/3 was skipped (no `libmsquic`); AOT is blocked on
-`aot-packs-11.0.2` because the 11.0.1 ILCompiler rejects
-`TargetOS=openharmony`.
+WebSocket echo. The `ohos-aspnetcore-device` workflow now downloads
+`msquic-ohos-2.6.4` (sha256 `d0eca6f0…`), builds the demo ArkTS shell, and
+runs with `--expect-quic`; JIT run `48226244622` is green (`quic:true`,
+`http_version=3`). AOT is gated on `aot-packs-11.0.2`; `runtime-ohos`
+`release/ohos-11.0.2` now carries a GSSAPI stub (`a0a870414d6`) so the
+NativeAOT pack resolves the `NetSecurityNative_*` entry points.
 
 1. Install the SDK + bundle with `sdk-ohos/eng/ohos-install/install-dotnet-ohos.sh`
    (or unpack the bundle and run `install-ohos-workload.sh`).
@@ -326,9 +329,9 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
 | Final-branch packaging | run `48200754351` (`release/ohos-11.0.102` at `31276ab956`, success) |
 | HttpListener targeted | run `47998696463` (673/0/18) |
 | JIT matrix | 2026-12-09 local PASS: SDK 11.0.102 + bundle 1.0.7, DevEco demo profile, `demo.example.com` |
-| AOT matrix | pending `aot-packs-11.0.2` (11.0.1 ILCompiler rejects `TargetOS=openharmony`) |
+| AOT matrix | pending `aot-packs-11.0.2` (11.0.1 ILCompiler rejects `TargetOS=openharmony`); runtime stub `a0a870414d6` |
 | `/exec` | JIT PASS (`exec-ok||0`) |
-| HTTP/3 | skipped on the JIT baseline (no `libmsquic`); rerun with `--expect-quic` once MsQuic is available |
+| HTTP/3 | JIT PASS: run `48226244622`, `quic:true`, HTTP/3 `http_version=3` |
 
 ## Pitfalls
 
