@@ -1,7 +1,7 @@
 {
-  "note": "RTM pins for the #59 cutover: MAUI 11.0.10, SDK 11.0.101 and workload 1.0.1 (11.0 servicing line). Update together with manifests/packs and CI refs.",
+  "note": "RTM pins for the #59 cutover: MAUI 11.0.10, SDK 11.0.101 r8 and workload 1.0.12 (11.0.1 r8 servicing line). Update together with manifests/packs and CI refs.",
   "sdk": "11.0.101",
-  "workload": "1.0.1",
+  "workload": "1.0.12",
   "maui": "11.0.10",
   "repos": {
     "runtime-ohos": {
@@ -10,7 +10,7 @@
     },
     "sdk-ohos": {
       "path": "../sdk-ohos",
-      "branch": "release/ohos-11.0.101"
+      "branch": "release/ohos-11.0.101-r8"
     },
     "aspnetcore-ohos": {
       "path": "../aspnetcore-ohos",
