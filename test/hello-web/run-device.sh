@@ -106,6 +106,9 @@ publish_args="-c Release -r openharmony-arm64"
 # The Rust/Roslyn compiler server does not always answer on the OpenHarmony
 # host and leaves `csc` waiting indefinitely; keep compilation in-process.
 publish_args="$publish_args -p:UseSharedCompilation=false"
+# Keep restore offline-safe: the OHOS CI host cannot rely on nuget.org
+# vulnerability endpoints, which otherwise stall the whole publish.
+publish_args="$publish_args -p:NuGetAudit=false"
 publish_args="$publish_args -p:OpenHarmonyHapPackage=true -p:OpenHarmonyHapSigning=false"
 publish_args="$publish_args -p:OpenHarmonyBundleName=$BUNDLE -p:OpenHarmonyFeatures=network"
 publish_args="$publish_args -p:HelloWebUrl=http://127.0.0.1:$PORT"
