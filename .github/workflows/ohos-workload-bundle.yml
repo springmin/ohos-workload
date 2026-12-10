@@ -13,7 +13,7 @@ on:
       workload_version:
         description: Workload/manifest version
         required: true
-        default: '1.0.7'
+        default: '1.0.8'
       sdk_pack_version:
         description: Microsoft.OpenHarmony.Sdk pack version
         required: true
