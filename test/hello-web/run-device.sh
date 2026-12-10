@@ -225,7 +225,13 @@ if [ "$DUMP" = 1 ]; then
 fi
 
 log "starting $BUNDLE"
-hdc_cmd shell aa start -a EntryAbility -b "$BUNDLE" 2>&1 | tee -a "$LOG" || fail "aa start failed"
+start_out="$(hdc_cmd shell aa start -a EntryAbility -b "$BUNDLE" 2>&1 || true)"
+printf '%s\n' "$start_out" | tee -a "$LOG"
+case "$start_out" in
+    *10106102*)
+        fail "device screen is locked (aa start 10106102); unlock the device and retry" ;;
+esac
+printf '%s' "$start_out" | grep -q "start ability successfully" || fail "aa start failed"
 
 health="http://127.0.0.1:$PORT/health"
 i=0
