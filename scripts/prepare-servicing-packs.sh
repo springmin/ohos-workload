@@ -150,7 +150,12 @@ done
 # runtime/aspnetcore releases and lay them out as packs/<id>/<version>.
 fetch_bcl_pack() { # <repo> <pack-id>
     repo="$1"; id="$2"
-    url="https://github.com/springmin/$repo/releases/download/v${NEW_RUNTIME_VERSION}-openharmony/${id}.${NEW_RUNTIME_VERSION}.nupkg"
+    case "$repo" in
+        runtime-ohos)    tag="${RUNTIME_RELEASE_TAG:-v${NEW_RUNTIME_VERSION}-openharmony}" ;;
+        aspnetcore-ohos) tag="${ASPNETCORE_RELEASE_TAG:-v${NEW_RUNTIME_VERSION}-openharmony}" ;;
+        *)               tag="v${NEW_RUNTIME_VERSION}-openharmony" ;;
+    esac
+    url="https://github.com/springmin/$repo/releases/download/$tag/${id}.${NEW_RUNTIME_VERSION}.nupkg"
     nupkg="$W/.feed/.$id.$NEW_RUNTIME_VERSION.nupkg"
     local_override=""
     case "$repo" in

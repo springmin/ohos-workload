@@ -34,6 +34,14 @@ on:
         description: Release tag to publish to (empty builds an artifact only)
         required: false
         default: ''
+      runtime_release_tag:
+        description: runtime-ohos release tag (empty = v<runtime_version>-openharmony)
+        required: false
+        default: ''
+      aspnetcore_release_tag:
+        description: aspnetcore-ohos release tag (empty = v<runtime_version>-openharmony)
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -56,6 +64,8 @@ jobs:
           OLD_INTERNAL_VERSION: '1.0.0'
           NEW_INTERNAL_PACK: ${{ inputs.internal_pack_version }}
           NEW_RUNTIME_VERSION: ${{ inputs.runtime_version }}
+          RUNTIME_RELEASE_TAG: ${{ inputs.runtime_release_tag }}
+          ASPNETCORE_RELEASE_TAG: ${{ inputs.aspnetcore_release_tag }}
         run: sh scripts/prepare-servicing-packs.sh
 
       - name: Build the workload bundle
