@@ -156,7 +156,8 @@ case "$SIGN_MODE" in
     device) sign_args="$UDID --bundle $BUNDLE" ;;
     huawei) sign_args="--huawei $SIGN_ARGS" ;;
     release) sign_args="--release $SIGN_ARGS" ;;
-    *) fail "unsupported SIGN_MODE '$SIGN_MODE' (device|huawei|release)" ;;
+    external) sign_args="--external $SIGN_ARGS" ;;
+    *) fail "unsupported SIGN_MODE '$SIGN_MODE' (device|huawei|release|external)" ;;
 esac
 sign_log="$OUT/sign-$MODE.log"
 # shellcheck disable=SC2086
