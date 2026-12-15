@@ -40,7 +40,7 @@ on:
         description: 'maui-ohos commit SHA to compile (defaults to the pinned feature/openharmony tip)'
         required: false
         type: string
-        default: '95a3d320f6ea8a1491ac1369a1681fe84bc26ecb'
+        default: '52b3f3f0d7e4e777b74730880b7d0da1223e2ae9'
   push:
     branches: [ master ]
   pull_request:
@@ -291,8 +291,10 @@ permissions:
 # and the harness are unchanged); advance the pin deliberately and refresh this comment when the
 # harness pins or the tip move (workflow_dispatch can compile any commit).
 env:
-  MAUI_OHOS_REF: ${{ github.event.inputs.maui_ohos_ref || '95a3d320f6ea8a1491ac1369a1681fe84bc26ecb' }}
-  # The current tip is 95a3d320f6e (2026-11-02): IL2070 is suppressed on FindSliceHandler
+  MAUI_OHOS_REF: ${{ github.event.inputs.maui_ohos_ref || '52b3f3f0d7e4e777b74730880b7d0da1223e2ae9' }}
+  # 2026-11-10: 52b3f3f0d7e integrates the slice with Core/Controls and makes
+  # OpenHarmonyTitleBarRow.ShowsSystemButtons static, matching the harness update in 1507c34.
+  # Previous pin: 95a3d320f6e (2026-11-02): IL2070 is suppressed on FindSliceHandler
   # (the slice analyzer gate caught the misplaced attribute). Previous: efe5b823c8e0
   # (2026-10-31) with the T2 handler connector and reference-app/T3 work, on top of the
   # SECURE-STORAGE-ASSET merge (44da5f74f5): the Asset Store credential
