@@ -19,7 +19,7 @@ name: interaction-regression
 #     the managed allocation <= 13,824 B/frame (3x the post-managed-perf-batch baseline);
 #   * the accessibility publish-path gate - 50 unchanged passes vs 50 mutated passes over the same
 #     tree (Refresh + Publish render step and Publish-alone pass), skip/republish average/max
-#     ceilings and documented republish/skip ratio floors (render >= 1.25x, publish >= 2x).
+#     ceilings and documented republish/skip ratio floors (publish >= 2x; render >= 0.9x sanity).
 #
 # The check-count floor (560 = 580 - 20, the documented convention) is declared once in
 # test/maui-platform-verify/Program.cs, next to the constants that count the executed suite's own
