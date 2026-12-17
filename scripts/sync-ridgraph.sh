@@ -1,32 +1,37 @@
 #!/bin/sh
 # Single-source generation / verification for the OpenHarmony portable RID graph.
 #
-# The canonical graph lives in the sdk-ohos repository at
+# The canonical graph lives in runtime-ohos:
+#   src/libraries/Microsoft.NETCore.Platforms/src/PortableRuntimeIdentifierGraph.json
+# sdk-ohos mirrors it byte-for-byte at:
 #   eng/PortableRuntimeIdentifierGraph.openharmony.json
 # (the graph the SDK layout and the bootstrap-SDK injection use, see
 # sdk-ohos/eng/ohos-install/build/build-ohos-all.sh). The workload SDK packs ship a copy under
-# ridgraph/ and set RuntimeIdentifierGraphPath to it; the two copies must stay byte-identical or
-# the SDK build and the workload restore resolve different RID sets (the audit's V1 drift).
+# ridgraph/ and set RuntimeIdentifierGraphPath to it; all three copies must stay byte-identical
+# or the SDK build and the workload restore resolve different RID sets.
+#
+# The OpenHarmony RID is independent: `openharmony` imports `any`, and each
+# `openharmony-<arch>` imports only `openharmony` (never `linux-musl-<arch>`).
 #
 #   scripts/sync-ridgraph.sh                 regenerate every pack copy from the canonical graph
 #   scripts/sync-ridgraph.sh --check         verify only (no writes); exit 1 on drift
 #   scripts/sync-ridgraph.sh --from <path>   explicit canonical graph path
 #
-# Canonical resolution (first hit wins): --from, $SDK_OHOS_ENG_GRAPH, the sibling checkout
-#   ../sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json.
-# The sha256 of the source is recorded in packs/ridgraph-canonical.sha256, so --check still
-# catches a hand-edited pack copy when the sdk-ohos checkout is not available (offline/CI
-# without the sibling repo); when the canonical file IS reachable the check is byte-level.
+# Canonical resolution (first hit wins): --from, $RUNTIME_OHOS_GRAPH, the sibling runtime-ohos
+# checkout. When the sibling sdk-ohos checkout is also reachable it must match the runtime graph
+# byte-for-byte. If no source checkout is reachable, packs/ridgraph-canonical.sha256 still guards
+# the pack copies against drift.
 #
-# Env: SDK_OHOS_ENG_GRAPH=<canonical path>   override the source graph
-#      RIDGRAPH_PACKS=<dir>                  override the packs dir (default: <repo>/packs)
+# Env: RUNTIME_OHOS_GRAPH=<canonical runtime graph>   override the canonical source
+#      SDK_OHOS_ENG_GRAPH=<sdk mirror path>           override the sdk mirror path
+#      RIDGRAPH_PACKS=<dir>                           override the packs dir (default: <repo>/packs)
 # Exit: 0 = in sync; 1 = drift / invalid source; 2 = usage.
 set -u
 
 W="$(cd "$(dirname "$0")/.." && pwd)"
 PACKS="${RIDGRAPH_PACKS:-$W/packs}"
 RECORD="$PACKS/ridgraph-canonical.sha256"
-SOURCE_DISPLAY="sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json"
+SOURCE_DISPLAY="runtime-ohos/src/libraries/Microsoft.NETCore.Platforms/src/PortableRuntimeIdentifierGraph.json"
 CHECK=0
 FROM=""
 
@@ -57,8 +62,8 @@ sha256_file() {
     fi
 }
 
-# The canonical graph must be the AOT-enabled one: every openharmony-<arch> RID imports the
-# matching linux-musl-<arch> RID (the AOT pack fallback, sdk-ohos commit 59b9f9439d).
+# The canonical graph must keep OpenHarmony independent: `openharmony` imports `any` and each
+# `openharmony-<arch>` imports only `openharmony` (no linux-musl fallback).
 validate_graph() { # <file> <label>
     python3 - "$1" "$2" <<'PY' || exit 1
 import json, sys
@@ -72,27 +77,36 @@ runtimes = graph.get('runtimes')
 if not isinstance(runtimes, dict):
     print(f"{label}: no runtimes table", file=sys.stderr)
     sys.exit(1)
-missing = []
+expected = {'openharmony': ['any']}
 for arch in ('arm', 'arm64', 'x64'):
-    rid = f'openharmony-{arch}'
+    expected[f'openharmony-{arch}'] = ['openharmony']
+for rid, want in expected.items():
     imports = runtimes.get(rid, {}).get('#import', [])
-    if f'linux-musl-{arch}' not in imports:
-        missing.append(f'{rid} -> linux-musl-{arch}')
-if missing:
-    print(f"{label}: missing AOT RID imports: {', '.join(missing)}", file=sys.stderr)
-    sys.exit(1)
-print(f"   graph OK: openharmony-arm/arm64/x64 import linux-musl-* ({label})")
+    if imports != want:
+        print(f"{label}: invalid RID imports for {rid}: expected {want}, got {imports}",
+              file=sys.stderr)
+        sys.exit(1)
+print(f"   graph OK: openharmony is independent and openharmony-* import openharmony only ({label})")
 PY
 }
 
 # Canonical source resolution.
 CANONICAL=""
+RUNTIME_GRAPH="${RUNTIME_OHOS_GRAPH:-$W/../runtime-ohos/src/libraries/Microsoft.NETCore.Platforms/src/PortableRuntimeIdentifierGraph.json}"
+SDK_GRAPH="${SDK_OHOS_ENG_GRAPH:-$W/../sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json}"
 if [ -n "$FROM" ]; then
     CANONICAL="$FROM"
-elif [ -n "${SDK_OHOS_ENG_GRAPH:-}" ]; then
-    CANONICAL="$SDK_OHOS_ENG_GRAPH"
-elif [ -f "$W/../sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json" ]; then
-    CANONICAL="$W/../sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json"
+elif [ -f "$RUNTIME_GRAPH" ]; then
+    CANONICAL="$RUNTIME_GRAPH"
+    if [ -f "$SDK_GRAPH" ] && ! cmp -s "$RUNTIME_GRAPH" "$SDK_GRAPH"; then
+        echo "sdk-ohos mirror differs from the runtime-ohos canonical RID graph: $SDK_GRAPH" >&2
+        echo "  copy $RUNTIME_GRAPH to $SDK_GRAPH before syncing the workload packs" >&2
+        exit 1
+    fi
+elif [ -f "$SDK_GRAPH" ]; then
+    CANONICAL="$SDK_GRAPH"
+else
+    CANONICAL=""
 fi
 
 PACK_DIRS="$(ls -d "$PACKS"/Microsoft.OpenHarmony.Sdk/*/ridgraph 2>/dev/null || true)"
@@ -112,7 +126,7 @@ else
         echo "   recorded: $CANON_SHA"
     else
         echo "canonical RID graph not found and no digest record at $RECORD" >&2
-        echo "  set SDK_OHOS_ENG_GRAPH=/path/to/sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json" >&2
+        echo "  set RUNTIME_OHOS_GRAPH=/path/to/runtime-ohos/PortableRuntimeIdentifierGraph.json or SDK_OHOS_ENG_GRAPH=/path/to/sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json" >&2
         exit 1
     fi
 fi
