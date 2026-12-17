@@ -39,6 +39,13 @@ Exit conditions:
 - Existing host/contract suites: `selftest-host-environment.sh` (12), `selftest-host-icu.sh` (9),
   `selftest-nativeaot-wiring.sh` (31), `selftest-p1-contracts.sh` (62), `selftest-packs.sh` (30)
   and make-kit suites pass after the ICU changes.
-- Real-target no-compat probe is prepared; execution is blocked until `hdc list targets`
-  reconnects (the local hdc server cannot restart due to HDC key/HUKS state). Prior target HAP
-  evidence used the released coreclr plus compat `.74` aliases.
+- Real-target no-compat probe passed on API 26 (HarmonyOS 7.0.0.130): `test/icu-probe/run-device.sh
+  --api 26` installed/launched HAP `03619c1e...` with the rebuilt coreclr/glib and clean ICU
+  74.2 assets (no compat aliases), producing
+  `GLOBPROBE ... invariant=False cultures=860 ... idn=xn--mnchen-3ya.example` and
+  `ICU probe API 26 OK`. An ICU 72.1-only asset HAP (`25bf13b5...`, `icudt72l.dat`) also passed
+  on the same device with `cultures=819` and full globalization output. API 20-target HAP
+  installs are rejected by the API 26 device (`code:9568297`), so a physical API 20 device is
+  still required for that axis. The probe script supports custom shell ABC and Huawei signing
+  for this device (`SIGN_MODE=huawei`, `OPENHARMONY_ARKTS_MODULES_ABC`, `OPENHARMONY_ICU_ASSET_DIR`).
+  See runtime `docs/plans/2026-12-17-ohos-target-icu-e2e.md`.
