@@ -198,7 +198,6 @@ sys.exit(1 if errors else 0)
 PY
 if [ $? -eq 0 ]; then pass_ "M3 manifest/template metadata contract holds"; else fail_ "M3 metadata contract failed: $(cat "$WORK/M3-manifest.log")"; fi
 # Template pack packages and installs into dotnet new (offline nupkg from the repo content).
-"$DOTNET" new install "$W/packs/Microsoft.OpenHarmony.Templates/1.0.3" --force > /dev/null 2>&1 || true
 mkdir -p "$WORK/home" "$WORK/tmp"
 TMPL_NUPKG="$WORK/templates.nupkg"
 python3 - "$W/packs/Microsoft.OpenHarmony.Templates/1.0.3" "$TMPL_NUPKG" <<'PY'
@@ -285,8 +284,14 @@ fi
 # --------------------------------------------------------------------------------------
 section "M5 HAP build-time validation + ownership clean (full fixture)"
 SDK_ROOT="${OHOS_SDK_ROOT:-${OpenHarmonySdkRoot:-}}"
+if [ ! -f "$PACK/icu/OpenHarmony-v6.1-Release/icudt74l.dat" ] &&
+    [ -d "${ICU_ASSET_ROOT:-$W/../dotnet-harmonyos/src/icu-harmonyos/assets}" ]; then
+    sh "$W/scripts/sync-icu-assets.sh" > /dev/null 2>&1 || true
+fi
 if [ -z "$SDK_ROOT" ] || [ ! -f "$SDK_ROOT/toolchains/lib/ohos_packing_tool" ] || [ ! -f "$SDK_ROOT/toolchains/restool" ]; then
     skip_ "M5 needs OHOS_SDK_ROOT with toolchains/lib/ohos_packing_tool and toolchains/restool"
+elif [ ! -f "$PACK/icu/OpenHarmony-v6.1-Release/icudt74l.dat" ]; then
+    skip_ "M5 needs materialized ICU pack assets (run scripts/sync-icu-assets.sh)"
 else
     HAPFIX="$WORK/hapfix"; mkdir -p "$HAPFIX/publish"
     cp "$W/packs/Microsoft.OpenHarmony.Sdk/$PACK_VERSION/hosts/arm64-v8a/libopenharmonyhost.so" "$HAPFIX/publish/libcoreclr.so"
