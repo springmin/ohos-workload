@@ -71,9 +71,10 @@ The ilc/runtime pack for `openharmony-arm64` must be available (see the runtime 
   with no .NET AOT toolchain involved:
   `test_host <dir> FakeApp.dll a b` must log `run_app: NativeAOT payload .../libFakeApp.so`
   and the recorded payload must be `.../FakeApp.dll\na\nb`. The bridged route rides the same
-  driver: `test_host --bridge <dir> FakeApp.dll '{}'` must log
-  `start_app: aot=1` and record `.../FakeApp.dll` with the same exit code. `run-local-smoke.sh`
-  runs both against a locally built host library.
+  driver: `test_host --bridge <dir> FakeApp.dll '<context-json>'` must log
+  `start_app: aot=1` and record `.../FakeApp.dll` with the same exit code. The context argument
+  must carry the sandbox environment fields (`appDir`, `filesDir`, `cacheDir`, `tempDir`,
+  `locale`). `run-local-smoke.sh` runs both against a locally built host library.
 * `run-smoke.sh` attempts the real `dotnet publish -r openharmony-arm64 -p:PublishAot=true`
   of `smoke-lib/` (the same `[UnmanagedCallersOnly]` shape) and falls back to a documented
   SKIP when the AOT packs are missing.
