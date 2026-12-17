@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-openharmony26.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>icuprobe</AssemblyName>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyHapSigning>false</OpenHarmonyHapSigning>
+    <OpenHarmonyBundleName>mauidemo.dotnet.springmin.com</OpenHarmonyBundleName>
+    <OpenHarmonyRuntimeMode>jit</OpenHarmonyRuntimeMode>
+    <OpenHarmonyFeatures>network</OpenHarmonyFeatures>
+    <!-- Real target check for full globalization: the workload pack stages the
+         API-band ICU libraries/data and the host exports ICU_DATA; no compat
+         ICU aliases or invariant defaults are allowed. -->
+  </PropertyGroup>
+</Project>
