@@ -83,6 +83,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-host-icu.sh
 
+      - name: ICU asset sync manifest contract
+        if: ${{ !cancelled() }}
+        run: sh scripts/selftest-icu-assets.sh
+
       - name: repository hygiene (relative build inputs)
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-repo-hygiene.sh
