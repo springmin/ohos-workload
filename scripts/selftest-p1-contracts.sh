@@ -62,7 +62,8 @@ assert_rc 0 $? "M1 default evaluation succeeds"
 assert_contains "M1 default SupportedOSPlatformVersion=20.0" '"SupportedOSPlatformVersion": "20.0"' "$WORK/M1-default.json"
 assert_contains "M1 default TargetPlatformMinVersion=20.0" '"TargetPlatformMinVersion": "20.0"' "$WORK/M1-default.json"
 assert_contains "M1 default normalized SupportedOSPlatformVersion=20.0" '"_OpenHarmonySupportedOSPlatformVersionNormalized": "20.0"' "$WORK/M1-default.json"
-assert_contains "M1 BundledVersions SDK version comes from manifest" '"OpenHarmonySdkPackVersion": "1.0.3"' "$WORK/M1-default.json"
+EXPECTED_SDK="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["packs"]["Microsoft.OpenHarmony.Sdk"]["version"])' "$W/manifests/${SDK_BAND:-11.0.100}/microsoft.net.sdk.openharmony/WorkloadManifest.json")"
+assert_contains "M1 BundledVersions SDK version comes from manifest" "\"OpenHarmonySdkPackVersion\": \"$EXPECTED_SDK\"" "$WORK/M1-default.json"
 EXPECTED_ASPNET="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["packs"]["Microsoft.AspNetCore.App.Runtime.openharmony-arm64"]["version"])' "$W/manifests/${SDK_BAND:-11.0.100}/microsoft.net.sdk.openharmony/WorkloadManifest.json")"
 assert_contains "M1 BundledVersions AspNetCore runtime comes from manifest" "\"OpenHarmonyAspNetCoreRuntimePackVersion\": \"$EXPECTED_ASPNET\"" "$WORK/M1-default.json"
 run_prop "$WORK/M1-26.json" -p:SupportedOSPlatformVersion=26.0
@@ -115,10 +116,11 @@ cat > "$BUILD_FIX/probe.proj" <<EOF
   </Target>
 </Project>
 EOF
-PKG="$WORK/pkgs"; mkdir -p "$PKG/microsoft.net.illink.tasks/11.0.1/build" "$PKG/microsoft.net.illink.tasks/11.0.1/tools/net" "$PKG/microsoft.net.illink.tasks/11.0.1/tools/netframework"
-printf '<Project></Project>\n' > "$PKG/microsoft.net.illink.tasks/11.0.1/build/Microsoft.NET.ILLink.targets"
-: > "$PKG/microsoft.net.illink.tasks/11.0.1/tools/net/ILLink.Tasks.dll"
-: > "$PKG/microsoft.net.illink.tasks/11.0.1/tools/netframework/ILLink.Tasks.dll"
+ILLINK_VER="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["packs"]["Microsoft.NETCore.App.Runtime.openharmony-arm64"]["version"])' "$W/manifests/${SDK_BAND:-11.0.100}/microsoft.net.sdk.openharmony/WorkloadManifest.json")"
+PKG="$WORK/pkgs"; mkdir -p "$PKG/microsoft.net.illink.tasks/$ILLINK_VER/build" "$PKG/microsoft.net.illink.tasks/$ILLINK_VER/tools/net" "$PKG/microsoft.net.illink.tasks/$ILLINK_VER/tools/netframework"
+printf '<Project></Project>\n' > "$PKG/microsoft.net.illink.tasks/$ILLINK_VER/build/Microsoft.NET.ILLink.targets"
+: > "$PKG/microsoft.net.illink.tasks/$ILLINK_VER/tools/net/ILLink.Tasks.dll"
+: > "$PKG/microsoft.net.illink.tasks/$ILLINK_VER/tools/netframework/ILLink.Tasks.dll"
 run_bc() { # <out> <args...>
     _out="$1"; shift
     ( cd "$BUILD_FIX" && "$DOTNET" msbuild probe.proj -t:Probe -nologo -v:q -p:ProbeOut="$_out" "$@" ) > "$_out.log" 2>&1
@@ -126,8 +128,8 @@ run_bc() { # <out> <args...>
 run_bc "$WORK/M2-default.txt" -p:OpenHarmonyNuGetPackagesRoot="$PKG"
 assert_rc 0 $? "M2 default contract probe runs"
 assert_not_contains "M2 default build emits no ILLink PackageDownload" "Microsoft.NET.ILLink.Tasks" "$WORK/M2-default.txt"
-assert_contains "M2 ILLinkTargetsPath resolves from the packages root" "ILLinkTargetsPath=$PKG/microsoft.net.illink.tasks/11.0.1/build/Microsoft.NET.ILLink.targets" "$WORK/M2-default.txt"
-assert_contains "M2 Core MSBuild selects tools/net ILLink.Tasks.dll" "ILLinkTasksAssembly=$PKG/microsoft.net.illink.tasks/11.0.1/tools/net/ILLink.Tasks.dll" "$WORK/M2-default.txt"
+assert_contains "M2 ILLinkTargetsPath resolves from the packages root" "ILLinkTargetsPath=$PKG/microsoft.net.illink.tasks/$ILLINK_VER/build/Microsoft.NET.ILLink.targets" "$WORK/M2-default.txt"
+assert_contains "M2 Core MSBuild selects tools/net ILLink.Tasks.dll" "ILLinkTasksAssembly=$PKG/microsoft.net.illink.tasks/$ILLINK_VER/tools/net/ILLink.Tasks.dll" "$WORK/M2-default.txt"
 run_bc "$WORK/M2-aot.txt" -p:OpenHarmonyNuGetPackagesRoot="$PKG" -p:PublishAot=true
 assert_rc 0 $? "M2 PublishAot probe runs"
 assert_contains "M2 NativeAOT emits unconditional ILLink PackageDownload" "Microsoft.NET.ILLink.Tasks" "$WORK/M2-aot.txt"

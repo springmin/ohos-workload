@@ -207,7 +207,7 @@ PY
 log "patching the workload manifest"
 python3 - "$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json" \
     "$NEW_WORKLOAD_VERSION" "$NEW_SDK_PACK" "$NEW_INTERNAL_PACK" "$NEW_RUNTIME_VERSION" <<'PY'
-import json, sys
+import json, os, sys
 path, workload_version, sdk_pack, internal_pack, runtime_version = sys.argv[1:6]
 with open(path, encoding="utf-8") as f:
     manifest = json.load(f)
@@ -229,6 +229,24 @@ with open(path, "w", encoding="utf-8") as f:
     json.dump(manifest, f, indent=2)
     f.write("\n")
 print(f"patched {path}")
+
+# Keep WorkloadDependencies.json's workload version in sync with the manifest.
+deps_path = path.replace("WorkloadManifest.json", "WorkloadDependencies.json")
+if os.path.isfile(deps_path):
+    with open(deps_path, encoding="utf-8") as f:
+        deps = json.load(f)
+    entry = deps.get("microsoft.net.sdk.openharmony", {})
+    if isinstance(entry.get("workload"), dict):
+        entry["workload"]["version"] = workload_version
+    with open(deps_path, "w", encoding="utf-8") as f:
+        json.dump(deps, f, indent=2)
+        f.write("\n")
+    print(f"patched {deps_path}")
 PY
+
+if [ -d "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK/targets" ]; then
+    log "regenerating BundledVersions from the updated manifest"
+    SDK_BAND="$BAND" sh "$W/scripts/generate-bundled-versions.sh"
+fi
 
 log "servicing pack layout ready"
