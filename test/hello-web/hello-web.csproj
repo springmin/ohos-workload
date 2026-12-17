@@ -34,11 +34,6 @@
          never uses them, so do not declare or request them. -->
     <OpenHarmonyPermissionsOptOut>ohos.permission.ACCESS_BLUETOOTH;ohos.permission.APPROXIMATELY_LOCATION;ohos.permission.CAMERA;ohos.permission.MICROPHONE;ohos.permission.READ_CALENDAR;ohos.permission.READ_CONTACTS;ohos.permission.WRITE_CALENDAR</OpenHarmonyPermissionsOptOut>
 
-    <!-- The device images used by the port have no system ICU. The HAP host
-         also probes libicuuc and forces invariant mode, but setting the switch
-         here keeps a direct apphost run (and `dotnet publish` output) usable
-         without extra environment variables. -->
-    <InvariantGlobalization>true</InvariantGlobalization>
 
     <!-- Optional app-local libmsquic for System.Net.Quic / Kestrel HTTP/3. Build it for
          OpenHarmony with msquic-ohos and pass -p:MsQuicLibrary=<path>/libmsquic.so. The

@@ -1,0 +1,41 @@
+<Project>
+  <!-- Full globalization (System ICU) staging for OpenHarmony HAPs.
+       The device ICU libraries are validated by OpenHarmonyStageIcuAssets against the
+       version/ABI/SHA-256 manifest, then staged into libs/<abi>/ so the HAP signature covers
+       them. The matching icudt*.dat file goes into resources/rawfile/icu and is extracted to
+       filesDir/icu by the ArkTS shell; the native host exports ICU_DATA before startup.
+       InvariantGlobalization=true (or OpenHarmonyIcuEnabled=false) is the explicit opt-out. -->
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <OpenHarmonyIcuEnabled Condition=" '$(OpenHarmonyIcuEnabled)' == '' ">true</OpenHarmonyIcuEnabled>
+    <OpenHarmonyIcuExpected Condition=" '$(OpenHarmonyIcuEnabled)' == 'true' and '$(InvariantGlobalization)' != 'true' ">true</OpenHarmonyIcuExpected>
+    <OpenHarmonyIcuExpected Condition=" '$(OpenHarmonyIcuExpected)' == '' ">false</OpenHarmonyIcuExpected>
+    <OpenHarmonyIcuRelease Condition=" '$(OpenHarmonyIcuRelease)' == '' and '$(TargetPlatformVersion)' == '20.0' ">OpenHarmony-v6.0.0.1-Release</OpenHarmonyIcuRelease>
+    <OpenHarmonyIcuRelease Condition=" '$(OpenHarmonyIcuRelease)' == '' ">OpenHarmony-v6.1-Release</OpenHarmonyIcuRelease>
+    <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' != '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OpenHarmonyIcuAssetDir)'))</_OpenHarmonyIcuAssetDir>
+    <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' == '' ">$(_OpenHarmonySdkPackDir)icu/$(OpenHarmonyIcuRelease)/</_OpenHarmonyIcuAssetDir>
+  </PropertyGroup>
+
+  <UsingTask TaskName="OpenHarmonyStageIcuAssets" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
+
+  <Target Name="_OpenHarmonyStageIcu"
+          DependsOnTargets="_OpenHarmonyResolveHapStageDir"
+          Condition=" '$(OpenHarmonyHapPackage)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(OpenHarmonyIcuEnabled)' == 'true' and '$(InvariantGlobalization)' != 'true' ">
+    <Error Condition=" '$(TargetPlatformVersion)' == '20.0' and '$(OpenHarmonyIcuRelease)' != 'OpenHarmony-v6.0.0.1-Release' "
+           Text="OpenHarmony API 20.0 requires the ICU 72.1 asset band (OpenHarmony-v6.0.0.1-Release), got '$(OpenHarmonyIcuRelease)'." />
+    <Error Condition=" '$(TargetPlatformVersion)' != '20.0' and '$(OpenHarmonyIcuRelease)' == 'OpenHarmony-v6.0.0.1-Release' "
+           Text="OpenHarmony API $(TargetPlatformVersion) requires the ICU 74.2 asset band (OpenHarmony-v6.1-Release), not '$(OpenHarmonyIcuRelease)'." />
+    <Error Condition=" !Exists('$(_OpenHarmonyIcuAssetDir)manifest.txt') "
+           Text="OpenHarmony ICU assets for $(OpenHarmonyIcuRelease) are missing under $(_OpenHarmonyIcuAssetDir). Run scripts/sync-icu-assets.sh to materialize and verify them, set OpenHarmonyIcuAssetDir to a directory containing manifest.txt + libhmicuuc.z.so + libhmicui18n.z.so + icudt*.dat, or opt out explicitly with -p:InvariantGlobalization=true (not recommended; loses full globalization)." />
+    <OpenHarmonyStageIcuAssets ManifestPath="$(_OpenHarmonyIcuAssetDir)manifest.txt"
+                               SourceDirectory="$(_OpenHarmonyIcuAssetDir)"
+                               LibDestinationDirectory="$(_OpenHarmonyHapStageDir)libs/$(OpenHarmonyAbi)"
+                               RawfileDestinationDirectory="$(_OpenHarmonyHapStageDir)resources/rawfile/icu">
+      <Output TaskParameter="DataFileName" PropertyName="_OpenHarmonyIcuDataFile" />
+      <Output TaskParameter="IcuVersion" PropertyName="_OpenHarmonyIcuVersion" />
+      <Output TaskParameter="StagedLibraries" PropertyName="_OpenHarmonyIcuLibraryCount" />
+      <Output TaskParameter="StagedBytes" PropertyName="_OpenHarmonyIcuBytes" />
+      <Output TaskParameter="StagedFiles" ItemName="_OpenHarmonyIcuStagedFile" />
+    </OpenHarmonyStageIcuAssets>
+    <Message Importance="high" Text="OpenHarmony: staged ICU $(_OpenHarmonyIcuVersion) ($(_OpenHarmonyIcuLibraryCount) library file(s), data $(_OpenHarmonyIcuDataFile)) into libs/$(OpenHarmonyAbi)/ and resources/rawfile/icu/" />
+  </Target>
+</Project>

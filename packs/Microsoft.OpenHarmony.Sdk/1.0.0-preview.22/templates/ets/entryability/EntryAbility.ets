@@ -58,6 +58,7 @@ interface PayloadMarker {
 // (arm64-v8a -> arm64). Probing the known set keeps the shell template ABI-agnostic.
 const LIBS_ABI_DIRS = ['arm64', 'arm', 'x86_64'];
 const PAYLOAD_MARKER_NAME = '.dotnet-payload.json';
+const ICU_RAWFILE_DIR = 'icu';
 
 // NativeAOT payloads compile the managed entry into lib<stem>.so (the host's lib<assembly
 // stem>.so launch-image rule) and ship no <assembly>; the marker still names the assembly, so
@@ -221,6 +222,33 @@ function copyZipRange(zipFd: number, zipOffset: number, zipSize: number, cached:
       position += readLength;
     }
     // The inflater and the marker must only see the cached zip once its bytes are on disk.
+    fs.fsyncSync(target.fd);
+  } finally {
+    fs.closeSync(target);
+  }
+}
+
+// Copies a rawfile member [fileOffset, fileOffset + size) out of the HAP descriptor into
+// destination. Used for the extracted ICU data file; the source is the signed HAP descriptor.
+function copyRawfileRange(fd: number, fileOffset: number, size: number, destination: string): void {
+  const target = fs.openSync(destination, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+  try {
+    const buffer = new ArrayBuffer(ZIP_COPY_CHUNK);
+    let remaining = size;
+    let position = fileOffset;
+    while (remaining > 0) {
+      const wanted = Math.min(remaining, buffer.byteLength);
+      const readLength = fs.readSync(fd, buffer, { length: wanted, offset: position });
+      if (readLength !== wanted) {
+        throw new Error(`rawfile copy of ICU data stopped at ${position - fileOffset}/${size} bytes (read ${readLength} of ${wanted})`);
+      }
+      const written = fs.writeSync(target.fd, buffer, { length: readLength });
+      if (written !== readLength) {
+        throw new Error(`rawfile copy of ICU data wrote ${written} of ${readLength} bytes (${position - fileOffset}/${size})`);
+      }
+      remaining -= readLength;
+      position += readLength;
+    }
     fs.fsyncSync(target.fd);
   } finally {
     fs.closeSync(target);
@@ -430,7 +458,63 @@ export default class EntryAbility extends UIAbility {
     return 'en-US';
   }
 
+  private async prepareIcuData(): Promise<void> {
+    let names: string[] = [];
+    try {
+      names = this.context.resourceManager.getRawFileListSync(ICU_RAWFILE_DIR);
+    } catch (listError) {
+      // Invariant builds and older packs carry no ICU rawfile directory.
+      return;
+    }
+    if (names.length === 0) {
+      return;
+    }
+    const icuDir = `${this.context.filesDir}/icu`;
+    try {
+      if (!fs.accessSync(icuDir)) {
+        fs.mkdirSync(icuDir, true);
+      }
+      let copied = 0;
+      for (const name of names) {
+        if (name.length === 0 || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name === '.' || name === '..') {
+          continue;
+        }
+        const rawfile = `${ICU_RAWFILE_DIR}/${name}`;
+        const raw = await this.context.resourceManager.getRawFd(rawfile);
+        try {
+          const destination = `${icuDir}/${name}`;
+          let existingSize = -1;
+          try {
+            existingSize = fs.statSync(destination).size;
+          } catch (statError) {
+            existingSize = -1;
+          }
+          if (existingSize === raw.length) {
+            continue;
+          }
+          const tempPath = `${destination}.tmp`;
+          copyRawfileRange(raw.fd, raw.offset, raw.length, tempPath);
+          if (fs.accessSync(destination)) {
+            fs.unlinkSync(destination);
+          }
+          fs.renameSync(tempPath, destination);
+          copied++;
+        } finally {
+          try {
+            this.context.resourceManager.closeRawFdSync(rawfile);
+          } catch (closeError) {
+            // The descriptor closes with the HAP process; nothing else to do here.
+          }
+        }
+      }
+      hilog.info(DOMAIN, TAG, 'ICU data ready in %{public}s (%{public}d file(s) updated)', icuDir, copied);
+    } catch (icuError) {
+      hilog.warn(DOMAIN, TAG, 'ICU data extraction failed: %{public}s', (icuError as Error).message);
+    }
+  }
+
   private async bootstrap(): Promise<void> {
+    await this.prepareIcuData();
     const raw = await this.context.resourceManager.getRawFileContent('app.json');
     const config = JSON.parse(decodeUtf8(raw)) as AppConfig;
     this.linkHosts = Array.isArray(config.linkHosts) ? config.linkHosts : [];

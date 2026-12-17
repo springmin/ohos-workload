@@ -7,13 +7,13 @@
 #                 the interp mode exit 2 (interp points at the independent pack + make-mode-kit)
 #   T2 aot        the default is aot: four publish commands, every one carries the NativeAOT
 #                 recipe (PublishAot/PublishAotUsingRuntimePack/NativeLib=Shared/
-#                 OpenHarmonyRuntimeMode=aot/InvariantGlobalization) plus the mandatory
-#                 OpenHarmonyUIPage; the 20.0 band uses the TargetFrameworks override and the
-#                 permissions variant carries OpenHarmonyExtraPermissions; the default recipe
-#                 carries no WebAuthProbe
-#   T2d ig        DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION=0 drops only the injected
-#                 -p:InvariantGlobalization=true (the AOT recipe stays); an explicit true (or
-#                 any other value) keeps the default on all four publishes
+#                 OpenHarmonyRuntimeMode=aot) plus the mandatory OpenHarmonyUIPage; full
+#                 globalization is the default (no InvariantGlobalization); the 20.0 band uses
+#                 the TargetFrameworks override and the permissions variant carries
+#                 OpenHarmonyExtraPermissions; the default recipe carries no WebAuthProbe
+#   T2d ig        DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION=1 adds the explicit
+#                 -p:InvariantGlobalization=true opt-out to all four publishes (the AOT recipe
+#                 stays); default/0/false keeps full globalization
 #   T2c webauth   WEBAUTH-DECOUPLE static: hello-maui-app.csproj declares the myapp://callback
 #                 route unconditionally (no WebAuthProbe condition) while the WEBAUTH_PROBE
 #                 define and WebAuthProbe.cs stay behind -p:WebAuthProbe=true
@@ -31,7 +31,7 @@
 # Exit: 0 = all checks passed; 1 = at least one check failed (work dir kept for triage).
 set -u
 
-SELFTEST_VERSION="4 (2026-10-12; +T2d InvariantGlobalization opt-out)"
+SELFTEST_VERSION="5 (2026-12-17; full globalization default, explicit invariant opt-in)"
 
 log()     { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 section() { printf '\n=== %s ===\n' "$*"; }
@@ -116,7 +116,6 @@ for prop in \
     "-p:PublishAotUsingRuntimePack=true" \
     "-p:NativeLib=Shared" \
     "-p:OpenHarmonyRuntimeMode=aot" \
-    "-p:InvariantGlobalization=true" \
     "-p:OpenHarmonyUIPage=pages/Index" \
     "-p:OpenHarmonyHapPackage=true"
 do
@@ -128,6 +127,7 @@ do
     fi
 done
 assert_not_contains "T2 no JIT-mode property in the AOT recipe" "OpenHarmonyRuntimeMode=jit" "$WORK/aot.log"
+assert_not_contains "T2 full globalization is the default" "-p:InvariantGlobalization" "$WORK/aot.log"
 assert_not_contains "T2 default carries no WebAuthProbe" "-p:WebAuthProbe=true" "$WORK/aot.log"
 assert_contains "T2 20.0 band keeps the band override" "-p:TargetFrameworks=net11.0-openharmony20.0" "$WORK/aot.log"
 assert_contains "T2 permissions variant carries the permission list" "OpenHarmonyExtraPermissions=" "$WORK/aot.log"
@@ -137,22 +137,22 @@ assert_contains "T2 dry-run announces no real publish" "nothing published, nothi
 
 # ---- T2d: explicit InvariantGlobalization opt-out ----------------------------------------
 section "T2d DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION"
-export DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION=0
-run_kit "$WORK/aot-noig.log" --dry-run --kit-dir "$WORK/kit-noig"
-assert_rc 0 $? "T2d opt-out dry-run exits 0"
-unset DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION
-assert_contains "T2d the opt-out keeps the AOT recipe" "-p:PublishAot=true" "$WORK/aot-noig.log"
-assert_not_contains "T2d the opt-out drops InvariantGlobalization" "-p:InvariantGlobalization" "$WORK/aot-noig.log"
-export DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION=true
+export DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION=1
 run_kit "$WORK/aot-igtrue.log" --dry-run --kit-dir "$WORK/kit-igtrue"
-assert_rc 0 $? "T2d explicit true dry-run exits 0"
+assert_rc 0 $? "T2d explicit invariant opt-in dry-run exits 0"
 unset DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION
+assert_contains "T2d the opt-in keeps the AOT recipe" "-p:PublishAot=true" "$WORK/aot-igtrue.log"
 _n="$(count_contains "-p:InvariantGlobalization=true" "$WORK/aot-igtrue.log")"
 if [ "$_n" = "4" ]; then
-    pass_ "T2d explicit true keeps the default on all 4 publishes"
+    pass_ "T2d explicit opt-in adds InvariantGlobalization on all 4 publishes"
 else
-    fail_ "T2d explicit true lost the default InvariantGlobalization (${_n:-0} of 4)"
+    fail_ "T2d explicit opt-in lost InvariantGlobalization (${_n:-0} of 4)"
 fi
+export DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION=0
+run_kit "$WORK/aot-noig.log" --dry-run --kit-dir "$WORK/kit-noig"
+assert_rc 0 $? "T2d default/false dry-run exits 0"
+unset DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION
+assert_not_contains "T2d 0 keeps full globalization" "-p:InvariantGlobalization" "$WORK/aot-noig.log"
 
 # ---- T2c: WEBAUTH-DECOUPLE static shape -------------------------------------------------
 section "T2c WEBAUTH-DECOUPLE (callback route unconditional, probe stays opt-in)"

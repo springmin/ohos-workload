@@ -1,0 +1,23 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v11.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v11.0": {
+      "Microsoft.OpenHarmony.TestHost/1.0.0": {
+        "runtime": {
+          "Microsoft.OpenHarmony.TestHost.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Microsoft.OpenHarmony.TestHost/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

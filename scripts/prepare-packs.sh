@@ -20,7 +20,16 @@
 # -openharmony release and verified against the expected digest.
 set -e
 W="$(cd "$(dirname "$0")/.." && pwd)"
-VER="${WORKLOAD_VERSION:-1.0.0-preview.32}"
+BAND="${SDK_BAND:-11.0.100}"
+MANIFEST="$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json"
+[ -f "$MANIFEST" ] || { echo "manifest not found: $MANIFEST" >&2; exit 1; }
+manifest_pack_version() { # <pack-id>
+    python3 - "$MANIFEST" "$1" <<'PYM'
+import json, sys
+data = json.load(open(sys.argv[1], encoding='utf-8'))
+print((data.get('packs', {}).get(sys.argv[2]) or {}).get('version', ''))
+PYM
+}
 if [ -z "${DOTNET:-}" ]; then
     if [ -x "$HOME/.dotnet.11.0.100/dotnet" ]; then DOTNET="$HOME/.dotnet.11.0.100/dotnet"; else DOTNET=dotnet; fi
 fi
@@ -28,14 +37,40 @@ fi
 # the server socket) for the builds below; see "Known environment quirks" in
 # docs/openharmony-hap-packaging.md.
 . "$W/scripts/lib-dotnet-env.sh" "$W"
-RTV="${RUNTIME_VERSION:-11.0.0}"
-# sha256 (64 hex chars) of Microsoft.NETCore.App.Runtime.openharmony-arm64.11.0.0.nupkg
-# on the v11.0.0-openharmony release; cross-check with
-#   gh api repos/springmin/runtime-ohos/releases/tags/v11.0.0-openharmony \
+VER="${WORKLOAD_VERSION:-$(manifest_pack_version Microsoft.OpenHarmony.Sdk)}"
+[ -n "$VER" ] || { echo "manifest has no Microsoft.OpenHarmony.Sdk version" >&2; exit 1; }
+RTV="${RUNTIME_VERSION:-$(manifest_pack_version Microsoft.NETCore.App.Runtime.openharmony-arm64)}"
+[ -n "$RTV" ] || { echo "manifest has no Microsoft.NETCore.App.Runtime.openharmony-arm64 version" >&2; exit 1; }
+# Released BCL runtime pack pins (release tag + sha256); overridden by WORKLOAD_BCL_SHA256 /
+# WORKLOAD_BCL_URL or a local nupkg admitted once with --record-sha256.
+case "$RTV" in
+    11.0.1)
+        _bcl_tag="${WORKLOAD_BCL_RELEASE_TAG:-v11.0.1-openharmony-r8}"
+        _bcl_sha_default="20f83c174fdadf0d7acb01739cd9636adad86348e6350607bcaf17e2cd7c43d9"
+        ;;
+    11.0.0)
+        _bcl_tag="${WORKLOAD_BCL_RELEASE_TAG:-v11.0.0-openharmony}"
+        _bcl_sha_default="608da5f05a77c76a68fc03ed2e81c239fb0125ab9a972c1fd1392d087d5ab028"
+        ;;
+    *)
+        _bcl_tag="${WORKLOAD_BCL_RELEASE_TAG:-}"
+        _bcl_sha_default=""
+        ;;
+esac
+# sha256 (64 hex chars) of Microsoft.NETCore.App.Runtime.openharmony-arm64.$RTV.nupkg; cross-check with
+#   gh api repos/springmin/runtime-ohos/releases/tags/<tag> \
 #     --jq '.assets[] | select(.name=="Microsoft.NETCore.App.Runtime.openharmony-arm64.'$RTV'.nupkg") | .digest'
-SHA="${WORKLOAD_BCL_SHA256:-608da5f05a77c76a68fc03ed2e81c239fb0125ab9a972c1fd1392d087d5ab028}"
-URL="${WORKLOAD_BCL_URL:-https://github.com/springmin/runtime-ohos/releases/download/v11.0.0-openharmony/Microsoft.NETCore.App.Runtime.openharmony-arm64.$RTV.nupkg}"
+SHA="${WORKLOAD_BCL_SHA256:-$_bcl_sha_default}"
+if [ -n "${WORKLOAD_BCL_URL:-}" ]; then
+    URL="$WORKLOAD_BCL_URL"
+elif [ -n "$_bcl_tag" ]; then
+    URL="https://github.com/springmin/runtime-ohos/releases/download/$_bcl_tag/Microsoft.NETCore.App.Runtime.openharmony-arm64.$RTV.nupkg"
+else
+    URL=""
+fi
 BCL="$W/packs/Microsoft.NETCore.App.Runtime.openharmony-arm64/$RTV"
+ref_pack_version() { manifest_pack_version "Microsoft.OpenHarmony.Ref.$1"; }
+runtime_pack_version() { manifest_pack_version "Microsoft.OpenHarmony.Runtime.$1.openharmony-arm64"; }
 
 # Expected digest of whatever artifact gets unpacked. EXPECT_SHA_SRC records where it came
 # from: "explicit" (env or --sha256) always wins, "sidecar" only fills a gap.
@@ -103,14 +138,31 @@ echo "== 0/2 RID graph single source =="
 # hard failure: the SDK and the workload would resolve different RID sets.
 sh "$W/scripts/sync-ridgraph.sh"
 
+echo "== 0b/2 ICU assets =="
+# ICU binaries are verified against their tracked manifests; when the sibling asset checkout is
+# available materialize/refresh them, otherwise verify the already-materialized pack copies.
+if [ -d "${ICU_ASSET_ROOT:-$W/../dotnet-harmonyos/src/icu-harmonyos/assets}" ]; then
+    sh "$W/scripts/sync-icu-assets.sh"
+else
+    sh "$W/scripts/sync-icu-assets.sh" --check || {
+        echo "ICU assets missing; set ICU_ASSET_ROOT=/path/to/icu/assets and re-run" >&2
+        exit 1
+    }
+fi
+
+echo "== 0c/2 generated BundledVersions =="
+sh "$W/scripts/generate-bundled-versions.sh"
+
 echo "== 1/2 platform ref assembly =="
 "$DOTNET" build "$W/src/Microsoft.OpenHarmony.Ref/Microsoft.OpenHarmony.Ref.csproj" -c Release -v:q --nologo
 REFDLL="$W/src/Microsoft.OpenHarmony.Ref/bin/Release/net11.0/Microsoft.OpenHarmony.dll"
 for API in 20.0 26.0; do
-  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$VER/ref/net11.0"
-  mkdir -p "$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$VER/runtimes/openharmony-arm64/lib/net11.0"
-  cp "$REFDLL" "$W/packs/Microsoft.OpenHarmony.Ref.$API/$VER/ref/net11.0/"
-  cp "$REFDLL" "$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$VER/runtimes/openharmony-arm64/lib/net11.0/"
+  REF_VER="$(ref_pack_version "$API")"
+  RT_VER="$(runtime_pack_version "$API")"
+  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0"
+  mkdir -p "$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER/runtimes/openharmony-arm64/lib/net11.0"
+  cp "$REFDLL" "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0/"
+  cp "$REFDLL" "$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER/runtimes/openharmony-arm64/lib/net11.0/"
 done
 echo "   placed into Ref.20.0 / Ref.26.0 and the two platform runtime packs"
 
@@ -118,15 +170,17 @@ echo "== 1b/2 managed hosting bootstrap =="
 "$DOTNET" build "$W/src/Microsoft.OpenHarmony.Hosting/Microsoft.OpenHarmony.Hosting.csproj" -c Release -v:q --nologo
 HOSTING="$W/src/Microsoft.OpenHarmony.Hosting/bin/Release/net11.0/Microsoft.OpenHarmony.Hosting.dll"
 for API in 20.0 26.0; do
-  P="$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$VER"
+  REF_VER="$(ref_pack_version "$API")"
+  RT_VER="$(runtime_pack_version "$API")"
+  P="$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER"
   mkdir -p "$P/runtimes/openharmony-arm64/lib/net11.0"
   cp "$HOSTING" "$P/runtimes/openharmony-arm64/lib/net11.0/"
   # Compile-time surface: the bridge API ships in the ref pack too.
-  R="$W/packs/Microsoft.OpenHarmony.Ref.$API/$VER/ref/net11.0"
+  R="$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0"
   mkdir -p "$R"
   cp "$HOSTING" "$R/"
-  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$VER/data"
-  cat > "$W/packs/Microsoft.OpenHarmony.Ref.$API/$VER/data/FrameworkList.xml" <<'XML'
+  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/data"
+  cat > "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/data/FrameworkList.xml" <<'XML'
 <FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="11.0" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
   <File Type="Managed" Path="ref/net11.0/Microsoft.OpenHarmony.dll" AssemblyName="Microsoft.OpenHarmony" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
   <File Type="Managed" Path="ref/net11.0/Microsoft.OpenHarmony.Hosting.dll" AssemblyName="Microsoft.OpenHarmony.Hosting" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
@@ -147,11 +201,13 @@ echo "== 1c/2 managed MauiGraphics backend =="
 "$DOTNET" build "$W/src/Microsoft.OpenHarmony.Maui.Graphics/Microsoft.OpenHarmony.Maui.Graphics.csproj" -c Release -v:q --nologo
 MAUI_GFX="$W/src/Microsoft.OpenHarmony.Maui.Graphics/bin/Release/net11.0/Microsoft.OpenHarmony.Maui.Graphics.dll"
 for API in 20.0 26.0; do
-  P="$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$VER"
+  REF_VER="$(ref_pack_version "$API")"
+  RT_VER="$(runtime_pack_version "$API")"
+  P="$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER"
   mkdir -p "$P/runtimes/openharmony-arm64/lib/net11.0"
   cp "$MAUI_GFX" "$P/runtimes/openharmony-arm64/lib/net11.0/"
-  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$VER/ref/net11.0"
-  cp "$MAUI_GFX" "$W/packs/Microsoft.OpenHarmony.Ref.$API/$VER/ref/net11.0/"
+  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0"
+  cp "$MAUI_GFX" "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0/"
   mkdir -p "$P/data"
   cat > "$P/data/RuntimeList.xml" <<'XML'
 <FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="11.0" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
@@ -174,6 +230,17 @@ for P in "$W"/packs/Microsoft.OpenHarmony.Sdk/*/; do
   cp "$TASKS_DLL" "$P/tools/"
 done
 echo "   placed tools/Microsoft.OpenHarmony.Tasks.dll into every Microsoft.OpenHarmony.Sdk pack"
+
+echo "== 1e/2 test host proxy =="
+"$DOTNET" build "$W/src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj" -c Release -v:q --nologo
+TESTHOST="$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/net11.0"
+P="$W/packs/Microsoft.OpenHarmony.Sdk/$VER"
+mkdir -p "$P/tools/testing"
+cp -f "$TESTHOST/Microsoft.OpenHarmony.TestHost.dll" "$P/tools/testing/"
+for _th in Microsoft.OpenHarmony.TestHost.runtimeconfig.json Microsoft.OpenHarmony.TestHost.deps.json; do
+  [ -f "$TESTHOST/$_th" ] && cp -f "$TESTHOST/$_th" "$P/tools/testing/"
+done
+echo "   placed tools/testing/Microsoft.OpenHarmony.TestHost.dll into Microsoft.OpenHarmony.Sdk/$VER"
 
 echo "== 2/2 BCL runtime pack =="
 if [ -f "$BCL/data/RuntimeList.xml" ]; then echo "   already laid out"; exit 0; fi

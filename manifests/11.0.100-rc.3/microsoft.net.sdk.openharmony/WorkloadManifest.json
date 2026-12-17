@@ -10,7 +10,14 @@
         "Microsoft.NETCore.App.Runtime.openharmony-arm64",
         "Microsoft.AspNetCore.App.Runtime.openharmony-arm64",
         "Microsoft.OpenHarmony.Ref.26.0",
-        "Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64"
+        "Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64",
+        "Microsoft.OpenHarmony.Templates"
+      ],
+      "platforms": [
+        "linux-x64",
+        "linux-arm64",
+        "osx-arm64",
+        "win-x64"
       ]
     }
   },
@@ -42,6 +49,10 @@
     "Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64": {
       "kind": "framework",
       "version": "1.0.0-preview.31"
+    },
+    "Microsoft.OpenHarmony.Templates": {
+      "kind": "template",
+      "version": "1.0.3"
     }
   }
 }

@@ -12,13 +12,14 @@
          property must be live here or every hap packaging build loses the templates/hosts. -->
     <_OpenHarmonySdkPackDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</_OpenHarmonySdkPackDir>
   </PropertyGroup>
+  <!-- Generated pack/runtime version metadata (single source: the workload manifest). -->
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenHarmony.BundledVersions.targets"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' and Exists('$(MSBuildThisFileDirectory)../targets/OpenHarmony.BundledVersions.targets') " />
   <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' ">
     <TargetPlatformSupported>true</TargetPlatformSupported>
     <TargetPlatformDisplayName>OpenHarmony</TargetPlatformDisplayName>
     <!-- Platform symbols, matching the convention of the other platform SDKs (ANDROID, ...). -->
     <DefineConstants Condition=" '$(DisableImplicitFrameworkDefines)' != 'true' ">$(DefineConstants);OPENHARMONY;__OPENHARMONY__</DefineConstants>
-    <SupportedOSPlatformVersion Condition=" '$(SupportedOSPlatformVersion)' == '' ">20.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition=" '$(SupportedOSPlatformVersion)' != '' and !$(SupportedOSPlatformVersion.Contains('.')) ">$(SupportedOSPlatformVersion).0</SupportedOSPlatformVersion>
     <!-- Host model: the .hap host, not a classic apphost. -->
     <UseAppHost Condition=" '$(UseAppHost)' == '' ">false</UseAppHost>
     <!-- The HAP sandbox's address-space limit rejects server GC's 256 GiB virtual reservation
@@ -56,6 +57,11 @@
     <RuntimeIdentifierGraphPath Condition=" '$(RuntimeIdentifierGraphPath)' == '' ">$(MSBuildThisFileDirectory)../ridgraph/PortableRuntimeIdentifierGraph.openharmony.json</RuntimeIdentifierGraphPath>
   </PropertyGroup>
 
+  <!-- Minimum API normalization and validation (SupportedOSPlatformVersion/OpenHarmonyMinApiLevel/
+       TargetPlatformMinVersion/OpenHarmonyMinApiVersion). -->
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenHarmony.MinApi.targets"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' " />
+
   <!-- The platform-compatibility analyzer (CA1418) does not ship a built-in knowledge of the
        OpenHarmony platform yet. Declaring it here makes the generated assembly-level
        [SupportedOSPlatform("openharmony<api>")] resolvable for every OpenHarmony project; this
@@ -70,6 +76,22 @@
   <!-- Platform items (single source; guarded by the import marker so a second import through a
        different path cannot duplicate them). -->
   <Import Project="$(MSBuildThisFileDirectory)../targets/OpenHarmony.PlatformItems.targets"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' " />
+
+  <!-- Restore RID graph propagation, ProjectReference property isolation and ILLink wiring. -->
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenHarmony.BuildContracts.targets"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' " />
+
+  <!-- Standard NativeAOT property defaults, validation and runtime-pack label. -->
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenHarmony.NativeAot.targets"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' " />
+
+  <!-- Version/ABI/checksum-validated ICU asset staging (full globalization). -->
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenHarmony.Icu.targets"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' " />
+
+  <!-- Workload-layer Microsoft.Testing.Platform test host support. -->
+  <Import Project="$(MSBuildThisFileDirectory)../targets/OpenHarmony.Testing.targets"
           Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(_OpenHarmonySdkTargetsAlreadyImported)' != 'true' " />
 
   <!-- Note: the Web/Worker SDK sets ServerGarbageCollection=true after this file is evaluated.

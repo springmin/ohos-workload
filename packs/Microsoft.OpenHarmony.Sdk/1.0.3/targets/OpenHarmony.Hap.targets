@@ -10,10 +10,6 @@
        across the preview.22/23/24 packs (test/maui-platform-verify PG2a). -->
   <PropertyGroup>
     <OpenHarmonyAppContextInitializer Condition=" '$(OpenHarmonyAppContextInitializer)' == '' ">true</OpenHarmonyAppContextInitializer>
-    <PublishAotUsingRuntimePack Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(PublishAotUsingRuntimePack)' == '' ">true</PublishAotUsingRuntimePack>
-    <UseNativeAOTRuntime Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(UseNativeAOTRuntime)' == '' ">true</UseNativeAOTRuntime>
-    <NativeLib Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(NativeLib)' == '' ">Shared</NativeLib>
-    <CustomNativeMain Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(CustomNativeMain)' == '' ">false</CustomNativeMain>
     <OpenHarmonyHapPackage Condition=" '$(OpenHarmonyHapPackage)' == '' ">false</OpenHarmonyHapPackage>
     <OpenHarmonyHapSigning Condition=" '$(OpenHarmonyHapSigning)' == '' ">true</OpenHarmonyHapSigning>
     <!-- app.bundleName may contain only letters, digits, '_' and '.' (hyphens fail install
@@ -250,24 +246,6 @@
   <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(StaticOpenSslLinking)' == 'true' and '$(OpenHarmonyStaticOpenSslDir)' != '' ">
     <StaticSslLibs Include="-L$([System.String]::Copy('$(_OpenHarmonyStaticOpenSslDirNormalized)').TrimEnd('/'))" />
   </ItemGroup>
-
-  <!-- NativeAOT runtime-pack selection: mirror DefaultItems' publish-time label before every
-       ProcessFrameworkReferences/restore pass so restore, clean and publish resolve the same
-       NativeAOT runtime pack. -->
-  <Target Name="_OpenHarmonyApplyNativeAotRuntimePackLabel"
-          BeforeTargets="ProcessFrameworkReferences;CollectPackageReferences"
-          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' ">
-    <ItemGroup>
-      <FrameworkReference Update="Microsoft.NETCore.App" RuntimePackLabels="NativeAOT" />
-    </ItemGroup>
-  </Target>
-
-  <!-- Shared-library OpenHarmony applications cannot use CLR split initialization. -->
-  <Target Name="_OpenHarmonyValidateNativeAotEntryPoint"
-          BeforeTargets="PrepareForBuild;ComputeIlcCompileInputs"
-          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(NativeLib)' == 'Shared' and '$(CustomNativeMain)' == 'true' and '$(OpenHarmonyHapPackage)' == 'true' ">
-    <Error Text="OpenHarmony NativeAOT applications are shared libraries without a CLR Main entry point. Remove CustomNativeMain=true or set CustomNativeMain=false." />
-  </Target>
 
   <!-- NativeAOT static OpenSSL uses the upstream StaticOpenSslLinking pipeline: the direct
        archive and static OpenSSL libraries are supplied as NativeLibrary/StaticSslLibs inputs
@@ -625,6 +603,9 @@
        OpenHarmony-patched .NET SDK. -->
   <UsingTask TaskName="OpenHarmonyCodesign" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
   <UsingTask TaskName="OpenHarmonyValidateAotLibrary" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
+  <UsingTask TaskName="OpenHarmonyValidateHapStage" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
+  <UsingTask TaskName="OpenHarmonyWriteOwnershipManifest" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
+  <UsingTask TaskName="OpenHarmonyCleanOwnedFiles" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
 
   <!-- Feature permissions (see "Feature permissions" in the packaging doc): the single feature
        -> permission matrix, the request-point scan over the shell sources and the validation.
@@ -969,6 +950,11 @@
          the marker file. -->
     <CallTarget Targets="_OpenHarmonyStageRuntimeMode" />
 
+    <!-- Full globalization: stage the manifest-validated ICU libraries into libs/<abi>/ and the
+         data file into resources/rawfile/icu before the codesign pass below. Skipped only by the
+         explicit InvariantGlobalization=true / OpenHarmonyIcuEnabled=false opt-out. -->
+    <CallTarget Targets="_OpenHarmonyStageIcu" />
+
     <!-- The copied lib may carry a vendor .codesign that is not the ElfSigner format the device
          loader requires (the HarmonyOS SDK's libc++_shared.so ships a PKCS#7 Huawei DevID blob
          with flags=0). Re-sign the staged libs in place with the shared ElfSigner task, which
@@ -1053,11 +1039,9 @@
              Text="OpenHarmony: wrote $(_OpenHarmonyPayloadMarkerPath) (libs/$(OpenHarmonyAbi)/ carries $(_OpenHarmonyLibsEntries) files: payload-in-libs + host + runtime natives + libc++_shared.so)" />
     <Message Importance="high" Text="OpenHarmony: staged .hap payload at $(_OpenHarmonyHapStageDir)" />
 
-    <!-- Clean contract (audit V2): every file this target creates is registered in FileWrites in
-         this same target, so `dotnet clean` removes the staging tree instead of leaving it behind. -->
-    <ItemGroup>
-      <FileWrites Include="$(_OpenHarmonyHapStageDir)**/*" />
-    </ItemGroup>
+    <!-- Ownership/clean contract: the staging tree is recorded with content hashes by
+         _OpenHarmonyWriteOwnershipManifest after packing/signing; _OpenHarmonyCleanOwnedFiles
+         removes only unmodified SDK-owned files on clean. -->
   </Target>
 
   <!-- resources.index + resolved resource ids: the device ResourceManager resolves this hap's
@@ -1113,23 +1097,27 @@
     <Copy SourceFiles="$(_OpenHarmonyResourceIndexResolved)" DestinationFiles="$(_OpenHarmonyHapStageDir)module.json" />
     <Message Importance="high" Text="OpenHarmony: compiled $(_OpenHarmonyResourceIndex) ($(_OpenHarmonyResourceIndexBytes) bytes, RestoolV2) with restool from $(_OpenHarmonyHapStageDir)resources; packed module.json carries the resolved labelId/iconId/descriptionId fields" />
 
-    <!-- Clean contract: restool's output tree lives under the staging directory; register it so
-         `dotnet clean` removes it too. -->
-    <ItemGroup>
-      <FileWrites Include="$(_OpenHarmonyResourceIndexDir)**/*" />
-    </ItemGroup>
   </Target>
 
   <Target Name="_OpenHarmonyPackHap"
           AfterTargets="_OpenHarmonyStageHap"
           DependsOnTargets="_OpenHarmonyResolveHapStageDir;_OpenHarmonyGenerateResourceIndex"
           Condition=" '$(OpenHarmonyHapPackage)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <!-- Static HAP content validation before packing: shell/index/module identity, payload
+         marker and zip consistency, runtime flavor separation, AOT export, ICU assets and ELF
+         signatures. A malformed HAP fails here instead of at device install/run time. -->
+    <OpenHarmonyValidateHapStage StageDirectory="$(_OpenHarmonyHapStageDir)"
+                                  BundleName="$(OpenHarmonyBundleName)"
+                                  AssemblyFileName="$(TargetFileName)"
+                                  Abi="$(OpenHarmonyAbi)"
+                                  RuntimeMode="$(OpenHarmonyRuntimeMode)"
+                                  PayloadInLibs="$(OpenHarmonyHapPayloadInLibs)"
+                                  PayloadZip="$(OpenHarmonyHapPayloadZip)"
+                                  ExpectedIcuAssets="$(OpenHarmonyIcuExpected)"
+                                  MinApiVersion="$(OpenHarmonyMinApiVersion)" />
     <Exec Command="&quot;$(OpenHarmonyToolchainDir)/ohos_packing_tool&quot; pack --mode hap --json-path &quot;$(_OpenHarmonyHapStageDir)module.json&quot; --ets-path &quot;$(_OpenHarmonyHapStageDir)ets&quot; --resources-path &quot;$(_OpenHarmonyHapStageDir)resources&quot; --index-path &quot;$(_OpenHarmonyResourceIndex)&quot; --lib-path &quot;$(_OpenHarmonyHapStageDir)libs&quot; --out-path &quot;$(_OpenHarmonyHapUnsigned)&quot; --force true" />
     <Message Importance="high" Text="OpenHarmony: packed $(_OpenHarmonyHapUnsigned)" />
-    <!-- Clean contract: the packer wrote the unsigned hap into OutputPath; register it here. -->
-    <ItemGroup>
-      <FileWrites Include="$(_OpenHarmonyHapUnsigned)" />
-    </ItemGroup>
+    <CallTarget Targets="_OpenHarmonyWriteOwnershipManifest" Condition=" '$(OpenHarmonyHapSigning)' != 'true' " />
   </Target>
 
   <Target Name="_OpenHarmonySignHap"
@@ -1141,9 +1129,44 @@
     <Exec Condition=" $([MSBuild]::IsOSPlatform('Windows')) "
           Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(_OpenHarmonyTemplatesDir)scripts/sign-hap.ps1&quot; -Toolchain &quot;$(OpenHarmonyToolchainDir)&quot; -In &quot;$(_OpenHarmonyHapUnsigned)&quot; -Out &quot;$(_OpenHarmonyHapFile)&quot; -Bundle &quot;$(OpenHarmonyBundleName)&quot; -Udid &quot;$(OpenHarmonyProfileUdid)&quot;" />
     <Message Importance="high" Text="OpenHarmony: signed $(_OpenHarmonyHapFile)" />
-    <!-- Clean contract: the signed hap is the packaged output; register it here. -->
+    <CallTarget Targets="_OpenHarmonyWriteOwnershipManifest" />
+  </Target>
+
+  <Target Name="_OpenHarmonyWriteOwnershipManifest"
+          DependsOnTargets="_OpenHarmonyResolveHapStageDir"
+          Condition=" '$(OpenHarmonyHapPackage)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <PropertyGroup>
+      <OpenHarmonyOwnershipManifest Condition=" '$(OpenHarmonyOwnershipManifest)' == '' and '$(IntermediateOutputPath)' != '' ">$(IntermediateOutputPath)openharmony-hap.ownership.json</OpenHarmonyOwnershipManifest>
+      <OpenHarmonyOwnershipManifest Condition=" '$(OpenHarmonyOwnershipManifest)' == '' and '$(BaseIntermediateOutputPath)' != '' ">$(BaseIntermediateOutputPath)openharmony-hap.ownership.json</OpenHarmonyOwnershipManifest>
+      <OpenHarmonyOwnershipManifest Condition=" '$(OpenHarmonyOwnershipManifest)' == '' ">obj/openharmony-hap.ownership.json</OpenHarmonyOwnershipManifest>
+      <_OpenHarmonyOwnershipManifestAbs>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(OpenHarmonyOwnershipManifest)'))</_OpenHarmonyOwnershipManifestAbs>
+    </PropertyGroup>
     <ItemGroup>
-      <FileWrites Include="$(_OpenHarmonyHapFile)" />
+      <_OpenHarmonyOwnedFile Include="$(_OpenHarmonyHapStageDir)**/*" />
+      <_OpenHarmonyOwnedFile Include="$(_OpenHarmonyResourceIndexDir)**/*" />
+      <_OpenHarmonyOwnedFile Include="$(OpenHarmonyHapUnsigned)" Condition=" Exists('$(OpenHarmonyHapUnsigned)') " />
+      <_OpenHarmonyOwnedFile Include="$(OpenHarmonyHapFile)" Condition=" Exists('$(OpenHarmonyHapFile)') " />
     </ItemGroup>
+    <OpenHarmonyWriteOwnershipManifest ManifestPath="$(_OpenHarmonyOwnershipManifestAbs)"
+                                       BaseDirectory="$(MSBuildProjectDirectory)"
+                                       Files="@(_OpenHarmonyOwnedFile)" />
+    <ItemGroup>
+      <FileWrites Include="$(_OpenHarmonyOwnershipManifestAbs)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Ownership-based clean: remove only files recorded by the SDK whose content still matches
+       the manifest hash; modified files are left in place with a warning. -->
+  <Target Name="_OpenHarmonyCleanOwnedFiles"
+          BeforeTargets="Clean"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <PropertyGroup>
+      <OpenHarmonyOwnershipManifest Condition=" '$(OpenHarmonyOwnershipManifest)' == '' and '$(IntermediateOutputPath)' != '' ">$(IntermediateOutputPath)openharmony-hap.ownership.json</OpenHarmonyOwnershipManifest>
+      <OpenHarmonyOwnershipManifest Condition=" '$(OpenHarmonyOwnershipManifest)' == '' and '$(BaseIntermediateOutputPath)' != '' ">$(BaseIntermediateOutputPath)openharmony-hap.ownership.json</OpenHarmonyOwnershipManifest>
+      <OpenHarmonyOwnershipManifest Condition=" '$(OpenHarmonyOwnershipManifest)' == '' ">obj/openharmony-hap.ownership.json</OpenHarmonyOwnershipManifest>
+      <_OpenHarmonyOwnershipManifestAbs>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(OpenHarmonyOwnershipManifest)'))</_OpenHarmonyOwnershipManifestAbs>
+    </PropertyGroup>
+    <OpenHarmonyCleanOwnedFiles ManifestPath="$(_OpenHarmonyOwnershipManifestAbs)"
+                                BaseDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 </Project>
