@@ -6,7 +6,8 @@
 #                 sdk-ohos canonical is reachable, digest-level otherwise)
 #   T2 identical  the three preview pack copies are byte-identical to each other
 #   T3 digest     every pack copy matches the sha256 recorded in packs/ridgraph-canonical.sha256
-#   T4 AOT map    every pack copy maps openharmony-arm/arm64/x64 to the matching linux-musl-* RID
+#   T4 RID rules  every pack copy keeps openharmony independent: openharmony imports any and
+#                 openharmony-arm/arm64/x64 import openharmony only (no linux-musl fallback)
 #   T5 drift      a tampered pack copy is refused by --check, and the error names the pack and
 #                 says how to fix it; a missing pack copy is refused too
 #   T6 bad source a canonical graph without the AOT imports, and a non-JSON canonical, are both
@@ -141,12 +142,13 @@ if [ -n "$REF" ]; then
 import json, sys
 graph = json.load(open(sys.argv[1], encoding='utf-8'))['runtimes']
 for arch in ('arm', 'arm64', 'x64'):
-    assert f'linux-musl-{arch}' in graph[f'openharmony-{arch}']['#import'], arch
+    assert graph['openharmony']['#import'] == ['any'], 'openharmony'
+    assert graph[f'openharmony-{arch}']['#import'] == ['openharmony'], arch
 PY
     then
-        pass_ "T4 every pack graph maps openharmony-arm/arm64/x64 -> linux-musl-*"
+        pass_ "T4 every pack graph keeps openharmony independent (no linux-musl import)"
     else
-        fail_ "T4 the AOT RID mapping is missing from the pack graph"
+        fail_ "T4 the portable RID graph is not independent from linux-musl"
     fi
 fi
 
@@ -158,7 +160,7 @@ python3 - "$SCRATCH/Microsoft.OpenHarmony.Sdk/1.0.0-preview.23/ridgraph/Portable
 import json, sys
 path = sys.argv[1]
 graph = json.load(open(path, encoding='utf-8'))
-graph['runtimes']['openharmony-arm64']['#import'] = ['openharmony']  # drop the AOT fallback
+graph['runtimes']['openharmony-arm64']['#import'] = ['openharmony', 'linux-musl-arm64']  # reintroduce fallback
 json.dump(graph, open(path, 'w', encoding='utf-8'), indent=2)
 PY
 RIDGRAPH_PACKS="$SCRATCH" sh "$SYNC" --check > "$WORK/T5a.log" 2>&1
@@ -182,13 +184,13 @@ try:
     graph = json.load(open(sys.argv[1], encoding='utf-8'))
 except Exception:  # noqa: BLE001 - the fixture is only built when the canonical exists
     sys.exit(1)
-graph['runtimes']['openharmony-arm64']['#import'] = ['openharmony']
+graph['runtimes']['openharmony-arm64']['#import'] = ['openharmony', 'linux-musl-arm64']
 json.dump(graph, open(sys.argv[2], 'w', encoding='utf-8'), indent=2)
 PY
 if [ -f "$WORK/no-aot.json" ]; then
     sh "$SYNC" --check --from "$WORK/no-aot.json" > "$WORK/T6b.log" 2>&1
-    assert_rc 1 $? "T6 a canonical without the AOT imports fails"
-    assert_contains "T6 names the missing mapping" "openharmony-arm64 -> linux-musl-arm64" "$WORK/T6b.log"
+    assert_rc 1 $? "T6 a canonical with a linux-musl fallback fails"
+    assert_contains "T6 names the invalid import mapping" "invalid RID imports for openharmony-arm64" "$WORK/T6b.log"
 else
     skip_ "T6 canonical fixture needs a reachable canonical graph (set SELFTEST_RIDGRAPH_CANONICAL=)"
 fi
@@ -202,7 +204,7 @@ if [ -n "$CANONICAL" ] && [ -f "$CANONICAL" ]; then
 import json, sys
 path = sys.argv[1]
 graph = json.load(open(path, encoding='utf-8'))
-graph['runtimes']['openharmony-x64']['#import'] = ['openharmony']
+graph['runtimes']['openharmony-x64']['#import'] = ['openharmony', 'linux-musl-x64']
 json.dump(graph, open(path, 'w', encoding='utf-8'), indent=2)
 PY
     RIDGRAPH_PACKS="$SCRATCH2" sh "$SYNC" --from "$CANONICAL" > "$WORK/T7.log" 2>&1
@@ -253,7 +255,7 @@ if [ "$FAILED" -gt 0 ]; then
     log "SELFTEST FAILED - work dir kept: $WORK"
     exit 1
 fi
-log "SELFTEST OK - the pack RID graphs single-source from sdk-ohos/eng and the UseRidGraph branch holds"
+log "SELFTEST OK - the pack RID graphs single-source from runtime-ohos and the UseRidGraph branch holds"
 if [ "$KEEP" = "1" ]; then
     log "work dir kept (SELFTEST_KEEP=1): $WORK"
 else
