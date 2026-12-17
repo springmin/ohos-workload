@@ -9,6 +9,7 @@
 
 // Native HUKS engine for the SecureStorage bridge (P2a-HUKS); answers keystore requests
 // in-process when the device ships libhuks_ndk.z.so (see openharmony_host.c below).
+#include "host_environment.h"  // sandbox HOME/TMPDIR/XDG/LANG contract before runtime startup
 #include "host_keystore.h"
 #include "host_status.h"  // DEVICE-ROUND-57: the launch mode decision lands in dotnet-status.txt
 #include "host_trust.h"   // OpenSSL trust mode from the payload's trust.json
@@ -500,51 +501,6 @@ static void* OhosHostOpenHostfxr(const char* caller, const char* app_dir, char* 
 // needed here.
 static void OhosHostAppendStatusLine(const char* dir, const char* message) {
     (void)OhosHostStatusAppendLine(dir, message);
-}
-
-// Minimal extraction of one string value from the compact context JSON the shells send
-// (JSON.stringify). Same contract as OhosHostContextNamesAppDir: a textual scan is enough for
-// the flat shape, and a false negative only falls back to the app_dir-derived directory.
-// Backslash escapes are copied without the backslash (paths do not carry them in practice).
-static int OhosHostJsonString(const char* json, const char* key, char* out, size_t out_size) {
-    out[0] = '\0';
-    if (json == NULL || key == NULL || out_size < 2) {
-        return 0;
-    }
-    char needle[64];
-    int written = snprintf(needle, sizeof(needle), "\"%s\"", key);
-    if (written <= 0 || (size_t)written >= sizeof(needle)) {
-        return 0;
-    }
-    const char* cursor = strstr(json, needle);
-    if (cursor == NULL) {
-        return 0;
-    }
-    cursor = strchr(cursor + written, ':');
-    if (cursor == NULL) {
-        return 0;
-    }
-    cursor++;
-    while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r') {
-        cursor++;
-    }
-    if (*cursor != '"') {
-        return 0;
-    }
-    cursor++;
-    size_t used = 0;
-    while (*cursor != '\0' && *cursor != '"') {
-        if (*cursor == '\\' && cursor[1] != '\0') {
-            cursor++;
-        }
-        if (used + 1 >= out_size) {
-            out[0] = '\0';
-            return 0;
-        }
-        out[used++] = *cursor++;
-    }
-    out[used] = '\0';
-    return *cursor == '"' && used > 0;
 }
 
 // Picks the writable sandbox directory that carries xwe.txt and receives the status line: the
@@ -1385,6 +1341,30 @@ int ohos_host_run_app(const char* app_dir, const char* app_assembly_file, int ar
         OhosHostEnsureRuntimeLibs("run_app", effective_app_dir);
     }
 
+    // The one-shot route has no context argument; when the shell published OHOS_HOST_APP_CONTEXT
+    // (or a pending snapshot from set_app_context exists), apply the same sandbox policy before
+    // hostfxr or a NativeAOT library starts. Direct local harnesses without a context keep the
+    // legacy plain-environment launch and name the omission in stderr.
+    {
+        char env_status[OHOS_HOST_STATUS_LINE_MAX];
+        const char* env_context = getenv("OHOS_HOST_APP_CONTEXT");
+        if (env_context != NULL && env_context[0] != '\0') {
+            if (OhosHostApplyEnvironmentPolicy("run_app", env_context, env_status,
+                                               sizeof(env_status)) != 0) {
+                OH_LOG_ERROR(LOG_APP, "[openharmony-host] run_app: %{public}s", env_status);
+                fprintf(stderr, "[openharmony-host] run_app: %s\n", env_status);
+                return -1;
+            }
+            OH_LOG_INFO(LOG_APP, "[openharmony-host] run_app: %{public}s", env_status);
+            fprintf(stderr, "[openharmony-host] run_app: %s\n", env_status);
+        } else {
+            OH_LOG_WARN(LOG_APP,
+                        "[openharmony-host] run_app: environment policy skipped (no app context)");
+            fprintf(stderr,
+                    "[openharmony-host] run_app: environment policy skipped (no app context)\n");
+        }
+    }
+
     // Pin the executable-memory policy (and probe it once) before hostfxr can initialize
     // coreclr. run_app has no context JSON, so xwe.txt is looked up in app_dir / its parent.
     OhosHostApplyExecMemoryPolicy("run_app", effective_app_dir, NULL);
@@ -1779,6 +1759,44 @@ int ohos_host_start_app(const char* app_dir, const char* app_assembly_file,
         OhosHostEnsureRuntimeLibs("start_app", effective_app_dir);
     }
 
+    // Apply the sandbox environment contract before hostfxr/coreclr or a NativeAOT library can
+    // start. The shell context carries filesDir/cacheDir/tempDir/locale; when the start call has
+    // no usable context yet (a page publish racing the ability bootstrap) apply the pending
+    // snapshot so the runtime never starts with /tmp, /system/bin or an empty locale.
+    char env_status[OHOS_HOST_STATUS_LINE_MAX];
+    char* env_context_copy = NULL;
+    const char* env_context = context_json;
+    if (env_context == NULL || env_context[0] == '\0' ||
+        !OhosHostContextNamesAppDir(env_context)) {
+        pthread_mutex_lock(&g_context_mutex);
+        if (g_pending_context_json != NULL) {
+            env_context_copy = strdup(g_pending_context_json);
+        }
+        pthread_mutex_unlock(&g_context_mutex);
+        if (env_context_copy != NULL) {
+            env_context = env_context_copy;
+        }
+    }
+    if (OhosHostApplyEnvironmentPolicy("start_app", env_context, env_status,
+                                       sizeof(env_status)) != 0) {
+        OH_LOG_ERROR(LOG_APP, "[openharmony-host] start_app: %{public}s", env_status);
+        fprintf(stderr, "[openharmony-host] start_app: %s\n", env_status);
+        OhosHostAppendStatusFor(effective_app_dir, context_json, env_status);
+        free(env_context_copy);
+        OhosHostEndLaunch();
+        return -1;
+    }
+    OH_LOG_INFO(LOG_APP, "[openharmony-host] start_app: %{public}s", env_status);
+    fprintf(stderr, "[openharmony-host] start_app: %s\n", env_status);
+    OhosHostAppendStatusFor(effective_app_dir, context_json, env_status);
+    // Publish the context before dlopen: NativeAOT runs module initializers from the library
+    // constructor during dlopen (libbootstrapperdll), and the generated initializer reads
+    // OHOS_HOST_APP_CONTEXT to install APP_CONTEXT_BASE_DIRECTORY and the search roots.
+    if (env_context != NULL && env_context[0] != '\0') {
+        setenv("OHOS_HOST_APP_CONTEXT", env_context, 1);
+    }
+    free(env_context_copy);
+
     // Pin the executable-memory policy (and probe it once) before hostfxr can start coreclr.
     // The start context carries filesDir on every current shell, so the A/B file and the probe
     // status line land in the app sandbox; a pending context adopted below is re-applied.
@@ -2011,6 +2029,12 @@ int ohos_host_start_app(const char* app_dir, const char* app_assembly_file,
     // the A/B file is honored; the probe already ran once on the early call.
     if (handle->context_json != NULL &&
         (context_json == NULL || strcmp(handle->context_json, context_json) != 0)) {
+        if (OhosHostApplyEnvironmentPolicy("start_app", handle->context_json, env_status,
+                                           sizeof(env_status)) == 0) {
+            OH_LOG_INFO(LOG_APP, "[openharmony-host] start_app: %{public}s", env_status);
+            fprintf(stderr, "[openharmony-host] start_app: %s\n", env_status);
+            OhosHostAppendStatusFor(effective_app_dir, handle->context_json, env_status);
+        }
         OhosHostApplyExecMemoryPolicy("start_app", effective_app_dir, handle->context_json);
     }
 
@@ -2299,6 +2323,20 @@ int ohos_host_set_app_context(const char* json) {
     }
     char* copy = strdup(json);
     if (copy == NULL) {
+        return -1;
+    }
+    // Contexts are published to the runtime environment (HOME/TMPDIR/XDG_*/LANG). Validate the
+    // sandbox fields before replacing the snapshot; an invalid publish is declined and the
+    // existing context stays readable.
+    char env_status[OHOS_HOST_STATUS_LINE_MAX];
+    pthread_mutex_lock(&g_context_mutex);
+    int live = g_app != NULL;
+    pthread_mutex_unlock(&g_context_mutex);
+    if (live && OhosHostApplyEnvironmentPolicy("set_app_context", copy, env_status,
+                                               sizeof(env_status)) != 0) {
+        OH_LOG_ERROR(LOG_APP, "[openharmony-host] set_app_context: %{public}s", env_status);
+        fprintf(stderr, "[openharmony-host] set_app_context: %s\n", env_status);
+        free(copy);
         return -1;
     }
     // The pending-vs-live decision is taken under g_context_mutex: start_app publishes g_app

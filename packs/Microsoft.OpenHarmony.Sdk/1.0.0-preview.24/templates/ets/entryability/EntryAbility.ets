@@ -414,6 +414,22 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
+  private resolveLocale(): string {
+    try {
+      const locale = this.context.resourceManager.getConfigurationSync().locale;
+      if (locale !== undefined && locale !== null) {
+        const value: string = locale.toString();
+        if (value.length > 0) {
+          return value;
+        }
+      }
+    } catch (localeError) {
+      hilog.warn(DOMAIN, TAG, 'locale unavailable: %{public}s', (localeError as Error).message);
+    }
+    hilog.warn(DOMAIN, TAG, 'locale unavailable, using explicit default en-US');
+    return 'en-US';
+  }
+
   private async bootstrap(): Promise<void> {
     const raw = await this.context.resourceManager.getRawFileContent('app.json');
     const config = JSON.parse(decodeUtf8(raw)) as AppConfig;
@@ -459,6 +475,8 @@ export default class EntryAbility extends UIAbility {
       appDir: appDir,
       filesDir: this.context.filesDir,
       cacheDir: this.context.cacheDir,
+      tempDir: this.context.tempDir,
+      locale: this.resolveLocale(),
       bundleName: this.context.abilityInfo.bundleName,
       abilityName: this.context.abilityInfo.name,
       nodeContent: 0,

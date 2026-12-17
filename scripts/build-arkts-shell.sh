@@ -999,7 +999,7 @@ check_sources_contract() { # [<templates-dir>]
     fi
     _hash=""
     _root="${ARKTS_PACK_ROOT:-$W}"
-    for _v in 1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24; do
+    for _v in 1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24 1.0.3; do
         _tpl="$_root/packs/Microsoft.OpenHarmony.Sdk/$_v/templates"
         check_source_tokens "$_tpl" || return 1
         check_aot_startup_gate "$_tpl" || return 1
@@ -1018,7 +1018,7 @@ check_sources_contract() { # [<templates-dir>]
             return 1
         fi
     done
-    printf '    shell sources clean (no @ohos import, getContext(), decodeWithStream() or focusControl, no READ_PASTEBOARD request point), AOT-STARTUP mount gate, E4-CAPACITY8 derived-slot-table/switch, C5 loadData-encoding, SEC7-F ask-rate/pending, N-SUBWINDOW capacity-switch, L7-M2 deferred-create-replay and TOUCH-PASTE default-on paste-entry contracts present, and byte-identical across preview.22/23/24 (sources %s)\n' "$_hash"
+    printf '    shell sources clean (no @ohos import, getContext(), decodeWithStream() or focusControl, no READ_PASTEBOARD request point), AOT-STARTUP mount gate, E4-CAPACITY8 derived-slot-table/switch, C5 loadData-encoding, SEC7-F ask-rate/pending, N-SUBWINDOW capacity-switch, L7-M2 deferred-create-replay and TOUCH-PASTE default-on paste-entry contracts present, and byte-identical across preview.22/23/24 and 1.0.3 (sources %s)\n' "$_hash"
 }
 
 # pack_abc_provenance_json <dist-dir>: prints the provenance document for the two dist
@@ -1081,7 +1081,7 @@ check_pack_abc() { # [<dist-dir>]
     python3 - "${ARKTS_PACK_ROOT:-$W}" "${1:-}" <<'PY'
 import hashlib, json, os, sys
 root, dist = sys.argv[1], sys.argv[2]
-versions = ['1.0.0-preview.22', '1.0.0-preview.23', '1.0.0-preview.24']
+versions = ['1.0.0-preview.22', '1.0.0-preview.23', '1.0.0-preview.24', '1.0.3']
 common = ['dotnet-payload', 'bundleCodeDir', 'payload-in-libs', 'dotnet.marker',
           'notifyActivation', 'onNewWant']
 ui_only = ['ohos_dotnet_surface', 'ohos_dotnet_input', '__hwvInvokeDotNet', './map/MapOverlay',
@@ -1193,7 +1193,7 @@ if [ "${1:-}" = "--install-packs" ]; then
     _prov="$(pack_abc_provenance_json "$_dist")" || die "cannot derive the abc provenance from $_dist"
     _prov_tmp="$(mktemp "${TMPDIR:-/tmp}/abc-provenance.XXXXXX")"
     printf '%s\n' "$_prov" > "$_prov_tmp" || die "cannot write the provenance temp file"
-    for _v in 1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24; do
+    for _v in 1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24 1.0.3; do
         _ets="$_root/packs/Microsoft.OpenHarmony.Sdk/$_v/templates/ets"
         [ -d "$_ets" ] || die "missing pack templates: $_ets"
         cp "$_dist/modules.abc" "$_ets/modules.ui.abc" || die "cannot install the ui abc into $_v"
@@ -1204,7 +1204,7 @@ if [ "${1:-}" = "--install-packs" ]; then
     done
     rm -f "$_prov_tmp"
     check_pack_abc "$_dist" || die "the installed packs failed the abc provenance gate"
-    info "pack abc installed and verified across preview.22/23/24"
+    info "pack abc installed and verified across preview.22/23/24 and 1.0.3"
     exit 0
 fi
 

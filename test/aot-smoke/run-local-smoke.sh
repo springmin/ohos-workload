@@ -9,10 +9,10 @@
 #   LD_LIBRARY_PATH=<pack host dir>    ->  ./test_host <dir> FakeApp.dll alpha beta
 #   asserts: stdout "managed exit code = 7", payload-received.txt ==
 #            "<dir>/FakeApp.dll\nalpha\nbeta"
-#   LD_LIBRARY_PATH=<pack host dir>    ->  ./test_host --bridge <dir> FakeApp.dll '{}'
+#   LD_LIBRARY_PATH=<pack host dir>    ->  ./test_host --bridge <dir> FakeApp.dll <context-json>
 #   asserts (R2-SHELL-EXT): the same payload file == "<dir>/FakeApp.dll" (no args on the
 #            bridged command line) and the same exit code, through start_app's aot=1 route
-#   LD_LIBRARY_PATH=<pack host dir>    ->  ./test_host --bridge <dir> NoEntry.dll '{}'
+#   LD_LIBRARY_PATH=<pack host dir>    ->  ./test_host --bridge <dir> NoEntry.dll <context-json>
 #   asserts: the no-export library logs start_app: aot=0, keeps the hostfxr route and fails
 #            cleanly there (negative control for the AOT probe), never aot=1 or a crash
 #   runtime-mode rounds (MS-MODE; marker <dir>/runtime-mode.txt, override <dir>/interp.txt):
@@ -78,8 +78,9 @@ chmod +x "$OUT/test_host"
 echo "== run the host's one-shot AOT route =="
 cd "$OUT" || exit 1
 export LD_LIBRARY_PATH="$HOSTLIB_DIR:$SDK/native/sysroot/usr/lib/aarch64-linux-ohos${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+smoke_context="$(printf '{"appDir":"%s","filesDir":"%s","cacheDir":"%s","tempDir":"%s","locale":"en-US"}' "$OUT" "$OUT" "$OUT" "$OUT")"
 rm -f payload-received.txt
-timeout 60 ./test_host "$OUT" FakeApp.dll alpha beta
+OHOS_HOST_APP_CONTEXT="$smoke_context" timeout 60 ./test_host "$OUT" FakeApp.dll alpha beta
 rc=$?
 
 expected="$(printf '%s/FakeApp.dll\nalpha\nbeta' "$OUT")"
@@ -93,7 +94,7 @@ echo "[PASS] NativeAOT single-entry route: payload and exit code match (libFakeA
 
 echo "== run the host's bridged AOT route (start_app) =="
 rm -f payload-received.txt
-timeout 60 ./test_host --bridge "$OUT" FakeApp.dll '{}'
+timeout 60 ./test_host --bridge "$OUT" FakeApp.dll "$smoke_context"
 rc=$?
 
 expected="$(printf '%s/FakeApp.dll' "$OUT")"
@@ -200,7 +201,7 @@ echo "== run the bridged fallback (no openharmony_app_main -> hostfxr, aot=0) ==
     -o "$OUT/libNoEntry.so.unsigned" "$W/test/aot-smoke/no-entry-app.c" || exit 1
 "$SIGN" sign -inFile "$OUT/libNoEntry.so.unsigned" -outFile "$OUT/libNoEntry.so" -selfSign 1 >/dev/null || exit 1
 rm -f fallback.out
-timeout 60 ./test_host --bridge "$OUT" NoEntry.dll '{}' > fallback.out 2>&1
+timeout 60 ./test_host --bridge "$OUT" NoEntry.dll "$smoke_context" > fallback.out 2>&1
 rc=$?
 if [ "$rc" != "0" ] && grep -q "start_app: aot=0" fallback.out; then
     echo "[PASS] non-AOT library keeps the hostfxr route (aot=0, clean failure without hostfxr)"

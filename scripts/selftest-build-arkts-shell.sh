@@ -574,6 +574,9 @@ for _v in 22 23 24; do
     cp -R "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.0-preview.$_v/templates" \
           "$FAKE_REPO/packs/Microsoft.OpenHarmony.Sdk/1.0.0-preview.$_v/templates"
 done
+mkdir -p "$FAKE_REPO/packs/Microsoft.OpenHarmony.Sdk/1.0.3"
+cp -R "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.3/templates" \
+      "$FAKE_REPO/packs/Microsoft.OpenHarmony.Sdk/1.0.3/templates"
 run_pack_gate() { ( cd "$SELFTEST_DIR/.." && ARKTS_PACK_ROOT="$FAKE_REPO" sh "$BUILD_SCRIPT" --check-pack-abc ) > "$WORK/T16-case.log" 2>&1; }
 run_pack_gate
 assert_rc 0 $? "T16 the copied packs pass"
