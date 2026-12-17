@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-openharmony26.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyBundleName>com.example.OpenHarmonyApp1</OpenHarmonyBundleName>
+    <OpenHarmonyRuntimeMode>jit</OpenHarmonyRuntimeMode>
+  </PropertyGroup>
+</Project>

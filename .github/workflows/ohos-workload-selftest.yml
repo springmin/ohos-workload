@@ -71,6 +71,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-selfsign.sh
 
+      - name: NativeAOT wiring contract
+        if: ${{ !cancelled() }}
+        run: sh scripts/selftest-nativeaot-wiring.sh
+
+      - name: host sandbox environment contract
+        if: ${{ !cancelled() }}
+        run: sh scripts/selftest-host-environment.sh
+
+      - name: host ICU preload/data contract
+        if: ${{ !cancelled() }}
+        run: sh scripts/selftest-host-icu.sh
+
       - name: repository hygiene (relative build inputs)
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-repo-hygiene.sh

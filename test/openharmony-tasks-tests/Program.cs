@@ -102,11 +102,15 @@ internal static class Program
         Console.WriteLine("[tasks-tests] OpenHarmony packaging task unit tests");
         DeterministicZipTests();
         StageRuntimeLibsTests();
+        StageIcuAssetsTests();
         StagePayloadLibsTests();
         WritePayloadMarkerTests();
         ResolvePermissionsTests();
         GenerateModuleJsonTests();
         ExtractEmbeddedResourceTests();
+        ValidateHapStageTests();
+        OwnershipManifestTests();
+        TestModuleManifestTests();
         CodesignTests();
 
         bool ok = _failed == 0;
@@ -218,6 +222,119 @@ internal static class Program
     }
 
     // ---------------------------------------------------------------- payload staging
+
+    // ---------------------------------------------------------------- ICU asset staging
+
+    private static byte[] IcuElf(int elfClass, int machine)
+    {
+        var bytes = new byte[64];
+        bytes[0] = 0x7F;
+        bytes[1] = (byte)'E';
+        bytes[2] = (byte)'L';
+        bytes[3] = (byte)'F';
+        bytes[4] = (byte)elfClass;
+        bytes[5] = 1;
+        bytes[6] = 1;
+        bytes[18] = (byte)(machine & 0xFF);
+        bytes[19] = (byte)((machine >> 8) & 0xFF);
+        return bytes;
+    }
+
+    private static string IcuManifest(string dir, string dataName, byte[] uc, byte[] i18n, byte[] data,
+        int classUc = 2, int machineUc = 183)
+    {
+        string manifest = Path.Combine(dir, "manifest.txt");
+        Harness.WriteBytes(Path.Combine(dir, "libhmicuuc.z.so"), uc);
+        Harness.WriteBytes(Path.Combine(dir, "libhmicui18n.z.so"), i18n);
+        Harness.WriteBytes(Path.Combine(dir, dataName), data);
+        File.WriteAllText(manifest,
+            "# test manifest\n" +
+            "info|72.1|OpenHarmony-v6.0.0.1-Release|" + dataName + "\n" +
+            "lib|libhmicuuc.z.so|" + Sha256Hex(uc) + "|" + uc.Length + "|" + classUc + "|" + machineUc + "\n" +
+            "lib|libhmicui18n.z.so|" + Sha256Hex(i18n) + "|" + i18n.Length + "|2|183\n" +
+            "data|" + dataName + "|" + Sha256Hex(data) + "|" + data.Length + "|0|0\n");
+        return manifest;
+    }
+
+    private static void StageIcuAssetsTests()
+    {
+        byte[] uc = IcuElf(2, 183);
+        byte[] i18n = IcuElf(2, 183);
+        byte[] data = Encoding.ASCII.GetBytes("icudt72-data");
+        string source = Harness.TempDir("icu-src");
+        string manifest = IcuManifest(source, "icudt72l.dat", uc, i18n, data);
+        string libs = Harness.TempDir("icu-libs");
+        string rawfile = Harness.TempDir("icu-raw");
+        var task = new OpenHarmonyStageIcuAssets
+        {
+            ManifestPath = manifest,
+            SourceDirectory = source,
+            LibDestinationDirectory = libs,
+            RawfileDestinationDirectory = rawfile,
+        };
+        var (ok, engine) = Harness.Run(task);
+        Check("icu stage succeeds", ok && engine.Errors.Count == 0, engine.Errors.FirstOrDefault());
+        CheckEqual("icu stage data file output", "icudt72l.dat", task.DataFileName);
+        CheckEqual("icu stage version output", "72.1", task.IcuVersion);
+        CheckEqual("icu stage library count", 2, task.StagedLibraries);
+        CheckEqual("icu stage byte count", (long)(uc.Length + i18n.Length + data.Length), task.StagedBytes);
+        Check("icu stage copies both libraries", File.Exists(Path.Combine(libs, "libhmicuuc.z.so")) &&
+            File.Exists(Path.Combine(libs, "libhmicui18n.z.so")));
+        Check("icu stage copies data to rawfile/icu",
+            File.ReadAllBytes(Path.Combine(rawfile, "icudt72l.dat")).SequenceEqual(data));
+
+        // Tampered data fails the SHA-256 check and names the asset.
+        string badShaSource = Harness.TempDir("icu-badsha");
+        string badShaManifest = IcuManifest(badShaSource, "icudt72l.dat", uc, i18n, data);
+        File.WriteAllBytes(Path.Combine(badShaSource, "icudt72l.dat"), Encoding.ASCII.GetBytes("icudt72-datX"));
+        var badSha = new OpenHarmonyStageIcuAssets { ManifestPath = badShaManifest, SourceDirectory = badShaSource,
+            LibDestinationDirectory = libs, RawfileDestinationDirectory = rawfile };
+        var (badShaOk, badShaEngine) = Harness.Run(badSha);
+        Check("icu stage rejects tampered data", !badShaOk && badShaEngine.HasErrorContaining("sha256 mismatch for icudt72l.dat"));
+
+        // Wrong ELF architecture is refused before any packing.
+        string badArchSource = Harness.TempDir("icu-badarch");
+        byte[] armUc = IcuElf(1, 40);
+        IcuManifest(badArchSource, "icudt72l.dat", armUc, i18n, data, 2, 183);
+        string badArchManifest = Path.Combine(badArchSource, "manifest.txt");
+        var badArch = new OpenHarmonyStageIcuAssets { ManifestPath = badArchManifest, SourceDirectory = badArchSource,
+            LibDestinationDirectory = libs, RawfileDestinationDirectory = rawfile };
+        var (badArchOk, badArchEngine) = Harness.Run(badArch);
+        Check("icu stage rejects wrong ELF architecture", !badArchOk && badArchEngine.HasErrorContaining("ELF class/machine mismatch"));
+
+        // A non-ELF library is refused.
+        string notElfSource = Harness.TempDir("icu-notelf");
+        byte[] notElf = Encoding.ASCII.GetBytes("not an elf at all");
+        string notElfManifest = IcuManifest(notElfSource, "icudt72l.dat", notElf, i18n, data);
+        var notElfTask = new OpenHarmonyStageIcuAssets { ManifestPath = notElfManifest, SourceDirectory = notElfSource,
+            LibDestinationDirectory = libs, RawfileDestinationDirectory = rawfile };
+        var (notElfOk, notElfEngine) = Harness.Run(notElfTask);
+        Check("icu stage rejects non-ELF library", !notElfOk && notElfEngine.HasErrorContaining("not an ELF file"));
+
+        // A missing manifest and a missing asset are build errors.
+        var missingManifest = new OpenHarmonyStageIcuAssets { ManifestPath = Path.Combine(source, "missing.txt"),
+            SourceDirectory = source, LibDestinationDirectory = libs, RawfileDestinationDirectory = rawfile };
+        var (missingManifestOk, missingManifestEngine) = Harness.Run(missingManifest);
+        Check("icu stage rejects missing manifest", !missingManifestOk && missingManifestEngine.HasErrorContaining("manifest not found"));
+        string missingAssetSource = Harness.TempDir("icu-missing");
+        string missingAssetManifest = IcuManifest(missingAssetSource, "icudt72l.dat", uc, i18n, data);
+        File.Delete(Path.Combine(missingAssetSource, "libhmicui18n.z.so"));
+        var missingAsset = new OpenHarmonyStageIcuAssets { ManifestPath = missingAssetManifest,
+            SourceDirectory = missingAssetSource, LibDestinationDirectory = libs, RawfileDestinationDirectory = rawfile };
+        var (missingAssetOk, missingAssetEngine) = Harness.Run(missingAsset);
+        Check("icu stage rejects missing library", !missingAssetOk && missingAssetEngine.HasErrorContaining("asset not found"));
+
+        // Unsafe relative names and unknown rows are refused.
+        string badNameSource = Harness.TempDir("icu-badname");
+        string badNameManifest = Path.Combine(badNameSource, "manifest.txt");
+        File.WriteAllText(badNameManifest,
+            "info|72.1|OpenHarmony-v6.0.0.1-Release|icudt72l.dat\n" +
+            "lib|../libhmicuuc.z.so|" + new string('0', 64) + "|1|2|183\n");
+        var badName = new OpenHarmonyStageIcuAssets { ManifestPath = badNameManifest, SourceDirectory = badNameSource,
+            LibDestinationDirectory = libs, RawfileDestinationDirectory = rawfile };
+        var (badNameOk, badNameEngine) = Harness.Run(badName);
+        Check("icu stage rejects traversal names", !badNameOk && badNameEngine.HasErrorContaining("unsafe asset name"));
+    }
 
     private static void StagePayloadLibsTests()
     {
@@ -887,5 +1004,263 @@ internal static class Program
         var missing = new OpenHarmonyCodesign { Directories = new[] { Path.Combine(dir, "missing") } };
         var (missingOk, _) = Harness.Run(missing);
         Check("codesign ignores a missing directory", missingOk);
+    }
+
+    // ---------------------------------------------------------------- HAP stage validation
+
+    private static byte[] StageElf64(bool withCodesign, bool withMainExport)
+    {
+        string[] names = { "", ".shstrtab", ".codesign", ".dynsym", ".dynstr", "openharmony_app_main" };
+        var shstr = new MemoryStream();
+        var nameOffsets = new int[names.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            nameOffsets[i] = (int)shstr.Length;
+            byte[] b = Encoding.ASCII.GetBytes(names[i]);
+            shstr.Write(b, 0, b.Length);
+            shstr.WriteByte(0);
+        }
+        byte[] shstrBytes = shstr.ToArray();
+        byte[] dynstrBytes = Encoding.ASCII.GetBytes("\0openharmony_app_main\0");
+        byte[] dynsym = new byte[48];
+        if (withMainExport)
+        {
+            // Symbol 1: st_name=1 (openharmony_app_main), STB_GLOBAL|STT_FUNC, st_shndx=1 (defined).
+            BinaryPrimitives.WriteUInt32LittleEndian(dynsym.AsSpan(24), 1);
+            dynsym[28] = 0x12;
+            BinaryPrimitives.WriteUInt16LittleEndian(dynsym.AsSpan(30), 1);
+            BinaryPrimitives.WriteUInt64LittleEndian(dynsym.AsSpan(32), 0x100);
+        }
+        byte[] codesignBytes = withCodesign ? Encoding.ASCII.GetBytes("codesign-page") : Array.Empty<byte>();
+        const int headerSize = 64;
+        const int shnum = 5; // null + shstrtab + dynsym + dynstr + codesign
+        int shstrOff = headerSize;
+        int dynstrOff = shstrOff + shstrBytes.Length;
+        int dynsymOff = dynstrOff + dynstrBytes.Length;
+        int codesignOff = dynsymOff + dynsym.Length;
+        int shoff = (codesignOff + codesignBytes.Length + 7) & ~7;
+        byte[] bytes = new byte[shoff + shnum * 64];
+        bytes[0] = 0x7F; bytes[1] = (byte)'E'; bytes[2] = (byte)'L'; bytes[3] = (byte)'F';
+        bytes[4] = 2; bytes[5] = 1; bytes[6] = 1;
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(16), 3); // ET_DYN
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(18), 183);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(20), 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(40), (ulong)shoff);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(52), 64);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(58), 64);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(60), shnum);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(62), 1);
+        shstrBytes.CopyTo(bytes.AsSpan(shstrOff));
+        dynstrBytes.CopyTo(bytes.AsSpan(dynstrOff));
+        dynsym.CopyTo(bytes.AsSpan(dynsymOff));
+        if (codesignBytes.Length > 0) codesignBytes.CopyTo(bytes.AsSpan(codesignOff));
+        void Section(int index, int nameOffset, uint type, int offset, int size, uint link = 0, ulong entsize = 0)
+        {
+            int at = shoff + index * 64;
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(at), (uint)nameOffset);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(at + 4), type);
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(at + 24), (ulong)offset);
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(at + 32), (ulong)size);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(at + 40), link);
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(at + 48), 1);
+            BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(at + 56), entsize);
+        }
+        Section(1, nameOffsets[1], 3, shstrOff, shstrBytes.Length);
+        Section(2, nameOffsets[3], 11, dynsymOff, dynsym.Length, 3, 24);
+        Section(3, nameOffsets[4], 3, dynstrOff, dynstrBytes.Length);
+        if (withCodesign)
+        {
+            Section(4, nameOffsets[2], 1, codesignOff, codesignBytes.Length);
+        }
+        return bytes;
+    }
+
+    private static string BuildValidStage(string label, string assembly, string mode, bool withIcu)
+    {
+        string stage = Harness.TempDir(label);
+        Directory.CreateDirectory(Path.Combine(stage, "ets"));
+        Directory.CreateDirectory(Path.Combine(stage, "resources", "rawfile"));
+        Directory.CreateDirectory(Path.Combine(stage, "libs", "arm64-v8a"));
+        Harness.WriteBytes(Path.Combine(stage, "ets", "modules.abc"), Encoding.ASCII.GetBytes("PANDA" + new string('\0', 32)));
+        Harness.WriteBytes(Path.Combine(stage, "resources.index"), Encoding.ASCII.GetBytes("RestoolV2" + new string('\0', 16)));
+        File.WriteAllText(Path.Combine(stage, "module.json"),
+            "{\"app\":{\"bundleName\":\"com.example.test\",\"labelId\":16777216,\"iconId\":16777217,\"minAPIVersion\":60000020}}");
+        string libs = Path.Combine(stage, "libs", "arm64-v8a");
+        Harness.WriteBytes(Path.Combine(libs, "libopenharmonyhost.so"), StageElf64(true, false));
+        Harness.WriteBytes(Path.Combine(libs, "libc++_shared.so"), StageElf64(true, false));
+        string stem = Path.GetFileNameWithoutExtension(assembly);
+        if (mode == "aot")
+        {
+            Harness.WriteBytes(Path.Combine(libs, "lib" + stem + ".so"), StageElf64(true, true));
+        }
+        else
+        {
+            Harness.WriteBytes(Path.Combine(libs, "libcoreclr.so"), StageElf64(true, false));
+            if (mode == "interp")
+            {
+                Harness.WriteBytes(Path.Combine(libs, "libclrinterpreter.so"), StageElf64(true, false));
+            }
+            File.WriteAllText(Path.Combine(libs, assembly), "managed-entry");
+        }
+        // Deterministic fallback zip carrying the managed payload but no ELF.
+        string zipDir = Harness.TempDir(label + "-zip");
+        File.WriteAllText(Path.Combine(zipDir, assembly), "managed-entry");
+        string zipPath = Path.Combine(stage, "resources", "rawfile", "dotnet.zip");
+        var zipTask = new OpenHarmonyDeterministicZip { SourceDirectory = zipDir, DestinationFile = zipPath };
+        Harness.Run(zipTask);
+        if (withIcu)
+        {
+            Harness.WriteBytes(Path.Combine(libs, "libhmicuuc.z.so"), StageElf64(true, false));
+            Harness.WriteBytes(Path.Combine(libs, "libhmicui18n.z.so"), StageElf64(true, false));
+            string rawIcu = Path.Combine(stage, "resources", "rawfile", "icu");
+            Directory.CreateDirectory(rawIcu);
+            File.WriteAllText(Path.Combine(rawIcu, "icudt72l.dat"), "icu-data");
+        }
+        int entries = Directory.GetFiles(libs, "*", SearchOption.AllDirectories).Length;
+        File.WriteAllText(Path.Combine(libs, ".dotnet-payload.json"),
+            "{\"schema\":1,\"assembly\":\"" + assembly + "\",\"entries\":" + entries +
+            ",\"payloadEntries\":1,\"payloadBytes\":14,\"zipEntries\":1,\"zipSha256\":\"" + Sha256Hex(zipPath) + "\"}");
+        return stage;
+    }
+
+    private static void ValidateHapStageTests()
+    {
+        string stage = BuildValidStage("hap-valid", "TestApp.dll", "jit", false);
+        var task = new OpenHarmonyValidateHapStage
+        {
+            StageDirectory = stage, BundleName = "com.example.test", AssemblyFileName = "TestApp.dll",
+            RuntimeMode = "jit", PayloadInLibs = true, PayloadZip = true, MinApiVersion = "60000020",
+        };
+        var (ok, engine) = Harness.Run(task);
+        Check("hap validate: valid JIT stage passes", ok && engine.Errors.Count == 0, engine.Errors.FirstOrDefault());
+
+        string aotStage = BuildValidStage("hap-valid-aot", "TestApp.dll", "aot", true);
+        var aot = new OpenHarmonyValidateHapStage
+        {
+            StageDirectory = aotStage, BundleName = "com.example.test", AssemblyFileName = "TestApp.dll",
+            RuntimeMode = "aot", ExpectedIcuAssets = true,
+        };
+        var (aotOk, aotEngine) = Harness.Run(aot);
+        Check("hap validate: valid AOT + ICU stage passes", aotOk && aotEngine.Errors.Count == 0, aotEngine.Errors.FirstOrDefault());
+
+        string missingMarker = BuildValidStage("hap-no-marker", "TestApp.dll", "jit", false);
+        File.Delete(Path.Combine(missingMarker, "libs", "arm64-v8a", ".dotnet-payload.json"));
+        var (mmOk, mmEngine) = Harness.Run(new OpenHarmonyValidateHapStage
+        {
+            StageDirectory = missingMarker, BundleName = "com.example.test", AssemblyFileName = "TestApp.dll",
+        });
+        Check("hap validate: missing payload marker fails", !mmOk && mmEngine.HasErrorContaining("payload marker"));
+
+        string unsigned = BuildValidStage("hap-unsigned", "TestApp.dll", "jit", false);
+        Harness.WriteBytes(Path.Combine(unsigned, "libs", "arm64-v8a", "libcoreclr.so"), StageElf64(false, false));
+        var (uOk, uEngine) = Harness.Run(new OpenHarmonyValidateHapStage
+        {
+            StageDirectory = unsigned, BundleName = "com.example.test", AssemblyFileName = "TestApp.dll",
+        });
+        Check("hap validate: unsigned lib is refused", !uOk && uEngine.HasErrorContaining(".codesign"));
+
+        string mixedAot = BuildValidStage("hap-mixed-aot", "TestApp.dll", "aot", false);
+        Harness.WriteBytes(Path.Combine(mixedAot, "libs", "arm64-v8a", "libcoreclr.so"), StageElf64(true, false));
+        var (mixOk, mixEngine) = Harness.Run(new OpenHarmonyValidateHapStage
+        {
+            StageDirectory = mixedAot, BundleName = "com.example.test", AssemblyFileName = "TestApp.dll",
+            RuntimeMode = "aot",
+        });
+        Check("hap validate: AOT + libcoreclr mix is refused", !mixOk && mixEngine.HasErrorContaining("flavors must not mix"));
+
+        string mixedJit = BuildValidStage("hap-mixed-jit", "TestApp.dll", "jit", false);
+        Harness.WriteBytes(Path.Combine(mixedJit, "libs", "arm64-v8a", "libTestApp.so"), StageElf64(true, true));
+        var (jitMixOk, jitMixEngine) = Harness.Run(new OpenHarmonyValidateHapStage
+        {
+            StageDirectory = mixedJit, BundleName = "com.example.test", AssemblyFileName = "TestApp.dll",
+            RuntimeMode = "jit",
+        });
+        Check("hap validate: JIT + AOT library mix is refused", !jitMixOk && jitMixEngine.HasErrorContaining("NativeAOT library"));
+
+        string wrongZip = BuildValidStage("hap-wrong-zip", "TestApp.dll", "jit", false);
+        File.WriteAllText(Path.Combine(wrongZip, "resources", "rawfile", "dotnet.zip"), "not-a-zip");
+        var (wzOk, wzEngine) = Harness.Run(new OpenHarmonyValidateHapStage
+        {
+            StageDirectory = wrongZip, BundleName = "com.example.test", AssemblyFileName = "TestApp.dll",
+        });
+        Check("hap validate: corrupt fallback zip fails", !wzOk && wzEngine.HasErrorContaining("dotnet.zip"));
+
+        string noIdentity = BuildValidStage("hap-no-identity", "TestApp.dll", "jit", false);
+        File.WriteAllText(Path.Combine(noIdentity, "module.json"),
+            "{\"app\":{\"bundleName\":\"com.example.test\",\"minAPIVersion\":60000020}}");
+        var (niOk, niEngine) = Harness.Run(new OpenHarmonyValidateHapStage
+        {
+            StageDirectory = noIdentity, BundleName = "com.example.test", AssemblyFileName = "TestApp.dll",
+        });
+        Check("hap validate: missing resolved labelId/iconId fails", !niOk && niEngine.HasErrorContaining("labelId"));
+    }
+
+    // ---------------------------------------------------------------- ownership manifest + clean
+
+    private static void OwnershipManifestTests()
+    {
+        string root = Harness.TempDir("ownership-root");
+        string owned = Path.Combine(root, "obj", "openharmony-hap", "a.txt");
+        string modified = Path.Combine(root, "obj", "openharmony-hap", "b.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(owned)!);
+        File.WriteAllText(owned, "owned-content");
+        File.WriteAllText(modified, "original-content");
+        string manifest = Path.Combine(root, "obj", "openharmony-hap.ownership.json");
+        var write = new OpenHarmonyWriteOwnershipManifest
+        {
+            ManifestPath = manifest,
+            BaseDirectory = root,
+            Files = new ITaskItem[] { Harness.Item(owned), Harness.Item(modified) },
+        };
+        var (writeOk, _) = Harness.Run(write);
+        Check("ownership: manifest writes", writeOk && File.Exists(manifest));
+        CheckEqual("ownership: file count", 2, write.FileCount);
+        string json = File.ReadAllText(manifest);
+        Check("ownership: manifest records hashes", json.Contains(Sha256Hex(owned)) && json.Contains("obj/openharmony-hap/a.txt"));
+
+        File.WriteAllText(modified, "user-modified-content");
+        var clean = new OpenHarmonyCleanOwnedFiles { ManifestPath = manifest, BaseDirectory = root };
+        var (cleanOk, engine) = Harness.Run(clean);
+        Check("ownership: clean succeeds", cleanOk && engine.Errors.Count == 0);
+        CheckEqual("ownership: unmodified file removed", 1, clean.RemovedFiles);
+        CheckEqual("ownership: modified file kept", 1, clean.KeptFiles);
+        Check("ownership: unmodified file is gone", !File.Exists(owned));
+        Check("ownership: modified file survives", File.Exists(modified));
+        Check("ownership: manifest removed", !File.Exists(manifest));
+        Check("ownership: modified file warning names it", engine.Warnings.Any(w => w.Contains("b.txt")));
+    }
+
+    // ---------------------------------------------------------------- test module manifest
+
+    private static void TestModuleManifestTests()
+    {
+        string dir = Harness.TempDir("test-module");
+        string output = Path.Combine(dir, "openharmony-testmodule.json");
+        var task = new OpenHarmonyWriteTestModuleManifest
+        {
+            OutputPath = output,
+            TestAssembly = "MyTests.dll",
+            HapPath = "/tmp/MyTests.hap",
+            PackageId = "com.example.mytests",
+            Framework = "XUnit-V3",
+            DevicePort = 27183,
+            MinimumApiLevel = 20,
+            MaximumValidatedApiLevel = 26,
+            ArtifactResultsDirectory = "TestResults",
+        };
+        var (ok, engine) = Harness.Run(task);
+        Check("test manifest: writes", ok && engine.Errors.Count == 0 && File.Exists(output));
+        string json = File.ReadAllText(output);
+        Check("test manifest: carries test assembly", json.Contains("\"testAssembly\":\"MyTests.dll\""));
+        Check("test manifest: normalizes framework", json.Contains("\"framework\":\"xunit-v3\""));
+        Check("test manifest: carries protocol/port", json.Contains("\"protocolVersion\":\"1.0\"") && json.Contains("\"devicePort\":27183"));
+        CheckEqual("test manifest: output path reported", output, task.GeneratedFile);
+
+        var bad = new OpenHarmonyWriteTestModuleManifest
+        {
+            OutputPath = Path.Combine(dir, "bad.json"), TestAssembly = "T.dll", Framework = "nunit",
+        };
+        var (badOk, badEngine) = Harness.Run(bad);
+        Check("test manifest: unknown framework fails", !badOk && badEngine.HasErrorContaining("xunit"));
     }
 }

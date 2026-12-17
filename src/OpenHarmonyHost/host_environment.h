@@ -20,4 +20,8 @@ int OhosHostApplyEnvironmentPolicy(const char* caller, const char* context_json,
 int OhosHostApplyEnvironmentPolicyFromEnv(const char* caller, char* status_line,
                                           size_t status_size);
 
+// Resolves the extracted sandbox ICU data directory (<filesDir>/icu) when it contains an
+// icudt*.dat file. Returns 1 and fills out (with a trailing '/') when found, 0 otherwise.
+int OhosHostResolveIcuDataDir(const char* context_json, char* out, size_t out_size);
+
 #endif

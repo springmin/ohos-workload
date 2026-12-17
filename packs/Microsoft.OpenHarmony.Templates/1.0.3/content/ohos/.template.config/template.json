@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": ".NET Foundation",
+  "classifications": [
+    "OpenHarmony",
+    "Console"
+  ],
+  "identity": "Microsoft.OpenHarmony.Templates.Console",
+  "name": "OpenHarmony Console Application",
+  "description": "A .NET console application for OpenHarmony packed as a HAP.",
+  "shortName": "ohos",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sourceName": "OpenHarmonyApp1",
+  "preferNameDirectory": true,
+  "primaryOutputs": [
+    {
+      "path": "OpenHarmonyApp1.csproj"
+    }
+  ],
+  "symbols": {
+    "bundleName": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "com.example.openHarmonyApp1",
+      "replaces": "com.example.OpenHarmonyApp1"
+    }
+  },
+  "defaultName": "OpenHarmonyApp1"
+}

@@ -1255,6 +1255,7 @@ known_payload_release_tag() { # <family> <version> -> release tag ("" = unpinned
         Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.0-rc.1.26451.112) printf '%s' "v11.0.0-rc.2.26451.112-openharmony" ;;
         Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.0-rc.3.26522.148) printf '%s' "v11.0.0-rc.3.26522.148-openharmony" ;;
         Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.0) printf '%s' "v11.0.0-openharmony" ;;
+        Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.1) printf '%s' "v11.0.1-openharmony-r8" ;;
         *) printf '%s' "" ;;
     esac
 }
@@ -1265,6 +1266,7 @@ known_payload_release_sha256() { # <family> <version> -> nupkg sha256 ("" = unpi
         Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.0-rc.1.26451.112) printf '%s' "4f0d9b61d954047bb6ecb82c929af970de13489768d77d7bc687bc94536d6c5d" ;;
         Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.0-rc.3.26522.148) printf '%s' "1104f0704709e2ae5f09a653088455510b03d1ad814d0c33a97b2c43d9f99a3a" ;;
         Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.0) printf '%s' "a0a2615394637a0ed2b4aa38ae4fc4056e7e06c5511e3e915aed22dc7aaa32b8" ;;
+        Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.1) printf '%s' "9c4958dead4522172746bd538a6ea019d230bde13b0751d4a4380121c5589508" ;;
         *) printf '%s' "" ;;
     esac
 }

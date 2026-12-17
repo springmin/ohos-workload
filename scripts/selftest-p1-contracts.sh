@@ -1,0 +1,354 @@
+#!/bin/sh
+# selftest-p1-contracts.sh - L1 contract tests for the upstream-aligned workload
+# normalization (minimum API validation, restore/ILLink/ProjectReference contracts,
+# template/bundled-version metadata, HAP build-time validation and ownership clean).
+#
+# Runs offline against the repository's Microsoft.OpenHarmony.Sdk/1.0.3 pack with the
+# installed dotnet SDK. The full-HAP section needs OHOS_SDK_ROOT and is skipped otherwise.
+set -u
+
+log()     { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
+section() { printf '\n=== %s ===\n' "$*"; }
+
+W="$(cd "$(dirname "$0")/.." && pwd)"
+PACK_VERSION="1.0.3"
+PACK="$W/packs/Microsoft.OpenHarmony.Sdk/$PACK_VERSION"
+DOTNET="${DOTNET:-dotnet}"
+WORK_BASE="${SELFTEST_TMPDIR:-/data/storage/el2/base/tmp/opencode}"
+KEEP="${SELFTEST_KEEP:-0}"
+for _t in python3 grep sed mktemp; do
+    command -v "$_t" >/dev/null 2>&1 || { printf 'FATAL: required command not found: %s\n' "$_t" >&2; exit 1; }
+done
+command -v "$DOTNET" >/dev/null 2>&1 || { printf 'FATAL: dotnet not found: %s\n' "$DOTNET" >&2; exit 1; }
+WORK="$(mktemp -d "$WORK_BASE/selftest-p1-contracts.XXXXXX")" || exit 1
+CHECKS=0; FAILED=0; SKIP=0
+pass_() { CHECKS=$((CHECKS + 1)); printf '  [PASS] %s\n' "$*"; }
+fail_() { CHECKS=$((CHECKS + 1)); FAILED=$((FAILED + 1)); printf '  [FAIL] %s\n' "$*" >&2; }
+skip_() { CHECKS=$((CHECKS + 1)); SKIP=$((SKIP + 1)); printf '  [SKIP] %s\n' "$*"; }
+cleanup() {
+    if [ "$KEEP" = "1" ] || [ "$FAILED" -ne 0 ]; then log "work dir kept: $WORK"; else rm -rf "$WORK"; fi
+}
+trap cleanup 0 1 2 3 15
+assert_contains() { if grep -qF -- "$2" "$3" 2>/dev/null; then pass_ "$1"; else fail_ "$1 (missing: $2)"; fi; }
+assert_not_contains() { if grep -qF -- "$2" "$3" 2>/dev/null; then fail_ "$1 (unexpected: $2)"; else pass_ "$1"; fi; }
+assert_rc() { if [ "$2" -eq "$1" ]; then pass_ "$3 (exit $2)"; else fail_ "$3 (expected exit $1, got $2)"; fi; }
+
+log "selftest-p1-contracts"
+log "repo: $W"
+log "work: $WORK"
+
+# --------------------------------------------------------------------------------------
+section "M1 minimum API contract"
+FIX="$WORK/minapi"; mkdir -p "$FIX"
+cat > "$FIX/probe.proj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetPlatformIdentifier>openharmony</TargetPlatformIdentifier>
+    <TargetPlatformVersion>26.0</TargetPlatformVersion>
+    <TargetFramework>net11.0-openharmony26.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <MicrosoftNETBuildTasksAssembly>\$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll</MicrosoftNETBuildTasksAssembly>
+  </PropertyGroup>
+  <Import Project="$PACK/Sdk/Sdk.targets" />
+</Project>
+EOF
+run_prop() { # <out> <args...>
+    _out="$1"; shift
+    ( cd "$FIX" && "$DOTNET" msbuild probe.proj -nologo -v:q "$@" \
+        -getProperty:SupportedOSPlatformVersion,TargetPlatformMinVersion,OpenHarmonyMinApiLevel,_OpenHarmonySupportedOSPlatformVersionNormalized,OpenHarmonyMinApiVersion,OpenHarmonyTargetApiVersion,OpenHarmonySdkPackVersion,OpenHarmonyRef20Version,OpenHarmonyRuntime20Version,OpenHarmonyAspNetCoreRuntimePackVersion,OpenHarmonyILLinkPackVersion ) > "$_out" 2>&1
+}
+run_prop "$WORK/M1-default.json"
+assert_rc 0 $? "M1 default evaluation succeeds"
+assert_contains "M1 default SupportedOSPlatformVersion=20.0" '"SupportedOSPlatformVersion": "20.0"' "$WORK/M1-default.json"
+assert_contains "M1 default TargetPlatformMinVersion=20.0" '"TargetPlatformMinVersion": "20.0"' "$WORK/M1-default.json"
+assert_contains "M1 default normalized SupportedOSPlatformVersion=20.0" '"_OpenHarmonySupportedOSPlatformVersionNormalized": "20.0"' "$WORK/M1-default.json"
+assert_contains "M1 BundledVersions SDK version comes from manifest" '"OpenHarmonySdkPackVersion": "1.0.3"' "$WORK/M1-default.json"
+EXPECTED_ASPNET="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["packs"]["Microsoft.AspNetCore.App.Runtime.openharmony-arm64"]["version"])' "$W/manifests/${SDK_BAND:-11.0.100}/microsoft.net.sdk.openharmony/WorkloadManifest.json")"
+assert_contains "M1 BundledVersions AspNetCore runtime comes from manifest" "\"OpenHarmonyAspNetCoreRuntimePackVersion\": \"$EXPECTED_ASPNET\"" "$WORK/M1-default.json"
+run_prop "$WORK/M1-26.json" -p:SupportedOSPlatformVersion=26.0
+assert_rc 0 $? "M1 SupportedOSPlatformVersion=26.0 evaluates"
+assert_contains "M1 26.0 normalizes and feeds TargetPlatformMinVersion" '"TargetPlatformMinVersion": "26.0"' "$WORK/M1-26.json"
+run_prop "$WORK/M1-26short.json" -p:SupportedOSPlatformVersion=26
+assert_rc 0 $? "M1 single-part 26 evaluates"
+assert_contains "M1 26 normalizes to 26.0" '"_OpenHarmonySupportedOSPlatformVersionNormalized": "26.0"' "$WORK/M1-26short.json"
+( cd "$FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyValidateMinimumApiVersion -nologo -v:q -p:SupportedOSPlatformVersion=19.0 ) > "$WORK/M1-low.log" 2>&1
+assert_rc 1 $? "M1 SupportedOSPlatformVersion below 20.0 fails"
+assert_contains "M1 low-version error names the range" "SupportedOSPlatformVersion must be between 20.0 and" "$WORK/M1-low.log"
+( cd "$FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyValidateMinimumApiVersion -nologo -v:q -p:OpenHarmonyMinApiLevel=22 -p:SupportedOSPlatformVersion=20.0 ) > "$WORK/M1-mismatch.log" 2>&1
+assert_rc 1 $? "M1 conflicting OpenHarmonyMinApiLevel/SupportedOSPlatformVersion fails"
+assert_contains "M1 mismatch error names both properties" "must specify the same minimum API level" "$WORK/M1-mismatch.log"
+( cd "$FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyValidateMinimumApiVersion -nologo -v:q -p:OpenHarmonyMinApiVersion=50002014 ) > "$WORK/M1-legacy.log" 2>&1
+assert_rc 1 $? "M1 OpenHarmonyMinApiVersion below the API 20 floor fails"
+assert_contains "M1 legacy floor error names 60000020" "at least 60000020" "$WORK/M1-legacy.log"
+( cd "$FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyValidateMinimumApiVersion -nologo -v:q -p:OpenHarmonyMinApiVersion=50002014 -p:DesignTimeBuild=true ) > "$WORK/M1-design.log" 2>&1
+assert_rc 1 $? "M1 DesignTimeBuild still rejects an invalid minimum API"
+assert_contains "M1 DesignTimeBuild error names the version" "OpenHarmonyMinApiVersion" "$WORK/M1-design.log"
+
+# --------------------------------------------------------------------------------------
+section "M2 restore / ILLink / ProjectReference / NuGet contracts"
+BUILD_FIX="$WORK/buildcontracts"; mkdir -p "$BUILD_FIX"
+cat > "$BUILD_FIX/probe.proj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetPlatformIdentifier>openharmony</TargetPlatformIdentifier>
+    <TargetPlatformVersion>26.0</TargetPlatformVersion>
+    <TargetFramework>net11.0-openharmony26.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <MicrosoftNETBuildTasksAssembly>\$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll</MicrosoftNETBuildTasksAssembly>
+  </PropertyGroup>
+  <Import Project="$PACK/Sdk/Sdk.targets" />
+  <ItemGroup>
+    <ProjectReference Include="lib.csproj" />
+  </ItemGroup>
+  <Target Name="Probe">
+    <PropertyGroup>
+      <_Downloads>@(PackageDownload)</_Downloads>
+      <_ProjRemove>@(ProjectReference->'%(GlobalPropertiesToRemove)')</_ProjRemove>
+    </PropertyGroup>
+    <WriteLinesToFile File="\$(ProbeOut)" Overwrite="true" Lines="ILLinkTargetsPath=\$(ILLinkTargetsPath);ILLinkTasksAssembly=\$(ILLinkTasksAssembly);PackagesRoot=\$(OpenHarmonyNuGetPackagesRoot);Downloads=\$(_Downloads);ProjRemove=\$(_ProjRemove);GlobalRemove=\$(_GlobalPropertiesToRemoveFromProjectReferences);RestoreRemove=\$(_OpenHarmonyRestoreProjectPropertiesToRemove);EntryProps=\$(_GenerateRestoreGraphProjectEntryInputProperties)" />
+  </Target>
+  <Target Name="ProbeRestore" DependsOnTargets="_OpenHarmonyPrepareRestoreProjectPropertyIsolation;_OpenHarmonyPropagateRuntimeIdentifierGraphForRestore">
+    <WriteLinesToFile File="\$(ProbeOut)" Overwrite="true" Lines="RestoreRemove=\$(_OpenHarmonyRestoreProjectPropertiesToRemove);EntryProps=\$(_GenerateRestoreGraphProjectEntryInputProperties)" />
+  </Target>
+  <Target Name="ProbeIso">
+    <WriteLinesToFile File="\$(ProbeOut)" Overwrite="true" Lines="Iso=1" />
+  </Target>
+</Project>
+EOF
+PKG="$WORK/pkgs"; mkdir -p "$PKG/microsoft.net.illink.tasks/11.0.1/build" "$PKG/microsoft.net.illink.tasks/11.0.1/tools/net" "$PKG/microsoft.net.illink.tasks/11.0.1/tools/netframework"
+printf '<Project></Project>\n' > "$PKG/microsoft.net.illink.tasks/11.0.1/build/Microsoft.NET.ILLink.targets"
+: > "$PKG/microsoft.net.illink.tasks/11.0.1/tools/net/ILLink.Tasks.dll"
+: > "$PKG/microsoft.net.illink.tasks/11.0.1/tools/netframework/ILLink.Tasks.dll"
+run_bc() { # <out> <args...>
+    _out="$1"; shift
+    ( cd "$BUILD_FIX" && "$DOTNET" msbuild probe.proj -t:Probe -nologo -v:q -p:ProbeOut="$_out" "$@" ) > "$_out.log" 2>&1
+}
+run_bc "$WORK/M2-default.txt" -p:OpenHarmonyNuGetPackagesRoot="$PKG"
+assert_rc 0 $? "M2 default contract probe runs"
+assert_not_contains "M2 default build emits no ILLink PackageDownload" "Microsoft.NET.ILLink.Tasks" "$WORK/M2-default.txt"
+assert_contains "M2 ILLinkTargetsPath resolves from the packages root" "ILLinkTargetsPath=$PKG/microsoft.net.illink.tasks/11.0.1/build/Microsoft.NET.ILLink.targets" "$WORK/M2-default.txt"
+assert_contains "M2 Core MSBuild selects tools/net ILLink.Tasks.dll" "ILLinkTasksAssembly=$PKG/microsoft.net.illink.tasks/11.0.1/tools/net/ILLink.Tasks.dll" "$WORK/M2-default.txt"
+run_bc "$WORK/M2-aot.txt" -p:OpenHarmonyNuGetPackagesRoot="$PKG" -p:PublishAot=true
+assert_rc 0 $? "M2 PublishAot probe runs"
+assert_contains "M2 NativeAOT emits unconditional ILLink PackageDownload" "Microsoft.NET.ILLink.Tasks" "$WORK/M2-aot.txt"
+run_bc "$WORK/M2-restore.txt" -p:OpenHarmonyNuGetPackagesRoot="$PKG" -p:MSBuildIsRestoring=true
+assert_rc 0 $? "M2 restore probe runs"
+assert_not_contains "M2 restore does not preset ILLinkTargetsPath" "ILLinkTargetsPath=$PKG" "$WORK/M2-restore.txt"
+assert_contains "M2 restore still emits the ILLink PackageDownload for NativeAOT" "Microsoft.NET.ILLink.Tasks" "$WORK/M2-aot.txt"
+( cd "$BUILD_FIX" && "$DOTNET" msbuild probe.proj -t:Probe -nologo -v:q -p:ProbeOut="$WORK/M2-root.txt" -p:RestorePackagesPath="$WORK/restored" ) > "$WORK/M2-root.log" 2>&1
+assert_contains "M2 RestorePackagesPath wins the packages-root precedence" "PackagesRoot=$WORK/restored" "$WORK/M2-root.txt"
+( cd "$BUILD_FIX" && NUGET_PACKAGES="$PKG" "$DOTNET" msbuild probe.proj -t:Probe -nologo -v:q -p:ProbeOut="$WORK/M2-env.txt" ) > "$WORK/M2-env.log" 2>&1
+assert_contains "M2 NUGET_PACKAGES is honored when no explicit root is set" "PackagesRoot=$PKG" "$WORK/M2-env.txt"
+( cd "$BUILD_FIX" && "$DOTNET" msbuild probe.proj -t:Probe -nologo -v:q -p:ProbeOut="$WORK/M2-proj.txt" -p:OpenHarmonyNuGetPackagesRoot="$PKG" -p:PublishAot=true -p:SelfContained=true -p:RuntimeIdentifier=openharmony-arm64 ) > "$WORK/M2-proj.log" 2>&1
+assert_contains "M2 ProjectReference isolation removes PublishAot" "PublishAot" "$WORK/M2-proj.txt"
+assert_contains "M2 ProjectReference isolation removes SelfContained" "SelfContained" "$WORK/M2-proj.txt"
+assert_contains "M2 ProjectReference isolation removes RuntimeIdentifier" "RuntimeIdentifier" "$WORK/M2-proj.txt"
+assert_contains "M2 global property isolation carries runtime properties" "GlobalRemove=" "$WORK/M2-proj.txt"
+( cd "$BUILD_FIX" && "$DOTNET" msbuild probe.proj -t:ProbeRestore -nologo -v:q -p:ProbeOut="$WORK/M2-iso.txt" -p:RuntimeIdentifierGraphPath=/tmp/ridgraph.json -p:OpenHarmonyProjectReferenceIsolation=true -p:OpenHarmonyNuGetPackagesRoot="$PKG" ) > "$WORK/M2-iso.log" 2>&1
+assert_rc 0 $? "M2 restore isolation/IID graph target runs"
+assert_contains "M2 restore propagates RuntimeIdentifierGraphPath" "RuntimeIdentifierGraphPath=/tmp/ridgraph.json" "$WORK/M2-iso.txt"
+assert_contains "M2 opt-in context isolation includes TargetFramework" "TargetFramework" "$WORK/M2-iso.txt"
+
+# --------------------------------------------------------------------------------------
+section "M3 templates / metadata / generated BundledVersions"
+sh "$W/scripts/generate-bundled-versions.sh" --check > "$WORK/M3-bundled.log" 2>&1
+assert_rc 0 $? "M3 BundledVersions.targets matches the manifest"
+python3 - "$W" "$WORK/M3-manifest.log" <<'PY'
+import json, os, sys
+w, out = sys.argv[1], sys.argv[2]
+errors = []
+for band in ('11.0.100', '11.0.100-rc.1', '11.0.100-rc.3'):
+    base = os.path.join(w, 'manifests', band, 'microsoft.net.sdk.openharmony')
+    m = json.load(open(os.path.join(base, 'WorkloadManifest.json')))
+    d = json.load(open(os.path.join(base, 'WorkloadDependencies.json')))
+    wl = m['workloads']['openharmony']
+    if 'Microsoft.OpenHarmony.Templates' not in wl['packs']:
+        errors.append(f'{band}: template pack missing from workload')
+    if wl.get('platforms') != ['linux-x64', 'linux-arm64', 'osx-arm64', 'win-x64']:
+        errors.append(f'{band}: platforms list not normalized')
+    t = m['packs'].get('Microsoft.OpenHarmony.Templates', {})
+    if t.get('kind') != 'template':
+        errors.append(f'{band}: template pack kind is not template')
+    deps = d.get('microsoft.net.sdk.openharmony', {})
+    if deps.get('workload', {}).get('alias') != ['openharmony']:
+        errors.append(f'{band}: dependency workload alias missing')
+    ohos = deps.get('ohossdk', {})
+    if not ohos.get('version') or not ohos.get('recommendedVersion'):
+        errors.append(f'{band}: ohossdk dependency lacks version/recommendedVersion')
+    if 'description' in ohos:
+        errors.append(f'{band}: ohossdk uses undefined description field')
+tv = m_templates = None
+for band in ('11.0.100',):
+    pass
+# use the main manifest template version
+_main = json.load(open(os.path.join(w, 'manifests', '11.0.100', 'microsoft.net.sdk.openharmony', 'WorkloadManifest.json')))
+tver = _main.get('packs', {}).get('Microsoft.OpenHarmony.Templates', {}).get('version', '1.0.3')
+troot = os.path.join(w, 'packs', 'Microsoft.OpenHarmony.Templates', tver, 'content')
+for template in ('ohos', 'ohoslib', 'ohostest'):
+    cfg = os.path.join(troot, template, '.template.config', 'template.json')
+    if not os.path.isfile(cfg):
+        errors.append(f'template {template}: missing .template.config/template.json')
+    else:
+        try:
+            json.load(open(cfg))
+        except Exception as exc:
+            errors.append(f'template {template}: invalid template.json ({exc})')
+open(out, 'w').write('\n'.join(errors))
+sys.exit(1 if errors else 0)
+PY
+if [ $? -eq 0 ]; then pass_ "M3 manifest/template metadata contract holds"; else fail_ "M3 metadata contract failed: $(cat "$WORK/M3-manifest.log")"; fi
+# Template pack packages and installs into dotnet new (offline nupkg from the repo content).
+"$DOTNET" new install "$W/packs/Microsoft.OpenHarmony.Templates/1.0.3" --force > /dev/null 2>&1 || true
+mkdir -p "$WORK/home" "$WORK/tmp"
+TMPL_NUPKG="$WORK/templates.nupkg"
+python3 - "$W/packs/Microsoft.OpenHarmony.Templates/1.0.3" "$TMPL_NUPKG" <<'PY'
+import os, sys, zipfile
+src, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('Microsoft.OpenHarmony.Templates.nuspec', '<?xml version="1.0"?><package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd"><metadata><id>Microsoft.OpenHarmony.Templates</id><version>1.0.3</version><authors>.NET Foundation</authors><description>OpenHarmony templates</description><packageTypes><packageType name="Template" /></packageTypes></metadata></package>')
+    for dp, _, fs in os.walk(os.path.join(src, 'content')):
+        for f in fs:
+            full = os.path.join(dp, f)
+            z.write(full, os.path.join('content', os.path.relpath(full, os.path.join(src, 'content'))))
+PY
+CLI_HOME="$WORK/cli-home"; mkdir -p "$CLI_HOME"
+( cd "$WORK" && HOME="$WORK/home" DOTNET_CLI_HOME="$CLI_HOME" TMPDIR="$WORK/tmp" DOTNET_NOLOGO=1 "$DOTNET" new install "$TMPL_NUPKG" --force ) > "$WORK/M3-new-install.log" 2>&1
+assert_rc 0 $? "M3 template pack installs with dotnet new"
+( cd "$WORK" && HOME="$WORK/home" DOTNET_CLI_HOME="$CLI_HOME" TMPDIR="$WORK/tmp" DOTNET_NOLOGO=1 "$DOTNET" new ohos --name SampleApp --bundleName com.example.sample --output "$WORK/SampleApp" --no-update-check ) > "$WORK/M3-new-ohos.log" 2>&1
+assert_rc 0 $? "M3 dotnet new ohos generates an app"
+if [ -f "$WORK/SampleApp/SampleApp.csproj" ] && grep -qF 'net11.0-openharmony26.0' "$WORK/SampleApp/SampleApp.csproj" && grep -qF 'com.example.sample' "$WORK/SampleApp/SampleApp.csproj"; then
+    pass_ "M3 generated app carries the OpenHarmony TFM and bundle name"
+else
+    fail_ "M3 generated app content is wrong"
+fi
+( cd "$WORK" && HOME="$WORK/home" DOTNET_CLI_HOME="$CLI_HOME" TMPDIR="$WORK/tmp" DOTNET_NOLOGO=1 "$DOTNET" new ohoslib --name SampleLib --output "$WORK/SampleLib" --no-update-check ) > "$WORK/M3-new-lib.log" 2>&1
+assert_rc 0 $? "M3 dotnet new ohoslib generates a library"
+( cd "$WORK" && HOME="$WORK/home" DOTNET_CLI_HOME="$CLI_HOME" TMPDIR="$WORK/tmp" DOTNET_NOLOGO=1 "$DOTNET" new ohoslib --name SampleLib --output "$WORK/SampleLib2" --no-update-check ) > "$WORK/M3-new-lib2.log" 2>&1
+[ -f "$WORK/SampleLib2/Class1.cs" ] && pass_ "M3 generated library has source" || fail_ "M3 generated library missing source"
+( cd "$WORK" && HOME="$WORK/home" DOTNET_CLI_HOME="$CLI_HOME" TMPDIR="$WORK/tmp" DOTNET_NOLOGO=1 "$DOTNET" new ohostest --name SampleTests --output "$WORK/SampleTests" --no-update-check ) > "$WORK/M3-new-test.log" 2>&1
+assert_rc 0 $? "M3 dotnet new ohostest generates a test project"
+if [ -f "$WORK/SampleTests/SampleTests.csproj" ] && grep -qF '<IsTestingPlatformApplication>true' "$WORK/SampleTests/SampleTests.csproj" && grep -qF 'xunit.v3' "$WORK/SampleTests/SampleTests.csproj"; then
+    pass_ "M3 generated test project carries MTP/xunit-v3 settings"
+else
+    fail_ "M3 generated test project is wrong"
+fi
+
+# --------------------------------------------------------------------------------------
+section "M4 testing targets / test host proxy"
+TEST_FIX="$WORK/testing"; mkdir -p "$TEST_FIX"
+cat > "$TEST_FIX/test.proj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetPlatformIdentifier>openharmony</TargetPlatformIdentifier>
+    <TargetPlatformVersion>26.0</TargetPlatformVersion>
+    <TargetFramework>net11.0-openharmony26.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyBundleName>com.example.test</OpenHarmonyBundleName>
+    <MicrosoftNETBuildTasksAssembly>\$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll</MicrosoftNETBuildTasksAssembly>
+  </PropertyGroup>
+  <Import Project="$PACK/Sdk/Sdk.targets" />
+  <Target Name="ProbeTest">
+    <WriteLinesToFile File="\$(ProbeOut)" Overwrite="true" Lines="RunCommand=\$(RunCommand);RunArguments=\$(RunArguments);IsTestingPlatformApplication=\$(IsTestingPlatformApplication);Execution=\$(OpenHarmonyTestExecution);Framework=\$(OpenHarmonyTestFramework);Manifest=\$(OpenHarmonyTestModuleManifest);Enabled=\$(_OpenHarmonyTestingEnabled)" />
+  </Target>
+</Project>
+EOF
+( cd "$TEST_FIX" && "$DOTNET" msbuild test.proj -t:ProbeTest -nologo -v:q -p:ProbeOut="$WORK/M4-test.txt" ) > "$WORK/M4-test.log" 2>&1
+assert_rc 0 $? "M4 testing fixture evaluates"
+assert_contains "M4 IsTestingPlatformApplication is enabled" "IsTestingPlatformApplication=true" "$WORK/M4-test.txt"
+assert_contains "M4 RunCommand is wired" "RunCommand=dotnet" "$WORK/M4-test.txt"
+assert_contains "M4 RunArguments invoke the test host proxy" "Microsoft.OpenHarmony.TestHost.dll" "$WORK/M4-test.txt"
+assert_contains "M4 test module manifest path resolves" "openharmony-testmodule.json" "$WORK/M4-test.txt"
+( cd "$TEST_FIX" && "$DOTNET" msbuild test.proj -t:_OpenHarmonyValidateTestExecution -nologo -v:q -p:OpenHarmonyTestFramework=nunit ) > "$WORK/M4-bad.log" 2>&1
+assert_rc 1 $? "M4 invalid test framework fails"
+assert_contains "M4 invalid framework error lists xunit/xunit-v3" "xunit or xunit-v3" "$WORK/M4-bad.log"
+TESTHOST="$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/net11.0/Microsoft.OpenHarmony.TestHost.dll"
+if [ ! -f "$TESTHOST" ]; then
+    ( cd "$W" && "$DOTNET" build src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj -c Release -v:q --nologo ) > "$WORK/M4-build.log" 2>&1
+fi
+if [ -f "$TESTHOST" ]; then
+    cat > "$WORK/testmodule.json" <<'JSON'
+{"schema":1,"testAssembly":"MyTests.dll","hapPath":"/tmp/MyTests.hap","packageId":"com.example.mytests","abilityName":"EntryAbility","framework":"xunit-v3","protocolVersion":"1.0","devicePort":27183,"minimumApiLevel":20,"maximumValidatedApiLevel":26,"timeoutSeconds":1800,"keepApp":false,"artifactResultsDirectory":"TestResults"}
+JSON
+    "$DOTNET" "$TESTHOST" --module "$WORK/testmodule.json" --check > "$WORK/M4-host-check.log" 2>&1
+    assert_rc 0 $? "M4 test host validates a manifest with --check"
+    assert_contains "M4 --check reports the manifest" "manifest OK" "$WORK/M4-host-check.log"
+    "$DOTNET" "$TESTHOST" --module "$WORK/testmodule.json" --hdc /bin/echo --dry-run > "$WORK/M4-host-dry.log" 2>&1
+    assert_rc 0 $? "M4 test host --dry-run plans install/start"
+    assert_contains "M4 --dry-run plans hdc install" "install -r /tmp/MyTests.hap" "$WORK/M4-host-dry.log"
+    assert_contains "M4 --dry-run plans aa start" "shell aa start -a EntryAbility -b com.example.mytests" "$WORK/M4-host-dry.log"
+else
+    skip_ "M4 test host build failed (see $WORK/M4-build.log)"
+fi
+
+# --------------------------------------------------------------------------------------
+section "M5 HAP build-time validation + ownership clean (full fixture)"
+SDK_ROOT="${OHOS_SDK_ROOT:-${OpenHarmonySdkRoot:-}}"
+if [ -z "$SDK_ROOT" ] || [ ! -f "$SDK_ROOT/toolchains/lib/ohos_packing_tool" ] || [ ! -f "$SDK_ROOT/toolchains/restool" ]; then
+    skip_ "M5 needs OHOS_SDK_ROOT with toolchains/lib/ohos_packing_tool and toolchains/restool"
+else
+    HAPFIX="$WORK/hapfix"; mkdir -p "$HAPFIX/publish"
+    cp "$W/packs/Microsoft.OpenHarmony.Sdk/$PACK_VERSION/hosts/arm64-v8a/libopenharmonyhost.so" "$HAPFIX/publish/libcoreclr.so"
+    printf 'probe payload' > "$HAPFIX/publish/probe.dll"
+    python3 - "$HAPFIX/hapfix.proj" "$PACK" <<'PYHAP'
+import sys
+out, pack = sys.argv[1], sys.argv[2]
+open(out, 'w').write(f"""<Project>
+  <PropertyGroup>
+    <AssemblyName>hapfix</AssemblyName>
+    <OutputPath>bin/e2e/</OutputPath>
+    <RuntimeIdentifier>openharmony-arm64</RuntimeIdentifier>
+    <TargetFileName>probe.dll</TargetFileName>
+    <PublishDir>publish/</PublishDir>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyHapSigning>false</OpenHarmonyHapSigning>
+    <TargetPlatformIdentifier>openharmony</TargetPlatformIdentifier>
+    <OpenHarmonyBundleName>com.example.hapfix</OpenHarmonyBundleName>
+    <OpenHarmonyArktsModulesAbc>{pack}/templates/ets/modules.abc</OpenHarmonyArktsModulesAbc>
+    <OpenHarmonyHapStageDir>stage/</OpenHarmonyHapStageDir>
+    <_OpenHarmonySdkPackDir>{pack}/</_OpenHarmonySdkPackDir>
+    <OpenHarmonyOwnershipManifest>ownership.json</OpenHarmonyOwnershipManifest>
+    <MicrosoftNETBuildTasksAssembly>$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll</MicrosoftNETBuildTasksAssembly>
+    <OpenHarmonyIcuEnabled>true</OpenHarmonyIcuEnabled>
+    <OpenHarmonyIcuExpected>true</OpenHarmonyIcuExpected>
+    <OpenHarmonyIcuRelease>OpenHarmony-v6.1-Release</OpenHarmonyIcuRelease>
+    <OpenHarmonyRuntimeMode>jit</OpenHarmonyRuntimeMode>
+    <OpenHarmonyHapPayloadInLibs>true</OpenHarmonyHapPayloadInLibs>
+    <OpenHarmonyHapPayloadZip>true</OpenHarmonyHapPayloadZip>
+    <OpenHarmonyMinApiVersion>60000020</OpenHarmonyMinApiVersion>
+    <OpenHarmonyTargetApiVersion>60101024</OpenHarmonyTargetApiVersion>
+    <OpenHarmonyApiReleaseType>Release</OpenHarmonyApiReleaseType>
+    <OpenHarmonyCompileSdkType>HarmonyOS</OpenHarmonyCompileSdkType>
+    <OpenHarmonyCompileSdkVersion>6.0.2.130</OpenHarmonyCompileSdkVersion>
+  </PropertyGroup>
+  <Import Project="{pack}/targets/OpenHarmony.Hap.targets" />
+  <Import Project="{pack}/targets/OpenHarmony.Icu.targets" />
+</Project>
+""")
+PYHAP
+    ( cd "$HAPFIX" && "$DOTNET" msbuild hapfix.proj -t:_OpenHarmonyPackHap -nologo -v:m -p:OpenHarmonySdkRoot="$SDK_ROOT" ) > "$WORK/M5-pack.log" 2>&1
+    RC=$?
+    if [ "$RC" -eq 0 ] && [ -f "$HAPFIX/bin/e2e/openharmony-arm64/hapfix-unsigned.hap" ]; then
+        pass_ "M5 full HAP fixture stages, validates and packs"
+        grep -qF 'HAP stage validation OK' "$WORK/M5-pack.log" && pass_ "M5 validation task ran and reported OK" || fail_ "M5 validation task did not report OK"
+        [ -f "$HAPFIX/ownership.json" ] && pass_ "M5 ownership manifest was written" || fail_ "M5 ownership manifest missing"
+        # Clean removes unmodified SDK-owned files and leaves a modified one.
+        printf 'user edit' >> "$HAPFIX/stage/module.json"
+        ( cd "$HAPFIX" && "$DOTNET" msbuild hapfix.proj -t:_OpenHarmonyCleanOwnedFiles -nologo -v:m ) > "$WORK/M5-clean.log" 2>&1
+        assert_rc 0 $? "M5 ownership clean runs"
+        if [ -f "$HAPFIX/stage/module.json" ] && [ ! -f "$HAPFIX/stage/ets/modules.abc" ] && [ ! -f "$HAPFIX/ownership.json" ]; then
+            pass_ "M5 clean keeps the modified file and removes unmodified owned files"
+        else
+            fail_ "M5 clean ownership semantics failed"
+        fi
+    else
+        fail_ "M5 full HAP fixture failed (exit $RC; see $WORK/M5-pack.log)"
+        tail -20 "$WORK/M5-pack.log" | sed 's/^/    /' >&2
+    fi
+fi
+
+printf '\n=== summary ===\n'
+log "checks: $CHECKS, failed: $FAILED, skipped: $SKIP"
+if [ "$FAILED" -gt 0 ]; then log "SELFTEST FAILED"; exit 1; fi
+log "SELFTEST OK - P1 porting contracts hold"

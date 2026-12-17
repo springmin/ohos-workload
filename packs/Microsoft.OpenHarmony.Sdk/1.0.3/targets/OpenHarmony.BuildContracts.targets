@@ -1,0 +1,99 @@
+<Project>
+  <!-- Restore/ILLink/ProjectReference contracts for the OpenHarmony SDK pack. -->
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <OpenHarmonyProjectReferenceIsolation Condition=" '$(OpenHarmonyProjectReferenceIsolation)' == '' ">false</OpenHarmonyProjectReferenceIsolation>
+    <_OpenHarmonyProjectReferenceRuntimeProperties Condition=" '$(_OpenHarmonyProjectReferenceRuntimeProperties)' == '' ">PublishAot;PublishAotUsingRuntimePack;UseNativeAOTRuntime;NativeLib;CustomNativeMain;SelfContained;PublishTrimmed;PublishReadyToRun;PublishSingleFile;RuntimeIdentifier;RuntimeIdentifiers;IsRidAgnostic;PublishDir;OpenHarmonyHapPackage;OpenHarmonyRuntimeMode;OpenHarmonyBundleName;OpenHarmonyStaticOpenSsl;StaticOpenSslLinking</_OpenHarmonyProjectReferenceRuntimeProperties>
+    <_OpenHarmonyProjectReferenceContextProperties Condition=" '$(_OpenHarmonyProjectReferenceContextProperties)' == '' ">TargetFramework;TargetFrameworks;TargetOS;TargetRid;TargetPlatformVersion;RuntimeIdentifierGraphPath</_OpenHarmonyProjectReferenceContextProperties>
+    <!-- NuGet packages root precedence: RestorePackagesPath > NuGetPackageRoot > NUGET_PACKAGES > user default. -->
+    <_OpenHarmonyNuGetPackagesRootWasExplicit Condition=" '$(OpenHarmonyNuGetPackagesRoot)' != '' ">true</_OpenHarmonyNuGetPackagesRootWasExplicit>
+    <OpenHarmonyNuGetPackagesRoot Condition=" '$(OpenHarmonyNuGetPackagesRoot)' == '' and '$(RestorePackagesPath)' != '' ">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(RestorePackagesPath)'))</OpenHarmonyNuGetPackagesRoot>
+    <OpenHarmonyNuGetPackagesRoot Condition=" '$(OpenHarmonyNuGetPackagesRoot)' == '' and '$(NuGetPackageRoot)' != '' ">$(NuGetPackageRoot)</OpenHarmonyNuGetPackagesRoot>
+    <OpenHarmonyNuGetPackagesRoot Condition=" '$(OpenHarmonyNuGetPackagesRoot)' == '' and '$(NUGET_PACKAGES)' != '' and Exists('$(NUGET_PACKAGES)') ">$(NUGET_PACKAGES)</OpenHarmonyNuGetPackagesRoot>
+    <OpenHarmonyNuGetPackagesRoot Condition=" '$(OpenHarmonyNuGetPackagesRoot)' == '' and '$(UserProfile)' != '' and Exists('$(UserProfile)/.nuget/packages') ">$([MSBuild]::NormalizeDirectory('$(UserProfile)', '.nuget', 'packages').TrimEnd('/\'))</OpenHarmonyNuGetPackagesRoot>
+    <!-- ILLink package/task layout. The pack ships two task assets; select tools/net for Core
+         MSBuild and tools/netframework for Full MSBuild. Do not preset ILLinkTargetsPath during
+         restore: the evaluation-time PackageDownload below must stay active and old caches must
+         not win over the restored package. -->
+    <OpenHarmonyILLinkTasksDir Condition=" '$(OpenHarmonyILLinkTasksDir)' == '' and '$(OpenHarmonyNuGetPackagesRoot)' != '' and ( '$(_OpenHarmonyNuGetPackagesRootWasExplicit)' == 'true' or '$(RestorePackagesPath)' != '' ) ">$([MSBuild]::NormalizeDirectory('$(OpenHarmonyNuGetPackagesRoot)', 'microsoft.net.illink.tasks', '$(OpenHarmonyILLinkPackVersion)'))</OpenHarmonyILLinkTasksDir>
+    <OpenHarmonyILLinkTasksDir Condition=" '$(OpenHarmonyILLinkTasksDir)' == '' and '$(OpenHarmonyNuGetPackagesRoot)' != '' and Exists('$(OpenHarmonyNuGetPackagesRoot)/microsoft.net.illink.tasks/$(OpenHarmonyILLinkPackVersion)') ">$([MSBuild]::NormalizeDirectory('$(OpenHarmonyNuGetPackagesRoot)', 'microsoft.net.illink.tasks', '$(OpenHarmonyILLinkPackVersion)'))</OpenHarmonyILLinkTasksDir>
+    <OpenHarmonyILLinkTasksDir Condition=" '$(OpenHarmonyILLinkTasksDir)' == '' and '$(NuGetPackageRoot)' != '' and Exists('$(NuGetPackageRoot)/microsoft.net.illink.tasks/$(OpenHarmonyILLinkPackVersion)') ">$([MSBuild]::NormalizeDirectory('$(NuGetPackageRoot)', 'microsoft.net.illink.tasks', '$(OpenHarmonyILLinkPackVersion)'))</OpenHarmonyILLinkTasksDir>
+    <OpenHarmonyILLinkTasksDir Condition=" '$(OpenHarmonyILLinkTasksDir)' == '' and '$(NUGET_PACKAGES)' != '' and Exists('$(NUGET_PACKAGES)/microsoft.net.illink.tasks/$(OpenHarmonyILLinkPackVersion)') ">$([MSBuild]::NormalizeDirectory('$(NUGET_PACKAGES)', 'microsoft.net.illink.tasks', '$(OpenHarmonyILLinkPackVersion)'))</OpenHarmonyILLinkTasksDir>
+    <OpenHarmonyILLinkTasksDir Condition=" '$(OpenHarmonyILLinkTasksDir)' == '' and '$(UserProfile)' != '' and Exists('$(UserProfile)/.nuget/packages/microsoft.net.illink.tasks/$(OpenHarmonyILLinkPackVersion)') ">$([MSBuild]::NormalizeDirectory('$(UserProfile)', '.nuget', 'packages', 'microsoft.net.illink.tasks', '$(OpenHarmonyILLinkPackVersion)'))</OpenHarmonyILLinkTasksDir>
+    <OpenHarmonyILLinkLocalTasksDir Condition=" '$(OpenHarmonyILLinkLocalTasksDir)' == '' and '$(OpenHarmonyLocalILLinkTasksDir)' != '' ">$(OpenHarmonyLocalILLinkTasksDir)</OpenHarmonyILLinkLocalTasksDir>
+    <ILLinkTaskAssembly Condition=" '$(ILLinkTaskAssembly)' == '' and '$(ILLinkTasksAssembly)' != '' ">$(ILLinkTasksAssembly)</ILLinkTaskAssembly>
+    <ILLinkTasksAssembly Condition=" '$(MSBuildIsRestoring)' != 'true' and '$(ILLinkTasksAssembly)' == '' and '$(MSBuildRuntimeType)' == 'Core' and '$(OpenHarmonyILLinkTasksDir)' != '' and Exists('$(OpenHarmonyILLinkTasksDir)tools/net/ILLink.Tasks.dll') ">$([MSBuild]::NormalizePath('$(OpenHarmonyILLinkTasksDir)', 'tools', 'net', 'ILLink.Tasks.dll'))</ILLinkTasksAssembly>
+    <ILLinkTasksAssembly Condition=" '$(MSBuildIsRestoring)' != 'true' and '$(ILLinkTasksAssembly)' == '' and '$(MSBuildRuntimeType)' != 'Core' and '$(OpenHarmonyILLinkTasksDir)' != '' and Exists('$(OpenHarmonyILLinkTasksDir)tools/netframework/ILLink.Tasks.dll') ">$([MSBuild]::NormalizePath('$(OpenHarmonyILLinkTasksDir)', 'tools', 'netframework', 'ILLink.Tasks.dll'))</ILLinkTasksAssembly>
+    <ILLinkTasksAssembly Condition=" '$(MSBuildIsRestoring)' != 'true' and '$(ILLinkTasksAssembly)' == '' and '$(OpenHarmonyILLinkTasksDir)' != '' and Exists('$(OpenHarmonyILLinkTasksDir)tools/net/ILLink.Tasks.dll') ">$([MSBuild]::NormalizePath('$(OpenHarmonyILLinkTasksDir)', 'tools', 'net', 'ILLink.Tasks.dll'))</ILLinkTasksAssembly>
+    <ILLinkTasksAssembly Condition=" '$(MSBuildIsRestoring)' != 'true' and '$(ILLinkTasksAssembly)' == '' and '$(OpenHarmonyILLinkLocalTasksDir)' != '' and Exists('$(OpenHarmonyILLinkLocalTasksDir)ILLink.Tasks.dll') ">$(OpenHarmonyILLinkLocalTasksDir)ILLink.Tasks.dll</ILLinkTasksAssembly>
+    <_OpenHarmonyILLinkLocalFallback Condition=" '$(MSBuildIsRestoring)' != 'true' and '$(OpenHarmonyILLinkLocalTasksDir)' != '' and Exists('$(OpenHarmonyILLinkLocalTasksDir)build/Microsoft.NET.ILLink.targets') ">$(OpenHarmonyILLinkLocalTasksDir)</_OpenHarmonyILLinkLocalFallback>
+    <ILLinkTargetsPath Condition=" '$(MSBuildIsRestoring)' != 'true' and '$(ILLinkTargetsPath)' == '' and '$(OpenHarmonyILLinkTasksDir)' != '' and Exists('$(OpenHarmonyILLinkTasksDir)build/Microsoft.NET.ILLink.targets') ">$([MSBuild]::NormalizePath('$(OpenHarmonyILLinkTasksDir)', 'build', 'Microsoft.NET.ILLink.targets'))</ILLinkTargetsPath>
+    <ILLinkTargetsPath Condition=" '$(MSBuildIsRestoring)' != 'true' and '$(ILLinkTargetsPath)' == '' and '$(OpenHarmonyILLinkLocalTasksDir)' != '' and Exists('$(OpenHarmonyILLinkLocalTasksDir)build/Microsoft.NET.ILLink.targets') ">$([MSBuild]::NormalizePath('$(OpenHarmonyILLinkLocalTasksDir)', 'build', 'Microsoft.NET.ILLink.targets'))</ILLinkTargetsPath>
+    <_OpenHarmonyRequiresILLinkPack Condition=" '$(OpenHarmonyILLinkRequiresPack)' == 'true' and '$(ILLinkTargetsPath)' == '' ">true</_OpenHarmonyRequiresILLinkPack>
+  </PropertyGroup>
+
+  <!-- Emit the ILLink pack download unconditionally at evaluation when NativeAOT/trimming needs
+       it. MSBuildIsRestoring is not set for the entry project during dotnet restore, so gating
+       on it would skip the download exactly where it matters. -->
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and ( '$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true' or '$(OpenHarmonyILLinkRequiresPack)' == 'true' ) ">
+    <PackageDownload Include="Microsoft.NET.ILLink.Tasks" Version="[$(OpenHarmonyILLinkPackVersion)]" />
+  </ItemGroup>
+
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <_GlobalPropertiesToRemoveFromProjectReferences>$(_GlobalPropertiesToRemoveFromProjectReferences);$(_OpenHarmonyProjectReferenceRuntimeProperties)</_GlobalPropertiesToRemoveFromProjectReferences>
+  </PropertyGroup>
+
+  <Target Name="_OpenHarmonyWarnLocalIllinkFallback"
+          BeforeTargets="PrepareForBuild;ProcessFrameworkReferences"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$_OpenHarmonyILLinkLocalFallback' != '' ">
+    <Warning Text="ILLink tasks resolved from local OpenHarmony artifacts: $(_OpenHarmonyILLinkLocalFallback). This source is intended for local development only; pin OpenHarmonyILLinkTasksDir or OpenHarmonyNuGetPackagesRoot for reproducible builds." />
+  </Target>
+
+  <Target Name="_OpenHarmonyPrepareRestoreProjectPropertyIsolation">
+    <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+      <_OpenHarmonyRestoreProjectPropertiesToRemove>$(_OpenHarmonyProjectReferenceRuntimeProperties)</_OpenHarmonyRestoreProjectPropertiesToRemove>
+      <_OpenHarmonyRestoreProjectPropertiesToRemove Condition=" '$(OpenHarmonyProjectReferenceIsolation)' == 'true' ">$(_OpenHarmonyRestoreProjectPropertiesToRemove);$(_OpenHarmonyProjectReferenceContextProperties)</_OpenHarmonyRestoreProjectPropertiesToRemove>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_OpenHarmonyIsolateProjectReferenceProperties"
+          BeforeTargets="AssignProjectConfiguration;PrepareProjectReferences;ResolveProjectReferences"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <ItemGroup>
+      <ProjectReference Update="@(ProjectReference)">
+        <GlobalPropertiesToRemove>%(ProjectReference.GlobalPropertiesToRemove);$(_OpenHarmonyProjectReferenceRuntimeProperties)</GlobalPropertiesToRemove>
+        <GlobalPropertiesToRemove Condition=" '$(OpenHarmonyProjectReferenceIsolation)' == 'true' ">%(ProjectReference.GlobalPropertiesToRemove);$(_OpenHarmonyProjectReferenceRuntimeProperties);$(_OpenHarmonyProjectReferenceContextProperties)</GlobalPropertiesToRemove>
+      </ProjectReference>
+    </ItemGroup>
+  </Target>
+
+  <!-- NuGet re-evaluates project references with ExcludeRestorePackageImports=true; carry the
+       resolved RID graph into restore's recursive calls so every project resolves the same RIDs. -->
+  <Target Name="_OpenHarmonyPropagateRuntimeIdentifierGraphForRestore"
+          BeforeTargets="_GenerateRestoreGraph"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(RuntimeIdentifierGraphPath)' != '' ">
+    <PropertyGroup>
+      <_GenerateRestoreGraphProjectEntryInputProperties Condition=" '$(_GenerateRestoreGraphProjectEntryInputProperties)' != '' and !$(_GenerateRestoreGraphProjectEntryInputProperties.Contains('RuntimeIdentifierGraphPath=')) ">$(_GenerateRestoreGraphProjectEntryInputProperties);RuntimeIdentifierGraphPath=$(RuntimeIdentifierGraphPath)</_GenerateRestoreGraphProjectEntryInputProperties>
+      <_GenerateRestoreGraphProjectEntryInputProperties Condition=" '$(_GenerateRestoreGraphProjectEntryInputProperties)' == '' ">RuntimeIdentifierGraphPath=$(RuntimeIdentifierGraphPath)</_GenerateRestoreGraphProjectEntryInputProperties>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_OpenHarmonyIsolateRestoreProjectPathWalkProperties"
+          AfterTargets="_GenerateRestoreProjectPathItems"
+          DependsOnTargets="_OpenHarmonyPrepareRestoreProjectPropertyIsolation">
+    <ItemGroup Condition=" '$(_OpenHarmonyRestoreProjectPropertiesToRemove)' != '' ">
+      <_CurrentRestoreProjectPathItems>
+        <UndefineProperties>%(_CurrentRestoreProjectPathItems.UndefineProperties);$(_OpenHarmonyRestoreProjectPropertiesToRemove)</UndefineProperties>
+      </_CurrentRestoreProjectPathItems>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_OpenHarmonyIsolateRestoreProjectProperties"
+          BeforeTargets="_GenerateRestoreGraph"
+          DependsOnTargets="_OpenHarmonyPrepareRestoreProjectPropertyIsolation">
+    <ItemGroup Condition=" '$(_OpenHarmonyRestoreProjectPropertiesToRemove)' != '' ">
+      <_RestoreProjectPathItems Condition=" '%(_RestoreProjectPathItems.FullPath)' != '$(MSBuildProjectFullPath)' ">
+        <UndefineProperties>%(_RestoreProjectPathItems.UndefineProperties);$(_OpenHarmonyRestoreProjectPropertiesToRemove)</UndefineProperties>
+      </_RestoreProjectPathItems>
+    </ItemGroup>
+  </Target>
+</Project>
