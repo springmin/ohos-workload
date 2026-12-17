@@ -10,12 +10,14 @@
 #   scripts/sync-icu-assets.sh --check  verify the materialized pack files against the manifests
 #
 # Env: ICU_ASSET_ROOT=<dir>  source assets root (default sibling dotnet-harmonyos checkout)
-#      WORKLOAD_VERSION=<ver> SDK pack version (default 1.0.3)
+#      WORKLOAD_VERSION=<ver> SDK pack version (default: manifest packs.Microsoft.OpenHarmony.Sdk)
+#      SDK_BAND=<band>        manifest band (default 11.0.100)
 set -u
 
 W="$(cd "$(dirname "$0")/.." && pwd)"
-VER="${WORKLOAD_VERSION:-1.0.3}"
-PACK_ICU="$W/packs/Microsoft.OpenHarmony.Sdk/$VER/icu"
+BAND="${SDK_BAND:-11.0.100}"
+MANIFEST="$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json"
+VER="${WORKLOAD_VERSION:-}"
 ASSET_ROOT="${ICU_ASSET_ROOT:-$W/../dotnet-harmonyos/src/icu-harmonyos/assets}"
 CHECK=0
 while [ $# -gt 0 ]; do
@@ -35,6 +37,19 @@ done
 
 [ -f "$W/packs/ridgraph-canonical.sha256" ] || { echo "not an ohos-workload checkout: $W" >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "python3 is required" >&2; exit 1; }
+if [ -z "$VER" ]; then
+    [ -f "$MANIFEST" ] || { echo "manifest not found: $MANIFEST" >&2; exit 1; }
+    VER="$(python3 - "$MANIFEST" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+version = (data.get("packs", {}).get("Microsoft.OpenHarmony.Sdk") or {}).get("version", "")
+if not version:
+    raise SystemExit("manifest has no Microsoft.OpenHarmony.Sdk version")
+print(version)
+PY
+)" || exit 1
+fi
+PACK_ICU="$W/packs/Microsoft.OpenHarmony.Sdk/$VER/icu"
 
 sync_one() { # <release> <icu-version> <data-file>
     _release="$1"; _version="$2"; _data="$3"
