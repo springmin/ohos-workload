@@ -261,13 +261,14 @@ The platform contract and the A/B (`jitfort(0,1)` -> `1=22` + CoreLib failure; `
 the unlock needs no platform change or ACL. It also complements the W^X selection above: with
 JITFORT off, `EnableWriteXorExecute=0` (anonymous RWX) is the working allocator shape.
 
-JIT/interp additionally need globalization: this image ships no system ICU and CoreCLR fail-fasts
-in `GlobalizationMode+Settings..cctor` ("Couldn't find a valid ICU package") right after managed
-startup, before the first frame. The host's one-shot globalization policy (same call site, same
-launch paths) probes `dlopen("libicuuc.so")` and, when it is absent, exports
-`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` for the runtime that starts next; a device that ships
-ICU keeps full globalization. `DOTNET_OHOS_ICU=0|1` overrides the probe.
-`OHOS_DOTNET globalization: invariant=<0|1> icu=<0|1> source=<probe|env>` records the decision.
+JIT/interp and NativeAOT use full globalization through the runtime's OpenHarmony ICU backend:
+before hostfxr or the NativeAOT library starts, the host resolves the extracted data directory
+`<filesDir>/icu`, exports `ICU_DATA`, and preloads `libhmicuuc.z.so` + `libhmicui18n.z.so` from
+the signed HAP `libs/<abi>/` directory (falling back to the loader path for direct runs). The
+decision is logged as `OHOS_DOTNET globalization: invariant=0 icu=1 data=<app|system|env>
+icu_data=<path>`; a missing library or data file is diagnosed and never silently replaced with
+invariant mode. `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1` (or the legacy `DOTNET_OHOS_ICU=0`) is
+an explicit opt-out.
 The interpreter's existing `DOTNET_UseGCWriteBarrierCopy=0` selection for `InterpMode=3` stays as
 is; the JIT keeps the arm64 default (the unlock removes the RWX refusal that motivated the
 workaround).
@@ -333,10 +334,13 @@ device host (default/aot/interp markers, the aot fallback and the `interp.txt` o
 ## NativeAOT static OpenSSL
 
 `-p:OpenHarmonyStaticOpenSsl=true` links OpenSSL into a NativeAOT application instead of
-shipping `libssl.so.3`/`libcrypto.so.3` (and the crypto shim) in the HAP. It is the OpenHarmony
-packaging path for the runtime's documented static-OpenSSL idea; do not set the Linux-only
-`StaticOpenSslLinking` property at the same time (that target runs `build-local.sh`, which cannot
-cross-compile for OpenHarmony and expects a host OpenSSL installation).
+shipping `libssl.so.3`/`libcrypto.so.3` (and the crypto shim) in the HAP. The legacy
+`OpenHarmonyStaticOpenSsl`/`OpenHarmonyStaticOpenSslDir`/`OpenHarmonyStaticCryptoArchive`
+properties feed the upstream `StaticOpenSslLinking=true` path: the direct crypto archive is passed
+as `StaticOpenSslCryptoArchive` (an additional `NativeLibrary` input), the OpenSSL directory is
+passed as `StaticSslLibs` (`-L` + `-Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic`), and the runtime
+targets no longer need `LinkerArg` rewriting. Pass `StaticOpenSslLinking=true` directly or use the
+legacy aliases; both spellings produce the same link inputs.
 
 The runtime pack's `libSystem.Security.Cryptography.Native.OpenSsl.a` is the **dlopen shim**
 archive: it stays the default so ordinary NativeAOT apps can load a shared OpenSSL from the
@@ -375,9 +379,9 @@ dotnet publish MyApp.csproj -c Release -r openharmony-arm64 \
 `OpenHarmonyStaticCryptoArchive` overrides only the direct crypto archive path when the three
 archives live separately. The HAP target:
 
-1. runs `_OpenHarmonyPrepareStaticOpenSsl` before `IlcCompile`, removes the runtime pack's
-   `libSystem.Security.Cryptography.Native.OpenSsl.a` from `LinkerArg`, and appends the direct
-   archive followed by `-L<dir> -Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic`;
+1. runs `_OpenHarmonyPrepareStaticOpenSsl` before `IlcCompile` and `LinkNative` to validate the
+   archives and force a relink; the runtime targets consume `StaticOpenSslCryptoArchive` and
+   `StaticSslLibs` as normal link inputs (the archive replaces the runtime pack shim archive);
 2. runs `_OpenHarmonyRemoveSharedCrypto` after `Publish` and before `_OpenHarmonyStageHap`, so
    `libSystem.Security.Cryptography.Native.OpenSsl.so`, `libssl.so*` and `libcrypto.so*` cannot
    reach `libs/<abi>/` or the payload zip through explicit publish items.
@@ -420,7 +424,7 @@ running them.
 | mode | publish | assertion before the hap is kept |
 |---|---|---|
 | `jit` | the default publish | `libs/<abi>/runtime-mode.txt` reads `jit` |
-| `aot` | `-p:PublishAot=true -p:PublishAotUsingRuntimePack=true -p:NativeLib=Shared` (the aot-haps recipe) plus `-p:OpenHarmonyUIPage=pages/Index` and `-p:InvariantGlobalization=true` unless `--property` supplies them (the UI shell must be staged and the image has no system ICU - an AOT publish without invariant mode FailFasts on the first hosting call; see "NativeAOT HAP variant") | marker `aot` and `libs/<abi>/lib<stem>.so` present (`<stem>` = the `app.json` assembly without `.dll`) |
+| `aot` | `-p:PublishAot=true -p:PublishAotUsingRuntimePack=true -p:NativeLib=Shared` (the aot-haps recipe) plus `-p:OpenHarmonyUIPage=pages/Index`; full globalization is the default (ICU is staged), pass `--property InvariantGlobalization=true` for an explicit opt-out | marker `aot` and `libs/<abi>/lib<stem>.so` present (`<stem>` = the `app.json` assembly without `.dll`) |
 | `interp` | `-p:OpenHarmonyInterpreterPack=<dir>` (an extracted `ohos-interpreter-pack`) | marker `interp` and both swapped `libcoreclr.so` + `libclrinterpreter.so` present |
 
 A missing or mismatching marker, a missing AOT application library, a missing interpreter library
@@ -460,7 +464,7 @@ experimental independent pack.
 
 | `--runtime-mode` | what the kit carries | default kit dir / out |
 |---|---|---|
-| `aot` (default) | the 5 MAUI haps published with the NativeAOT recipe (`-p:PublishAot=true -p:PublishAotUsingRuntimePack=true -p:NativeLib=Shared -p:OpenHarmonyRuntimeMode=aot -p:InvariantGlobalization=true` + `OpenHarmonyUIPage`; DEVCOMPAT payload staging and static-web-asset/hybrid staging stay at their defaults; `DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION=0` drops the invariant-mode property explicitly). Every hap carries `libs/<abi>/lib<stem>.so` and the marker `libs/<abi>/runtime-mode.txt=aot` | `device-test-kit` / `device-test-kit.tar.gz` |
+| `aot` (default) | the 5 MAUI haps published with the NativeAOT recipe (`-p:PublishAot=true -p:PublishAotUsingRuntimePack=true -p:NativeLib=Shared -p:OpenHarmonyRuntimeMode=aot` + `OpenHarmonyUIPage`; full globalization is the default, `DEVICE_TEST_KIT_INVARIANT_GLOBALIZATION=1` adds the explicit invariant opt-out; DEVCOMPAT payload staging and static-web-asset/hybrid staging stay at their defaults). Every hap carries `libs/<abi>/lib<stem>.so` and the marker `libs/<abi>/runtime-mode.txt=aot` | `device-test-kit` / `device-test-kit.tar.gz` |
 | `jit` | the previous JIT publish (marker `jit`), kept for the debug/ACL domain | `device-test-kit-jit` / `device-test-kit-jit.tar.gz` |
 | `interp` | refused by the kit builder: the interpreter is an independent pack (`ohos-interpreter-pack-*.tar.gz` release asset, or `scripts/make-mode-kit.sh --mode interp --interp-pack <dir>` for a standalone variant) and never rides the main delivery kit | - |
 
@@ -1778,12 +1782,82 @@ per-variant literal gate:
 
 ## Clean contract
 
-Every target registers the files it creates in `FileWrites` in the same target: the hap staging
-tree (`_OpenHarmonyStageHap`), restool's output (`_OpenHarmonyGenerateResourceIndex`), the unsigned
-hap (`_OpenHarmonyPackHap`) and the signed hap (`_OpenHarmonySignHap`). `dotnet clean` therefore
-removes the packaging residue instead of leaving `obj/.../openharmony-hap/` and the haps in
-`bin/<tfm>/<rid>/` behind. The OpenHarmony codesign passes in the SDK
-(`_OpenHarmonyCodeSignBuildOutputs`/`PublishOutputs`) register their stamps the same way.
+The packaging targets write a content-addressed ownership manifest
+(`obj/.../openharmony-hap.ownership.json`) after packing/signing. It records every generated
+file (staging tree, restool output, unsigned and signed HAP) with its SHA-256. Before `Clean`,
+`_OpenHarmonyCleanOwnedFiles` deletes only files whose content still matches the recorded hash,
+leaves modified files in place with a warning, removes the manifest and prunes empty owned
+directories. The SDK codesign passes remain registered through `FileWrites`. The host build
+scripts and test fixtures used by `scripts/selftest-p1-contracts.sh` exercise both the clean and
+modified-file paths.
+
+## Host runtime environment contract
+
+The ArkTS shell passes the ability context (`filesDir`, `cacheDir`, `tempDir`, `locale`) to the
+host through `OHOS_HOST_APP_CONTEXT` (or the `set_app_context`/`start_app` context argument). Before
+hostfxr/coreclr or a NativeAOT library starts, the host validates the context and sets:
+
+- `HOME=<filesDir>`, `TMPDIR=<tempDir>`
+- `XDG_DATA_HOME=<filesDir>/.local/share`, `XDG_CONFIG_HOME=<filesDir>/.config`
+- `XDG_CACHE_HOME=<cacheDir>`
+- `LANG=<locale>`
+
+A missing or relative required field fails the launch with an `environment: error=...` status
+line instead of falling back to `/tmp` or `/system/bin`. The published context is also read by the
+generated `OpenHarmonyAppContextInitializer` module initializer, which sets
+`AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", ...)`, `NATIVE_DLL_SEARCH_DIRECTORIES` and
+`PLATFORM_RESOURCE_ROOTS` for the NativeAOT route through the same contract as the hostfxr route.
+The unit/selftest gates are `src/OpenHarmonyHost/host_environment_test.c` and
+`scripts/selftest-host-environment.sh`.
+
+## Full globalization (ICU)
+
+The runtime's `System.Globalization.Native` OpenHarmony backend loads the versioned device ICU
+libraries `libhmicuuc.z.so` / `libhmicui18n.z.so` (`RTLD_NOLOAD` first, then normal `dlopen`) and
+probes versioned symbols (`u_strlen_72`, `u_strlen_74`, ...). `OpenHarmony.Icu.targets` selects the
+asset band from the target API: API 20.0 uses `OpenHarmony-v6.0.0.1-Release` (`icudt72l.dat`,
+ICU 72.1); other supported bands use `OpenHarmony-v6.1-Release` (`icudt74l.dat`, ICU 74.2). The
+assets are materialized by `scripts/sync-icu-assets.sh` against tracked manifests and the
+`OpenHarmonyStageIcuAssets` task checks SHA-256, size and ELF class/machine before staging the
+libraries into `libs/<abi>/` (covered by HAP code signing) and the data file into
+`resources/rawfile/icu/`. At launch the ArkTS shell copies the rawfile data to `filesDir/icu` and
+the host exports `ICU_DATA`. `InvariantGlobalization=true` or `OpenHarmonyIcuEnabled=false` is the
+explicit opt-out; missing assets fail the build instead of silently switching to invariant mode.
+The host policy is covered by `scripts/selftest-host-icu.sh` and the loader was validated against
+signed ICU 72.1 and 74.2 assets on device.
+
+## Minimum API and build contracts
+
+- `OpenHarmony.MinApi.targets` normalizes `SupportedOSPlatformVersion` (`20` -> `20.0`), derives
+  `OpenHarmonyMinApiLevel` and `TargetPlatformMinVersion`, and validates the supported version
+  range, target platform version, `OpenHarmonyMinApiVersion` floor/target relationship and
+  and also runs during design-time builds.
+- `OpenHarmony.BuildContracts.targets` propagates `RuntimeIdentifierGraphPath` into NuGet restore
+  graph calls, isolates application-only runtime properties from `ProjectReference` builds via
+  `GlobalPropertiesToRemove`/`UndefineProperties`, resolves the NuGet packages root in the order
+  `RestorePackagesPath` > `NuGetPackageRoot` > `NUGET_PACKAGES` > `~/.nuget/packages`, emits the
+  `Microsoft.NET.ILLink.Tasks` `PackageDownload` unconditionally for NativeAOT/trimming restore,
+  does not preset `ILLinkTargetsPath` during restore, selects `tools/net` (Core MSBuild) or
+  `tools/netframework` (Full MSBuild), and warns when a local ILLink fallback is used.
+- `OpenHarmony.BundledVersions.targets` is generated from the workload manifest by
+  `scripts/generate-bundled-versions.sh`; `OpenHarmony.PlatformItems.targets` consumes those
+  properties instead of hand-written pack/runtime versions.
+- `Microsoft.OpenHarmony.Templates` (kind `template`) ships `dotnet new ohos`, `ohoslib` and
+  `ohostest` templates. `WorkloadDependencies.json` uses the standard workload alias plus an
+  `ohossdk` version range/recommended version.
+- `OpenHarmonyValidateHapStage` validates the staged HAP before packing (shell/index/module
+  identity, payload marker and zip consistency, AOT/JIT flavor separation, AOT export, ICU assets
+  and ELF `.codesign` sections). `scripts/selftest-p1-contracts.sh` exercises these contracts.
+
+## Device test host (Microsoft.Testing.Platform)
+
+`OpenHarmony.Testing.targets` wires device test projects without changing generic SDK/VSTest
+code: `IsTestingPlatformApplication=true`, `RunCommand`/`RunArguments` pointing at the workload
+test host proxy (`tools/testing/Microsoft.OpenHarmony.TestHost.dll`), a generated
+`openharmony-testmodule.json` manifest after publish, validation that rejects VSTest/unknown
+frameworks, and `OpenHarmonyTestInstall`/`OpenHarmonyTestStart`/`OpenHarmonyTestRun` targets over
+`hdc`. The proxy supports `--check` and `--dry-run` for host validation and drives `hdc install` /
+`aa start` on a connected device.
 
 ## Extension hook
 

@@ -88,13 +88,10 @@ export DOTNETSDK_WORKLOAD_MANIFEST_ROOTS="$W/manifests"
 export DOTNETSDK_WORKLOAD_PACK_ROOTS="$W/packs"
 
 log "== publish (NativeAOT, UI shell) =="
-# InvariantGlobalization: this image's AOT runtime cannot resolve an ICU provider and the first
-# culture-sensitive call aborts before Main; invariant mode compiles the ICU lookup out.
 "$DOTNET" publish "$PROJ" \
     -f "$TFM" -r "$RID" -c Release -m:1 \
     -p:PublishAot=true -p:PublishAotUsingRuntimePack=true -p:CompressSymbols=false \
     -p:CopyOutputSymbolsToPublishDirectory=false \
-    -p:InvariantGlobalization=true \
     -p:OpenHarmonyHapPackage=true -p:OpenHarmonySdkRoot="$SDK" \
     -p:OpenHarmonyUIPage=pages/Index \
     -p:OpenHarmonyRuntimeMode=aot \

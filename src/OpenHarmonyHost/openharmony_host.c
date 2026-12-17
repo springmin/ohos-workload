@@ -10,6 +10,7 @@
 // Native HUKS engine for the SecureStorage bridge (P2a-HUKS); answers keystore requests
 // in-process when the device ships libhuks_ndk.z.so (see openharmony_host.c below).
 #include "host_environment.h"  // sandbox HOME/TMPDIR/XDG/LANG contract before runtime startup
+#include "host_icu.h"             // ICU preloading and ICU_DATA contract before runtime startup
 #include "host_keystore.h"
 #include "host_status.h"  // DEVICE-ROUND-57: the launch mode decision lands in dotnet-status.txt
 #include "host_trust.h"   // OpenSSL trust mode from the payload's trust.json
@@ -1001,54 +1002,6 @@ static int OhosHostDisableJitFort(const char* caller, const char* status_dir, in
     return rc == 0;
 }
 
-// One-shot globalization policy for the JIT/interp route. This image ships no system ICU and
-// the CoreCLR runtime fail-fasts in GlobalizationMode..cctor ("Couldn't find a valid ICU
-// package installed on the system") right after managed startup, before the first frame; the
-// NativeAOT route is built invariant and never probes ICU. Probe for a loadable libicuuc.so and,
-// when absent, set DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 for the runtime that starts next; a
-// device that ships ICU keeps full globalization. DOTNET_OHOS_ICU=0 forces invariant, =1 forces
-// the ICU path (escape hatches for the device round). Never fatal; logs one line (hilog + stderr
-// + status file): "OHOS_DOTNET globalization: invariant=<0|1> icu=<0|1> source=<probe|env>".
-static int g_globalization_done = 0;
-
-static void OhosHostApplyGlobalizationPolicy(const char* caller, const char* status_dir,
-                                             int have_status_dir) {
-    if (g_globalization_done) {
-        return;
-    }
-    g_globalization_done = 1;
-    const char* name = caller != NULL ? caller : "(null)";
-    const char* source = "probe";
-    int have_icu;
-    const char* override_value = getenv("DOTNET_OHOS_ICU");
-    if (override_value != NULL && override_value[0] == '1') {
-        have_icu = 1;
-        source = "env";
-    } else if (override_value != NULL && override_value[0] == '0') {
-        have_icu = 0;
-        source = "env";
-    } else {
-        void* icu = dlopen("libicuuc.so", RTLD_NOW | RTLD_LOCAL);
-        have_icu = icu != NULL;
-        if (icu != NULL) {
-            dlclose(icu);
-        }
-    }
-    if (!have_icu) {
-        setenv("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1", 1);
-    }
-    char line[OHOS_JITFORT_LINE_MAX];
-    snprintf(line, sizeof(line), "OHOS_DOTNET globalization: invariant=%d icu=%d source=%s",
-             have_icu ? 0 : 1, have_icu, source);
-    OH_LOG_INFO(LOG_APP, "[openharmony-host] %{public}s: globalization invariant=%{public}d icu=%{public}d source=%{public}s",
-                name, have_icu ? 0 : 1, have_icu, source);
-    fprintf(stderr, "[openharmony-host] %s: globalization invariant=%d icu=%d source=%s\n", name,
-            have_icu ? 0 : 1, have_icu, source);
-    if (have_status_dir) {
-        OhosHostAppendStatusLine(status_dir, line);
-    }
-}
-
 // Applies the JITFORT unlock, the xwe decision and the exec-memory probe. Called before hostfxr
 // can start coreclr on both launch paths; the probe and the unlock are one-shot, so a second
 // call only re-reads xwe.txt (the
@@ -1173,12 +1126,6 @@ static void OhosHostApplyExecMemoryPolicy(const char* caller, const char* app_di
     // the platform state untouched; see the block comment above OhosHostDisableJitFort.
     int aot_route = strcmp(effective_mode, "aot") == 0;
     (void)OhosHostDisableJitFort(name, have_dir ? dir : NULL, have_dir, aot_route);
-    // ICU fallback for the same JIT/interp routes (see the helper above); an explicit aot marker
-    // has nothing to configure.
-    if (!aot_route) {
-        OhosHostApplyGlobalizationPolicy(name, have_dir ? dir : NULL, have_dir);
-    }
-
     OhosHostProbeExecMemoryOnce(have_dir ? dir : NULL);
 }
 
@@ -1363,6 +1310,22 @@ int ohos_host_run_app(const char* app_dir, const char* app_assembly_file, int ar
             fprintf(stderr,
                     "[openharmony-host] run_app: environment policy skipped (no app context)\n");
         }
+    }
+
+    // ICU libraries and data are prepared before hostfxr or a NativeAOT library starts. Missing
+    // ICU assets are logged without silently switching the process to invariant globalization.
+    {
+        char icu_status[OHOS_HOST_STATUS_LINE_MAX];
+        const char* icu_context = getenv("OHOS_HOST_APP_CONTEXT");
+        int icu_rc = OhosHostPrepareIcu("run_app", effective_app_dir, icu_context, icu_status,
+                                        sizeof(icu_status));
+        if (icu_rc == 0) {
+            OH_LOG_INFO(LOG_APP, "[openharmony-host] run_app: %{public}s", icu_status);
+        } else {
+            OH_LOG_WARN(LOG_APP, "[openharmony-host] run_app: %{public}s", icu_status);
+        }
+        fprintf(stderr, "[openharmony-host] run_app: %s\n", icu_status);
+        OhosHostAppendStatusFor(effective_app_dir, icu_context, icu_status);
     }
 
     // Pin the executable-memory policy (and probe it once) before hostfxr can initialize
@@ -1795,6 +1758,18 @@ int ohos_host_start_app(const char* app_dir, const char* app_assembly_file,
     if (env_context != NULL && env_context[0] != '\0') {
         setenv("OHOS_HOST_APP_CONTEXT", env_context, 1);
     }
+    {
+        char icu_status[OHOS_HOST_STATUS_LINE_MAX];
+        int icu_rc = OhosHostPrepareIcu("start_app", effective_app_dir, env_context, icu_status,
+                                        sizeof(icu_status));
+        if (icu_rc == 0) {
+            OH_LOG_INFO(LOG_APP, "[openharmony-host] start_app: %{public}s", icu_status);
+        } else {
+            OH_LOG_WARN(LOG_APP, "[openharmony-host] start_app: %{public}s", icu_status);
+        }
+        fprintf(stderr, "[openharmony-host] start_app: %s\n", icu_status);
+        OhosHostAppendStatusFor(effective_app_dir, env_context, icu_status);
+    }
     free(env_context_copy);
 
     // Pin the executable-memory policy (and probe it once) before hostfxr can start coreclr.
@@ -2034,6 +2009,15 @@ int ohos_host_start_app(const char* app_dir, const char* app_assembly_file,
             OH_LOG_INFO(LOG_APP, "[openharmony-host] start_app: %{public}s", env_status);
             fprintf(stderr, "[openharmony-host] start_app: %s\n", env_status);
             OhosHostAppendStatusFor(effective_app_dir, handle->context_json, env_status);
+        }
+        {
+            char icu_status[OHOS_HOST_STATUS_LINE_MAX];
+            int icu_rc = OhosHostPrepareIcu("start_app", effective_app_dir, handle->context_json,
+                                            icu_status, sizeof(icu_status));
+            OH_LOG_INFO(LOG_APP, "[openharmony-host] start_app: %{public}s", icu_status);
+            fprintf(stderr, "[openharmony-host] start_app: %s\n", icu_status);
+            OhosHostAppendStatusFor(effective_app_dir, handle->context_json, icu_status);
+            (void)icu_rc;
         }
         OhosHostApplyExecMemoryPolicy("start_app", effective_app_dir, handle->context_json);
     }

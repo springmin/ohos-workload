@@ -39,6 +39,9 @@ imports = []  # (importing file, import target)
 for dirpath, dirs, files in os.walk(roots):
     dirs[:] = [d for d in dirs if d not in {'.git', 'obj', 'bin', 'node_modules'}]
     for name in sorted(files):
+        if name.endswith(('.in.props', '.in.targets')):
+            # Pack-time token templates (generated into a sibling .props/.targets file).
+            continue
         if not name.endswith(('.props', '.targets')):
             continue
         path = os.path.join(dirpath, name)

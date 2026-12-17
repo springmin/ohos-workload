@@ -54,5 +54,8 @@ if [ ! -f global.json ] || ! grep -q 'Microsoft.Testing.Platform' global.json; t
 fi
 
 echo "==> test (MTP)"
-DOTNET_SYSTEM_GLOBALIZATION_INVARIANT="${DOTNET_SYSTEM_GLOBALIZATION_INVARIANT:-1}" \
-    "$DOTNET" test --no-build -c "$CONFIG"
+# Full globalization is the default; only pass through an explicit invariant opt-out.
+if [ -n "${DOTNET_SYSTEM_GLOBALIZATION_INVARIANT:-}" ]; then
+    export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT
+fi
+"$DOTNET" test --no-build -c "$CONFIG"

@@ -24,13 +24,16 @@ for pack_id, info in packs.items():
         print(f"  skipped (missing pack dir): {pack_id} {version}")
         continue
     out = os.path.join(feed, f"{pack_id}.{version}.nupkg")
+    kind = info.get("kind", "framework")
+    package_type = '<packageTypes><packageType name="Template" /></packageTypes>' if kind == "template" else ""
     nuspec = f'''<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
   <metadata>
     <id>{pack_id}</id>
     <version>{version}</version>
     <authors>dotnet-ohos</authors>
-    <description>{info.get("kind", "framework")} workload pack generated from the ohos-workload repo</description>
+    <description>{kind} workload pack generated from the ohos-workload repo</description>
+    {package_type}
   </metadata>
 </package>
 '''

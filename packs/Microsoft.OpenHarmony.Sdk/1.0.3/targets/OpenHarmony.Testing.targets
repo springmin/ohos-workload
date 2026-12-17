@@ -1,0 +1,106 @@
+<Project>
+  <!-- Workload-layer Microsoft.Testing.Platform test host wiring. Device tests run as a HAP and
+       are started through the workload's test host proxy; VSTest is intentionally not patched. -->
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(IsTestProject)' == 'true' ">
+    <OpenHarmonyTestExecution Condition=" '$(OpenHarmonyTestExecution)' == '' ">Device</OpenHarmonyTestExecution>
+    <_OpenHarmonyTestExecutionNormalized>$([System.String]::Copy('$(OpenHarmonyTestExecution)').ToLowerInvariant())</_OpenHarmonyTestExecutionNormalized>
+    <OpenHarmonyTestFramework Condition=" '$(OpenHarmonyTestFramework)' == '' ">xunit-v3</OpenHarmonyTestFramework>
+    <_OpenHarmonyTestFrameworkNormalized>$([System.String]::Copy('$(OpenHarmonyTestFramework)').ToLowerInvariant())</_OpenHarmonyTestFrameworkNormalized>
+    <OpenHarmonyTestProtocolVersion Condition=" '$(OpenHarmonyTestProtocolVersion)' == '' ">1.0</OpenHarmonyTestProtocolVersion>
+    <OpenHarmonyTestDevicePort Condition=" '$(OpenHarmonyTestDevicePort)' == '' ">27183</OpenHarmonyTestDevicePort>
+    <OpenHarmonyTestTimeoutSeconds Condition=" '$(OpenHarmonyTestTimeoutSeconds)' == '' ">1800</OpenHarmonyTestTimeoutSeconds>
+    <OpenHarmonyTestMinimumApiLevel Condition=" '$(OpenHarmonyTestMinimumApiLevel)' == '' and '$(OpenHarmonyMinApiLevel)' != '' ">$(OpenHarmonyMinApiLevel)</OpenHarmonyTestMinimumApiLevel>
+    <OpenHarmonyTestMinimumApiLevel Condition=" '$(OpenHarmonyTestMinimumApiLevel)' == '' ">20</OpenHarmonyTestMinimumApiLevel>
+    <OpenHarmonyTestMaximumValidatedApiLevel Condition=" '$(OpenHarmonyTestMaximumValidatedApiLevel)' == '' ">26</OpenHarmonyTestMaximumValidatedApiLevel>
+    <OpenHarmonyTestKeepApp Condition=" '$(OpenHarmonyTestKeepApp)' == '' ">false</OpenHarmonyTestKeepApp>
+    <OpenHarmonyTestModuleManifest Condition=" '$(OpenHarmonyTestModuleManifest)' == '' and '$(IntermediateOutputPath)' != '' ">$(IntermediateOutputPath)openharmony-testmodule.json</OpenHarmonyTestModuleManifest>
+    <OpenHarmonyTestModuleManifest Condition=" '$(OpenHarmonyTestModuleManifest)' == '' and '$(BaseIntermediateOutputPath)' != '' ">$(BaseIntermediateOutputPath)openharmony-testmodule.json</OpenHarmonyTestModuleManifest>
+    <OpenHarmonyTestModuleManifest Condition=" '$(OpenHarmonyTestModuleManifest)' == '' ">obj/openharmony-testmodule.json</OpenHarmonyTestModuleManifest>
+    <OpenHarmonyTestResultsDirectory Condition=" '$(OpenHarmonyTestResultsDirectory)' == '' and '$(TestResultsDirectory)' != '' ">$(TestResultsDirectory)</OpenHarmonyTestResultsDirectory>
+    <OpenHarmonyTestResultsDirectory Condition=" '$(OpenHarmonyTestResultsDirectory)' == '' ">$(MSBuildProjectDirectory)/TestResults</OpenHarmonyTestResultsDirectory>
+    <OpenHarmonyTestHostPath Condition=" '$(OpenHarmonyTestHostPath)' == '' and Exists('$(MSBuildThisFileDirectory)../tools/testing/Microsoft.OpenHarmony.TestHost.dll') ">$(MSBuildThisFileDirectory)../tools/testing/Microsoft.OpenHarmony.TestHost.dll</OpenHarmonyTestHostPath>
+    <OpenHarmonyTestHostPath Condition=" '$(OpenHarmonyTestHostPath)' == '' and Exists('$(MSBuildThisFileDirectory)../../../../src/Microsoft.OpenHarmony.TestHost/bin/$(Configuration)/net11.0/Microsoft.OpenHarmony.TestHost.dll') ">$(MSBuildThisFileDirectory)../../../../src/Microsoft.OpenHarmony.TestHost/bin/$(Configuration)/net11.0/Microsoft.OpenHarmony.TestHost.dll</OpenHarmonyTestHostPath>
+    <OpenHarmonyHdcPath Condition=" '$(OpenHarmonyHdcPath)' == '' ">hdc</OpenHarmonyHdcPath>
+    <OpenHarmonyTestHapPath Condition=" '$(OpenHarmonyTestHapPath)' == '' and '$(OpenHarmonyHapPackage)' == 'true' ">$(_OpenHarmonyHapFile)</OpenHarmonyTestHapPath>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(IsTestProject)' == 'true' and '$(_OpenHarmonyTestExecutionNormalized)' == 'device' ">
+    <_OpenHarmonyTestingEnabled>true</_OpenHarmonyTestingEnabled>
+    <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
+    <RunCommand Condition=" '$(RunCommand)' == '' and '$(DotNetHostPath)' != '' ">$(DotNetHostPath)</RunCommand>
+    <RunCommand Condition=" '$(RunCommand)' == '' ">dotnet</RunCommand>
+    <RunArguments Condition=" '$(RunArguments)' == '' ">exec &quot;$(OpenHarmonyTestHostPath)&quot; --module &quot;$(OpenHarmonyTestModuleManifest)&quot; --hdc &quot;$(OpenHarmonyHdcPath)&quot;</RunArguments>
+    <RunWorkingDirectory Condition=" '$(RunWorkingDirectory)' == '' ">$(MSBuildProjectDirectory)</RunWorkingDirectory>
+  </PropertyGroup>
+
+  <UsingTask TaskName="OpenHarmonyWriteTestModuleManifest" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
+
+  <Target Name="_OpenHarmonyValidateTestExecution"
+          BeforeTargets="PrepareForBuild;VSTest;DesignTimeBuild"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(IsTestProject)' == 'true' ">
+    <Error Condition=" '$(_OpenHarmonyTestExecutionNormalized)' != 'device' and '$(_OpenHarmonyTestExecutionNormalized)' != 'host' "
+           Text="OpenHarmonyTestExecution must be Device or Host, but was '$(OpenHarmonyTestExecution)'." />
+    <Error Condition=" '$(_OpenHarmonyTestExecutionNormalized)' == 'device' and '$(_OpenHarmonyTestFrameworkNormalized)' != 'xunit' and '$(_OpenHarmonyTestFrameworkNormalized)' != 'xunit-v3' "
+           Text="OpenHarmonyTestFramework must be xunit or xunit-v3 for OpenHarmony device tests, but was '$(OpenHarmonyTestFramework)'." />
+  </Target>
+
+  <Target Name="_OpenHarmonyRejectVSTestDeviceExecution"
+          BeforeTargets="VSTest"
+          DependsOnTargets="_OpenHarmonyValidateTestExecution"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(IsTestProject)' == 'true' and '$(_OpenHarmonyTestExecutionNormalized)' == 'device' ">
+    <Error Text="OpenHarmony device tests require Microsoft.Testing.Platform. Set global.json test.runner to Microsoft.Testing.Platform; use OpenHarmonyTestExecution=Host only for tests intentionally run on the development machine." />
+  </Target>
+
+  <Target Name="_OpenHarmonyWriteTestModuleManifest"
+          AfterTargets="Publish"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(IsTestProject)' == 'true' and '$(_OpenHarmonyTestingEnabled)' == 'true' ">
+    <PropertyGroup>
+      <OpenHarmonyTestModuleManifest Condition=" '$(OpenHarmonyTestModuleManifest)' == '' and '$(IntermediateOutputPath)' != '' ">$(IntermediateOutputPath)openharmony-testmodule.json</OpenHarmonyTestModuleManifest>
+      <OpenHarmonyTestModuleManifest Condition=" '$(OpenHarmonyTestModuleManifest)' == '' ">obj/openharmony-testmodule.json</OpenHarmonyTestModuleManifest>
+      <OpenHarmonyTestHapPath Condition=" '$(OpenHarmonyTestHapPath)' == '' and '$(OpenHarmonyHapPackage)' == 'true' ">$(_OpenHarmonyHapFile)</OpenHarmonyTestHapPath>
+    </PropertyGroup>
+    <OpenHarmonyWriteTestModuleManifest
+        OutputPath="$(OpenHarmonyTestModuleManifest)"
+        TestAssembly="$(TargetFileName)"
+        HapPath="$(OpenHarmonyTestHapPath)"
+        PackageId="$(OpenHarmonyBundleName)"
+        AbilityName="$(OpenHarmonyAbilityName)"
+        Framework="$(OpenHarmonyTestFramework)"
+        ProtocolVersion="$(OpenHarmonyTestProtocolVersion)"
+        DevicePort="$(OpenHarmonyTestDevicePort)"
+        MinimumApiLevel="$(OpenHarmonyTestMinimumApiLevel)"
+        MaximumValidatedApiLevel="$(OpenHarmonyTestMaximumValidatedApiLevel)"
+        TimeoutSeconds="$(OpenHarmonyTestTimeoutSeconds)"
+        KeepApp="$(OpenHarmonyTestKeepApp)"
+        ArtifactResultsDirectory="$(OpenHarmonyTestResultsDirectory)">
+      <Output TaskParameter="GeneratedFile" PropertyName="_OpenHarmonyGeneratedTestModuleManifest" />
+    </OpenHarmonyWriteTestModuleManifest>
+    <Message Importance="high" Text="OpenHarmony: wrote test module manifest $(_OpenHarmonyGeneratedTestModuleManifest)" />
+    <ItemGroup>
+      <FileWrites Include="$(_OpenHarmonyGeneratedTestModuleManifest)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="OpenHarmonyTestInstall"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(IsTestProject)' == 'true' ">
+    <PropertyGroup>
+      <_OpenHarmonyHdcDeviceArg Condition=" '$(OpenHarmonyTestDeviceId)' != '' ">-t $(OpenHarmonyTestDeviceId)</_OpenHarmonyHdcDeviceArg>
+    </PropertyGroup>
+    <Error Condition=" '$(OpenHarmonyTestHapPath)' == '' or !Exists('$(OpenHarmonyTestHapPath)') "
+           Text="OpenHarmonyTestInstall requires OpenHarmonyTestHapPath to point at the built test HAP (publish with OpenHarmonyHapPackage=true first)." />
+    <Exec Command="&quot;$(OpenHarmonyHdcPath)&quot; $(_OpenHarmonyHdcDeviceArg) install -r &quot;$(OpenHarmonyTestHapPath)&quot;" />
+  </Target>
+
+  <Target Name="OpenHarmonyTestStart"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(IsTestProject)' == 'true' ">
+    <PropertyGroup>
+      <_OpenHarmonyHdcDeviceArg Condition=" '$(OpenHarmonyTestDeviceId)' != '' ">-t $(OpenHarmonyTestDeviceId)</_OpenHarmonyHdcDeviceArg>
+    </PropertyGroup>
+    <Exec Command="&quot;$(OpenHarmonyHdcPath)&quot; $(_OpenHarmonyHdcDeviceArg) shell aa start -a &quot;$(OpenHarmonyAbilityName)&quot; -b &quot;$(OpenHarmonyBundleName)&quot;" />
+  </Target>
+
+  <Target Name="OpenHarmonyTestRun"
+          DependsOnTargets="OpenHarmonyTestInstall;OpenHarmonyTestStart"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(IsTestProject)' == 'true' ">
+    <Message Importance="high" Text="OpenHarmony: test HAP installed and started; MTP results are collected by the device test host on port $(OpenHarmonyTestDevicePort)." />
+  </Target>
+</Project>

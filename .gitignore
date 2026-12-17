@@ -24,3 +24,7 @@ test/hello-blazorwasm/arkts-host/out/
 # Hvigor build cache created by the HAP tooling
 .hvigor/
 __pycache__/
+
+# OpenHarmony ICU assets are materialized and verified by scripts/sync-icu-assets.sh
+packs/Microsoft.OpenHarmony.Sdk/*/icu/**/*.so
+packs/Microsoft.OpenHarmony.Sdk/*/icu/**/*.dat

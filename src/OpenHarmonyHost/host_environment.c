@@ -8,11 +8,13 @@
 
 #include "host_environment.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static void SetStatus(char* status_line, size_t status_size, const char* format, ...) {
     if (status_line == NULL || status_size == 0) {
@@ -150,4 +152,52 @@ int OhosHostApplyEnvironmentPolicyFromEnv(const char* caller, char* status_line,
         return -1;
     }
     return OhosHostApplyEnvironmentPolicy(caller, context, status_line, status_size);
+}
+
+static int HasIcuDataFile(const char* dir) {
+    DIR* handle = opendir(dir);
+    if (handle == NULL) {
+        return 0;
+    }
+    int found = 0;
+    struct dirent* entry;
+    while ((entry = readdir(handle)) != NULL) {
+        const char* name = entry->d_name;
+        size_t len = strlen(name);
+        if (len > 8 && strncmp(name, "icudt", 5) == 0 &&
+            strcmp(name + len - 4, ".dat") == 0) {
+            found = 1;
+            break;
+        }
+    }
+    closedir(handle);
+    return found;
+}
+
+int OhosHostResolveIcuDataDir(const char* context_json, char* out, size_t out_size) {
+    if (out != NULL && out_size > 0) {
+        out[0] = '\0';
+    }
+    if (context_json == NULL || out == NULL || out_size < 2) {
+        return 0;
+    }
+    char files_dir[2048];
+    if (!OhosHostJsonString(context_json, "filesDir", files_dir, sizeof(files_dir)) ||
+        files_dir[0] != '/') {
+        return 0;
+    }
+    char path[2200];
+    int written = snprintf(path, sizeof(path), "%s/icu", files_dir);
+    if (written <= 0 || (size_t)written >= sizeof(path)) {
+        return 0;
+    }
+    if (!HasIcuDataFile(path)) {
+        return 0;
+    }
+    written = snprintf(out, out_size, "%s/", path);
+    if (written <= 0 || (size_t)written >= out_size) {
+        out[0] = '\0';
+        return 0;
+    }
+    return 1;
 }

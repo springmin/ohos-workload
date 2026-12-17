@@ -30,7 +30,7 @@ TASKS_DLL_REL="tools/Microsoft.OpenHarmony.Tasks.dll"
 TASKS_TESTS_PROJECT="test/openharmony-tasks-tests/openharmony-tasks-tests.csproj"
 TASKS_TESTS_DLL="test/openharmony-tasks-tests/bin/Release/net11.0/openharmony-tasks-tests.dll"
 CHECK_FLOOR=180
-PACK_VERSIONS="1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24"
+PACK_VERSIONS="1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24 1.0.3"
 
 log()     { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 section() { printf '\n=== %s ===\n' "$*"; }
