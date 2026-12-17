@@ -12,10 +12,17 @@
 # Env:
 #   DOTNET=<dotnet>            SDK with the OpenHarmony workload installed
 #   HDC=<hdc>                  device connector (default: hdc)
-#   UDID=<udid>                required for debug-profile signing
+#   UDID=<udid>                required for device-profile signing
 #   BUNDLE=<bundleName>        default mauidemo.dotnet.springmin.com
 #   OUT=<dir>                  signed HAP/log output dir (default test/icu-probe/out)
 #   OHOS_WORKLOAD_DIR=<dir>    workload checkout (default: repo root)
+#   SIGN_MODE=<device|huawei>  signing path (default device)
+#   SIGN_CONFIG=<dir>          Huawei auto-signing material dir (default ~/.ohos/config)
+#   SIGN_PASSWORD=<hex>        Studio-encrypted password for SIGN_MODE=huawei
+#   OPENHARMONY_ARKTS_MODULES_ABC=<file>
+#                              custom shell ABC when BUNDLE differs from the pack shell
+#   OPENHARMONY_ICU_ASSET_DIR=<dir>
+#                              override the API-band ICU asset directory
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -24,6 +31,11 @@ OHOS_WORKLOAD_DIR="${OHOS_WORKLOAD_DIR:-$(cd "$HERE/../.." && pwd)}"
 HDC="${HDC:-hdc}"
 UDID="${UDID:-}"
 BUNDLE="${BUNDLE:-mauidemo.dotnet.springmin.com}"
+SIGN_MODE="${SIGN_MODE:-device}"
+SIGN_CONFIG="${SIGN_CONFIG:-${HOME}/.ohos/config}"
+SIGN_PASSWORD="${SIGN_PASSWORD:-}"
+ARKTS_ABC="${OPENHARMONY_ARKTS_MODULES_ABC:-}"
+ICU_ASSET_DIR="${OPENHARMONY_ICU_ASSET_DIR:-}"
 OUT="${OUT:-$HERE/out}"
 API=26
 while [ $# -gt 0 ]; do
@@ -34,11 +46,16 @@ while [ $# -gt 0 ]; do
     shift
 done
 case "$API" in 20|26) ;; *) echo "ERROR: --api must be 20 or 26 (got $API)" >&2; exit 2 ;; esac
+case "$SIGN_MODE" in device|huawei) ;; *) echo "ERROR: SIGN_MODE must be device or huawei" >&2; exit 2 ;; esac
 [ -n "$UDID" ] || { echo "ERROR: UDID is required" >&2; exit 2; }
+if [ "$SIGN_MODE" = huawei ]; then
+    [ -n "$SIGN_PASSWORD" ] || { echo "ERROR: SIGN_PASSWORD is required for SIGN_MODE=huawei" >&2; exit 2; }
+    [ -d "$SIGN_CONFIG" ] || { echo "ERROR: SIGN_CONFIG not found: $SIGN_CONFIG" >&2; exit 2; }
+fi
 mkdir -p "$OUT"
 
 TFM="net11.0-openharmony${API}.0"
-"$DOTNET" publish "$HERE/icuprobe.csproj" -c Release -r openharmony-arm64 \
+set -- publish "$HERE/icuprobe.csproj" -c Release -r openharmony-arm64 \
     -p:TargetFramework="$TFM" \
     -p:OpenHarmonyHapPackage=true \
     -p:OpenHarmonyHapSigning=false \
@@ -46,6 +63,9 @@ TFM="net11.0-openharmony${API}.0"
     -p:OpenHarmonyRuntimeMode=jit \
     -p:OpenHarmonyFeatures=network \
     -v:m
+[ -z "$ARKTS_ABC" ] || set -- "$@" -p:OpenHarmonyArktsModulesAbc="$ARKTS_ABC"
+[ -z "$ICU_ASSET_DIR" ] || set -- "$@" -p:OpenHarmonyIcuAssetDir="$ICU_ASSET_DIR"
+"$DOTNET" "$@"
 
 HAP="$(find "$HERE/bin" -path "*$TFM*" -name '*-unsigned.hap' -print 2>/dev/null | head -1)"
 [ -n "$HAP" ] || HAP="$(find "$HERE/bin" -name '*-unsigned.hap' -print 2>/dev/null | head -1)"
@@ -70,8 +90,13 @@ print("ICU probe HAP assets OK (%s, %s)" % (libs, data))
 PY
 
 SIGNED="$OUT/icu-probe-api${API}.hap"
-( cd "$OHOS_WORKLOAD_DIR" && sh scripts/sign-for-device.sh "$UDID" \
-    --bundle "$BUNDLE" --unsigned "$HAP" --out "$SIGNED" )
+if [ "$SIGN_MODE" = huawei ]; then
+    ( cd "$OHOS_WORKLOAD_DIR" && sh scripts/sign-for-device.sh --huawei "$SIGN_CONFIG" "$SIGN_PASSWORD" \
+        --unsigned "$HAP" --out "$SIGNED" )
+else
+    ( cd "$OHOS_WORKLOAD_DIR" && sh scripts/sign-for-device.sh "$UDID" \
+        --bundle "$BUNDLE" --unsigned "$HAP" --out "$SIGNED" )
+fi
 
 "$HDC" shell bm clean -n "$BUNDLE" -d >/dev/null 2>&1 || true
 "$HDC" shell bm clean -n "$BUNDLE" -c >/dev/null 2>&1 || true
@@ -82,29 +107,31 @@ SIGNED="$OUT/icu-probe-api${API}.hap"
 
 LOG="$OUT/icu-probe-api${API}.log"
 _probe=""
-_host=""
 i=0
 while [ "$i" -lt 30 ]; do
     "$HDC" shell hilog -x > "$LOG" 2>/dev/null || true
     _probe="$(grep -a 'GLOBPROBE' "$LOG" | tail -1 || true)"
-    _host="$(grep -a 'OHOS_DOTNET globalization:' "$LOG" | tail -1 || true)"
-    [ -n "$_probe" ] && [ -n "$_host" ] && break
+    [ -n "$_probe" ] && break
     i=$((i + 1))
     sleep 1
 done
 
 [ -n "$_probe" ] || { echo "ERROR: no GLOBPROBE line in hilog" >&2; tail -40 "$LOG" >&2 || true; exit 1; }
-[ -n "$_host" ] || { echo "ERROR: no host globalization status line in hilog" >&2; tail -40 "$LOG" >&2 || true; exit 1; }
-
-printf '%s\n' "$_host"
 printf '%s\n' "$_probe"
-case "$_host" in
-    *"invariant=0 icu=1 data=app"*) ;;
-    *) echo "ERROR: host did not load app ICU libraries/data: $_host" >&2; exit 1 ;;
-esac
 case "$_probe" in
     *"invariant=False"*) ;;
     *) echo "ERROR: managed runtime is in invariant globalization mode: $_probe" >&2; exit 1 ;;
+esac
+case "$_probe" in
+    *"cultures="*) ;;
+    *) echo "ERROR: cultures count missing: $_probe" >&2; exit 1 ;;
+esac
+case "$_probe" in
+    *"cultures=1 "*) echo "ERROR: ICU loader exposed only the invariant culture: $_probe" >&2; exit 1 ;;
+esac
+case "$_probe" in
+    *"icu_data="*"/icu/"*) ;;
+    *) echo "ERROR: managed runtime did not see app-local ICU_DATA: $_probe" >&2; exit 1 ;;
 esac
 for token in "svCmp=1" "num=1.234,50" "curEur=True" "dateOk=True" "tr=True" "norm=True" "idn=xn--mnchen-3ya.example"; do
     case "$_probe" in
@@ -112,7 +139,4 @@ for token in "svCmp=1" "num=1.234,50" "curEur=True" "dateOk=True" "tr=True" "nor
         *) echo "ERROR: missing globalization assertion '$token': $_probe" >&2; exit 1 ;;
     esac
 done
-case "$_probe" in
-    *"cultures=1 "*) echo "ERROR: ICU loader exposed only the invariant culture: $_probe" >&2; exit 1 ;;
-esac
 echo "ICU probe API $API OK"
