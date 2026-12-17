@@ -47,6 +47,12 @@ static void PrintInterpEnv(void) {
     printf("[test_host] env DOTNET_InterpMode=%s\n", interp != NULL ? interp : "(unset)");
     const char* r2r = getenv("DOTNET_ReadyToRun");
     printf("[test_host] env DOTNET_ReadyToRun=%s\n", r2r != NULL ? r2r : "(unset)");
+    const char* home = getenv("HOME");
+    printf("[test_host] env HOME=%s\n", home != NULL ? home : "(unset)");
+    const char* tmpdir = getenv("TMPDIR");
+    printf("[test_host] env TMPDIR=%s\n", tmpdir != NULL ? tmpdir : "(unset)");
+    const char* lang = getenv("LANG");
+    printf("[test_host] env LANG=%s\n", lang != NULL ? lang : "(unset)");
 }
 
 static void* SendEvents(void* arg) {

@@ -136,6 +136,8 @@ public sealed class OpenHarmonyAppContext
     public string AppDir { get; init; } = string.Empty;
     public string FilesDir { get; init; } = string.Empty;
     public string CacheDir { get; init; } = string.Empty;
+    public string TempDir { get; init; } = string.Empty;
+    public string Locale { get; init; } = string.Empty;
     public string BundleName { get; init; } = string.Empty;
     public string AbilityName { get; init; } = string.Empty;
     public long NodeContent { get; init; }
@@ -1392,6 +1394,13 @@ public static partial class OpenHarmonyBridge
                 // Never clear a live ArkUI handle with the 0 from the context JSON.
                 s_nodeContent = new IntPtr(context.NodeContent);
             }
+            if (!string.IsNullOrEmpty(context.AppDir))
+            {
+                // The host loads the payload from libs/<abi>/ (or filesDir/dotnet); hostfxr and
+                // NativeAOT otherwise report the process executable directory. Keep the runtime
+                // base-directory contract on the payload directory.
+                AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", context.AppDir);
+            }
             return s_initializedHandlers;
         }
     }
@@ -1465,6 +1474,8 @@ public static partial class OpenHarmonyBridge
             AppDir = parsed.AppDir ?? string.Empty,
             FilesDir = parsed.FilesDir ?? string.Empty,
             CacheDir = parsed.CacheDir ?? string.Empty,
+            TempDir = parsed.TempDir ?? string.Empty,
+            Locale = parsed.Locale ?? string.Empty,
             BundleName = parsed.BundleName ?? string.Empty,
             AbilityName = parsed.AbilityName ?? string.Empty,
             NodeContent = parsed.NodeContent,
@@ -1476,6 +1487,8 @@ public static partial class OpenHarmonyBridge
         string.Equals(a.AppDir, b.AppDir, StringComparison.Ordinal) &&
         string.Equals(a.FilesDir, b.FilesDir, StringComparison.Ordinal) &&
         string.Equals(a.CacheDir, b.CacheDir, StringComparison.Ordinal) &&
+        string.Equals(a.TempDir, b.TempDir, StringComparison.Ordinal) &&
+        string.Equals(a.Locale, b.Locale, StringComparison.Ordinal) &&
         string.Equals(a.BundleName, b.BundleName, StringComparison.Ordinal) &&
         string.Equals(a.AbilityName, b.AbilityName, StringComparison.Ordinal) &&
         a.NodeContent == b.NodeContent;
@@ -1516,6 +1529,8 @@ public static partial class OpenHarmonyBridge
         string.IsNullOrEmpty(context.AppDir) &&
         string.IsNullOrEmpty(context.FilesDir) &&
         string.IsNullOrEmpty(context.CacheDir) &&
+        string.IsNullOrEmpty(context.TempDir) &&
+        string.IsNullOrEmpty(context.Locale) &&
         string.IsNullOrEmpty(context.BundleName) &&
         string.IsNullOrEmpty(context.AbilityName) &&
         context.NodeContent == 0;
@@ -1980,6 +1995,8 @@ public static partial class OpenHarmonyBridge
         [JsonPropertyName("appDir")] public string? AppDir { get; set; }
         [JsonPropertyName("filesDir")] public string? FilesDir { get; set; }
         [JsonPropertyName("cacheDir")] public string? CacheDir { get; set; }
+        [JsonPropertyName("tempDir")] public string? TempDir { get; set; }
+        [JsonPropertyName("locale")] public string? Locale { get; set; }
         [JsonPropertyName("bundleName")] public string? BundleName { get; set; }
         [JsonPropertyName("abilityName")] public string? AbilityName { get; set; }
         [JsonPropertyName("nodeContent")] public long NodeContent { get; set; }

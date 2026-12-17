@@ -9,6 +9,11 @@
        The inline comments below point at the matching section. Keep this file byte-identical
        across the preview.22/23/24 packs (test/maui-platform-verify PG2a). -->
   <PropertyGroup>
+    <OpenHarmonyAppContextInitializer Condition=" '$(OpenHarmonyAppContextInitializer)' == '' ">true</OpenHarmonyAppContextInitializer>
+    <PublishAotUsingRuntimePack Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(PublishAotUsingRuntimePack)' == '' ">true</PublishAotUsingRuntimePack>
+    <UseNativeAOTRuntime Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(UseNativeAOTRuntime)' == '' ">true</UseNativeAOTRuntime>
+    <NativeLib Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(NativeLib)' == '' ">Shared</NativeLib>
+    <CustomNativeMain Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(CustomNativeMain)' == '' ">false</CustomNativeMain>
     <OpenHarmonyHapPackage Condition=" '$(OpenHarmonyHapPackage)' == '' ">false</OpenHarmonyHapPackage>
     <OpenHarmonyHapSigning Condition=" '$(OpenHarmonyHapSigning)' == '' ">true</OpenHarmonyHapSigning>
     <!-- app.bundleName may contain only letters, digits, '_' and '.' (hyphens fail install
@@ -147,6 +152,13 @@
     <OpenHarmonyStaticOpenSsl Condition=" '$(OpenHarmonyStaticOpenSsl)' == '' ">false</OpenHarmonyStaticOpenSsl>
     <OpenHarmonyStaticOpenSslDir Condition=" '$(OpenHarmonyStaticOpenSslDir)' == '' "></OpenHarmonyStaticOpenSslDir>
     <OpenHarmonyStaticCryptoArchive Condition=" '$(OpenHarmonyStaticCryptoArchive)' == '' "></OpenHarmonyStaticCryptoArchive>
+    <!-- The upstream runtime property is the single static-OpenSSL switch. The legacy
+         OpenHarmonyStaticOpenSsl/Dir properties feed it so projects using either spelling share
+         the same link path; no workload-side LinkerArg rewrite is involved. -->
+    <StaticOpenSslLinking Condition=" '$(StaticOpenSslLinking)' == '' and ( '$(OpenHarmonyStaticOpenSsl)' == 'true' or '$(OpenHarmonyStaticOpenSslDir)' != '' ) ">true</StaticOpenSslLinking>
+    <_OpenHarmonyStaticOpenSslDirNormalized Condition=" '$(OpenHarmonyStaticOpenSslDir)' != '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OpenHarmonyStaticOpenSslDir)'))</_OpenHarmonyStaticOpenSslDirNormalized>
+    <StaticOpenSslCryptoArchive Condition=" '$(StaticOpenSslCryptoArchive)' == '' and '$(OpenHarmonyStaticOpenSslDir)' != '' and '$(OpenHarmonyStaticCryptoArchive)' != '' ">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(OpenHarmonyStaticCryptoArchive)'))</StaticOpenSslCryptoArchive>
+    <StaticOpenSslCryptoArchive Condition=" '$(StaticOpenSslCryptoArchive)' == '' and '$(OpenHarmonyStaticOpenSslDir)' != '' ">$(_OpenHarmonyStaticOpenSslDirNormalized)libSystem.Security.Cryptography.Native.OpenSsl.a</StaticOpenSslCryptoArchive>
     <!-- AOT link validation: a real AOT library must link the runtime native
          archive (no undefined SystemNative_*) and export openharmony_app_main.
          Tests with synthetic non-ELF fixtures can opt out. -->
@@ -231,57 +243,59 @@
            Text="The bundled ArkTS headless shell was compiled for bundle '$(OpenHarmonyBundledArktsShellBundle)', but OpenHarmonyBundleName is '$(OpenHarmonyBundleName)'. Its EntryAbility record embeds the build-time bundle name, so the HAP would install and then fail at launch (ReferenceError: Cannot find module '$(OpenHarmonyBundleName)/entry/ets/entryability/EntryAbility'). Build the headless shell for this bundle from the workload source checkout:&#xA;  ARKTS_SHELL_BUNDLE_NAME='$(OpenHarmonyBundleName)' ARKTS_SHELL_VARIANT=headless scripts/build-arkts-shell.sh&#xA;then pass -p:OpenHarmonyArktsModulesAbc=&lt;output&gt; ($(_OpenHarmonyArktsShellFile)). Alternatively pass an already-built shell for this bundle. To keep the bundled shell, use -p:OpenHarmonyBundleName=$(OpenHarmonyBundledArktsShellBundle) and a matching signing profile." />
   </Target>
 
-  <!-- NativeAOT static OpenSSL: run before the NativeAOT link target builds its final
-       linker argument list. The runtime pack ships a dlopen-shim crypto archive for normal
-       AOT; when the app links static OpenSSL it must use a direct archive instead, otherwise
-       the shim is pulled in and still calls dlopen at runtime. Remove the pack archive from
-       LinkerArg and append the direct archive followed by the static OpenSSL libraries. -->
-  <Target Name="_OpenHarmonyPrepareStaticOpenSsl"
-          BeforeTargets="IlcCompile"
-          Condition=" '$(OpenHarmonyStaticOpenSsl)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' ">
-    <PropertyGroup>
-      <_OpenHarmonyStaticOpenSslDirNormalized Condition=" '$(OpenHarmonyStaticOpenSslDir)' != '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OpenHarmonyStaticOpenSslDir)'))</_OpenHarmonyStaticOpenSslDirNormalized>
-      <_OpenHarmonyStaticOpenSslDirTrimmed>$([System.String]::Copy('$(_OpenHarmonyStaticOpenSslDirNormalized)').TrimEnd('/'))</_OpenHarmonyStaticOpenSslDirTrimmed>
-      <_OpenHarmonyStaticCryptoArchivePath Condition=" '$(OpenHarmonyStaticCryptoArchive)' != '' ">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(OpenHarmonyStaticCryptoArchive)'))</_OpenHarmonyStaticCryptoArchivePath>
-      <_OpenHarmonyStaticCryptoArchivePath Condition=" '$(OpenHarmonyStaticCryptoArchive)' == '' and '$(OpenHarmonyStaticOpenSslDir)' != '' ">$(_OpenHarmonyStaticOpenSslDirNormalized)libSystem.Security.Cryptography.Native.OpenSsl.a</_OpenHarmonyStaticCryptoArchivePath>
-    </PropertyGroup>
-    <Error Condition=" '$(StaticOpenSslLinking)' == 'true' "
-           Text="OpenHarmonyStaticOpenSsl=true uses a prebuilt direct crypto archive; do not combine it with StaticOpenSslLinking=true (that property runs the Linux-only build-local.sh path). Set StaticOpenSslLinking=false." />
-    <Error Condition=" '$(OpenHarmonyStaticOpenSslDir)' == '' "
-           Text="OpenHarmonyStaticOpenSsl=true requires OpenHarmonyStaticOpenSslDir=&lt;directory&gt; containing libssl.a, libcrypto.a and the direct libSystem.Security.Cryptography.Native.OpenSsl.a. Build the layout with runtime-ohos/scripts/build-ohos-aot-static-openssl.sh." />
-    <Error Condition=" '$(_OpenHarmonyStaticOpenSslDirNormalized)' == '' or !Exists('$(_OpenHarmonyStaticOpenSslDirNormalized)libssl.a') or !Exists('$(_OpenHarmonyStaticOpenSslDirNormalized)libcrypto.a') "
-           Text="OpenHarmonyStaticOpenSslDir '$(_OpenHarmonyStaticOpenSslDirNormalized)' must contain libssl.a and libcrypto.a." />
-    <Error Condition=" '$(_OpenHarmonyStaticCryptoArchivePath)' == '' or !Exists('$(_OpenHarmonyStaticCryptoArchivePath)') "
-           Text="The direct NativeAOT crypto archive was not found at '$(_OpenHarmonyStaticCryptoArchivePath)'. Build it with runtime-ohos/scripts/build-ohos-aot-static-openssl.sh or pass OpenHarmonyStaticCryptoArchive=&lt;path&gt;." />
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(OpenHarmonyAppContextInitializer)' == 'true' ">
+    <Compile Include="$(MSBuildThisFileDirectory)../templates/OpenHarmonyAppContextInitializer.cs"
+             Link="OpenHarmonyAppContextInitializer.cs" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(StaticOpenSslLinking)' == 'true' and '$(OpenHarmonyStaticOpenSslDir)' != '' ">
+    <StaticSslLibs Include="-L$([System.String]::Copy('$(_OpenHarmonyStaticOpenSslDirNormalized)').TrimEnd('/'))" />
+  </ItemGroup>
+
+  <!-- NativeAOT runtime-pack selection: mirror DefaultItems' publish-time label before every
+       ProcessFrameworkReferences/restore pass so restore, clean and publish resolve the same
+       NativeAOT runtime pack. -->
+  <Target Name="_OpenHarmonyApplyNativeAotRuntimePackLabel"
+          BeforeTargets="ProcessFrameworkReferences;CollectPackageReferences"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' ">
     <ItemGroup>
-      <!-- The pack archive is a NativeLibrary item expanded into LinkerArg by the Unix
-           target. Match the OpenSsl archive only; the other runtime archives stay. -->
-      <_OpenHarmonyShimCryptoLinkerArg Include="@(LinkerArg)"
-                                        Condition="$([System.String]::Copy('%(Identity)').EndsWith('libSystem.Security.Cryptography.Native.OpenSsl.a'))" />
-      <LinkerArg Remove="@(_OpenHarmonyShimCryptoLinkerArg)" />
-      <LinkerArg Include="$(_OpenHarmonyStaticCryptoArchivePath)" />
-      <LinkerArg Include="-L$(_OpenHarmonyStaticOpenSslDirTrimmed)" />
-      <LinkerArg Include="-Wl,-Bstatic" />
-      <LinkerArg Include="-lssl" />
-      <LinkerArg Include="-lcrypto" />
-      <LinkerArg Include="-Wl,-Bdynamic" />
+      <FrameworkReference Update="Microsoft.NETCore.App" RuntimePackLabels="NativeAOT" />
     </ItemGroup>
-    <Message Importance="high" Text="OpenHarmony: NativeAOT static OpenSSL: replaced the pack crypto shim with $(_OpenHarmonyStaticCryptoArchivePath); static libssl.a/libcrypto.a from $(_OpenHarmonyStaticOpenSslDirNormalized)" />
-    <!-- LinkNative's up-to-date check only compares file timestamps, and the direct crypto
-         archive can be older than a previously shim-linked app .so. Removing the app binary
-         forces the link whenever static OpenSSL is requested. -->
+  </Target>
+
+  <!-- Shared-library OpenHarmony applications cannot use CLR split initialization. -->
+  <Target Name="_OpenHarmonyValidateNativeAotEntryPoint"
+          BeforeTargets="PrepareForBuild;ComputeIlcCompileInputs"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(NativeLib)' == 'Shared' and '$(CustomNativeMain)' == 'true' and '$(OpenHarmonyHapPackage)' == 'true' ">
+    <Error Text="OpenHarmony NativeAOT applications are shared libraries without a CLR Main entry point. Remove CustomNativeMain=true or set CustomNativeMain=false." />
+  </Target>
+
+  <!-- NativeAOT static OpenSSL uses the upstream StaticOpenSslLinking pipeline: the direct
+       archive and static OpenSSL libraries are supplied as NativeLibrary/StaticSslLibs inputs
+       (see the derived properties above), not by rewriting LinkerArg in the workload. This
+       target only validates the inputs and forces the relink that LinkNative's timestamp check
+       would otherwise skip when switching between shim and static archives. -->
+  <Target Name="_OpenHarmonyPrepareStaticOpenSsl"
+          BeforeTargets="IlcCompile;LinkNative"
+          Condition=" '$(StaticOpenSslLinking)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' ">
+    <Error Condition=" '$(OpenHarmonyStaticOpenSslDir)' == '' "
+           Text="StaticOpenSslLinking=true on OpenHarmony requires OpenHarmonyStaticOpenSslDir=&lt;directory&gt; containing libssl.a, libcrypto.a and the direct libSystem.Security.Cryptography.Native.OpenSsl.a. Build the layout with runtime-ohos/scripts/build-ohos-aot-static-openssl.sh, or set StaticOpenSslLinking=false to use the runtime pack crypto shim." />
+    <Error Condition=" '$(OpenHarmonyStaticOpenSslDir)' != '' and ( !Exists('$(_OpenHarmonyStaticOpenSslDirNormalized)libssl.a') or !Exists('$(_OpenHarmonyStaticOpenSslDirNormalized)libcrypto.a') ) "
+           Text="OpenHarmonyStaticOpenSslDir '$(_OpenHarmonyStaticOpenSslDirNormalized)' must contain libssl.a and libcrypto.a." />
+    <Error Condition=" '$(StaticOpenSslCryptoArchive)' == '' or !Exists('$(StaticOpenSslCryptoArchive)') "
+           Text="The direct NativeAOT crypto archive was not found at '$(StaticOpenSslCryptoArchive)'. Build it with runtime-ohos/scripts/build-ohos-aot-static-openssl.sh or pass OpenHarmonyStaticCryptoArchive=&lt;path&gt;." />
     <Delete Files="$(NativeBinary)" Condition=" '$(NativeBinary)' != '' " />
     <MakeDir Directories="$(NativeIntermediateOutputPath)" Condition=" '$(NativeIntermediateOutputPath)' != '' " />
     <Touch Files="$(NativeIntermediateOutputPath)static-openssl.marker"
            AlwaysCreate="true"
            Condition=" '$(NativeIntermediateOutputPath)' != '' " />
+    <Message Importance="high" Text="OpenHarmony: NativeAOT static OpenSSL: using direct crypto archive $(StaticOpenSslCryptoArchive); static libssl.a/libcrypto.a from $(_OpenHarmonyStaticOpenSslDirNormalized)" />
   </Target>
 
   <!-- Turning static OpenSSL back off must also relink: the app .so from the previous static
        build is newer than the pack's shim archive, so LinkNative would otherwise keep it. -->
   <Target Name="_OpenHarmonyResetStaticOpenSslLink"
           BeforeTargets="LinkNative"
-          Condition=" '$(OpenHarmonyStaticOpenSsl)' != 'true' and '$(PublishAot)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(NativeIntermediateOutputPath)' != '' and Exists('$(NativeIntermediateOutputPath)static-openssl.marker') ">
+          Condition=" '$(StaticOpenSslLinking)' != 'true' and '$(PublishAot)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(NativeIntermediateOutputPath)' != '' and Exists('$(NativeIntermediateOutputPath)static-openssl.marker') ">
     <Delete Files="$(NativeIntermediateOutputPath)static-openssl.marker;$(NativeBinary)" />
     <Message Importance="high" Text="OpenHarmony: NativeAOT static OpenSSL disabled: removed the previous static app binary to force a shim relink" />
   </Target>
@@ -295,7 +309,7 @@
   <Target Name="_OpenHarmonyRemoveSharedCrypto"
           AfterTargets="Publish"
           BeforeTargets="_OpenHarmonyStageHap"
-          Condition=" '$(OpenHarmonyStaticOpenSsl)' == 'true' and '$(PublishAot)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(OpenHarmonyHapPackage)' == 'true' ">
+          Condition=" ( '$(OpenHarmonyStaticOpenSsl)' == 'true' or '$(StaticOpenSslLinking)' == 'true' ) and '$(PublishAot)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(OpenHarmonyHapPackage)' == 'true' ">
     <PropertyGroup>
       <_OpenHarmonyStaticPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</_OpenHarmonyStaticPublishDir>
     </PropertyGroup>

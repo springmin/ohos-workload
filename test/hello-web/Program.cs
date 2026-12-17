@@ -124,7 +124,8 @@ public static class Program
         // DataProtection keys live in the HAP files dir (not ~/.aspnet), so the key
         // ring survives a force-stop/restart inside the sandbox.
         builder.Services.AddDataProtection()
-            .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(ResolveFilesDir(), "dp-keys")))
+            .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dp-keys")))
             .SetApplicationName("hello-web");
 
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -314,30 +315,6 @@ public static class Program
         // Linux/SslStream needs the private key material re-imported from PKCS#12.
         return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), null);
     }
-
-#if HELLO_WEB_MVC
-    private static string ResolveFilesDir()
-    {
-        try
-        {
-            var context = Environment.GetEnvironmentVariable("OHOS_HOST_APP_CONTEXT");
-            if (!string.IsNullOrEmpty(context))
-            {
-                using var doc = JsonDocument.Parse(context);
-                if (doc.RootElement.TryGetProperty("filesDir", out var filesDir) &&
-                    filesDir.GetString() is { Length: > 0 } value)
-                {
-                    return value;
-                }
-            }
-        }
-        catch
-        {
-            // Fall back to the runtime's base directory below.
-        }
-        return AppContext.BaseDirectory;
-    }
-#endif
 
     private static bool IsQuicSupported()
     {

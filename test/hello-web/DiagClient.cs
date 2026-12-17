@@ -59,7 +59,7 @@ internal static class DiagClient
                     $"\"pid\":{Environment.ProcessId}," +
                     $"\"runtime\":\"{Escape(Environment.Version.ToString())}\"," +
                     $"\"baseDir\":\"{Escape(AppContext.BaseDirectory)}\"," +
-                    $"\"appDir\":\"{Escape(ResolveAppDir())}\"," +
+                    $"\"appDir\":\"{Escape(AppContext.BaseDirectory)}\"," +
                     $"\"statusFile\":\"{Escape(ReadStatusFile())}\"," +
                     $"\"stack\":\"{Escape(Environment.StackTrace)}\"}}");
 
@@ -111,9 +111,9 @@ internal static class DiagClient
     {
         try
         {
-            // NativeAOT runs from the appspawn executable, so AppContext.BaseDirectory is
-            // /system/bin; the HAP host publishes the real payload/libs dir in appDir.
-            var baseDir = ResolveAppDir();
+            // The host/module initializer installs the payload directory as the base directory
+            // on both the hostfxr and NativeAOT routes.
+            var baseDir = AppContext.BaseDirectory;
             var candidates = new[]
             {
                 Path.Combine(baseDir, "createdump.so"),
@@ -184,28 +184,6 @@ internal static class DiagClient
             {
             }
         }
-    }
-
-    private static string ResolveAppDir()
-    {
-        try
-        {
-            var context = Environment.GetEnvironmentVariable("OHOS_HOST_APP_CONTEXT");
-            if (!string.IsNullOrEmpty(context))
-            {
-                using var doc = JsonDocument.Parse(context);
-                if (doc.RootElement.TryGetProperty("appDir", out var appDir) &&
-                    appDir.GetString() is { Length: > 0 } value)
-                {
-                    return value;
-                }
-            }
-        }
-        catch
-        {
-            // Fall back to the runtime's base directory below.
-        }
-        return AppContext.BaseDirectory;
     }
 
     private static void SendRawJson(Stream stream, string json)
