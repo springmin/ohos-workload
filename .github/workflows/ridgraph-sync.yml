@@ -15,7 +15,7 @@ on:
         description: 'sdk-ohos commit SHA carrying the canonical eng graph (defaults to the pinned tip)'
         required: false
         type: string
-        default: '469eae2734a2ecdd5a93f8096da497a2c0cb1571'
+        default: '7c2fa259f18996c5cf3863b794c7ab5731b09ad7'
   push:
     branches: [ master ]
   pull_request:
@@ -24,14 +24,11 @@ permissions:
   contents: read
 
 env:
-  # The commit that introduced/kept the AOT-enabled openharmony RID imports plus the pack
-  # mirroring (aot: map openharmony RIDs to the linux-musl AOT packs and mirror the packs).
-  # Refreshed to the current sdk-ohos feature/openharmony tip (469eae2734, the rc.2 mainline
-  # adoption: rc.2 default buildid + device-built selfsign anchor, 2026-09-30) - the canonical
-  # graph bytes are unchanged (eng/PortableRuntimeIdentifierGraph.openharmony.json still
-  # 6e4137cc...). Advance it together with scripts/sync-ridgraph.sh when the canonical graph
-  # changes.
-  SDK_OHOS_REF: ${{ github.event.inputs.sdk_ohos_ref || '469eae2734a2ecdd5a93f8096da497a2c0cb1571' }}
+  # The commit carrying the independent OpenHarmony portable RID graph (openharmony-* import
+  # openharmony only; 9e44b8fa...) and the workload bundle pins. Refreshed to the current
+  # sdk-ohos feature/openharmony tip (7c2fa259f1, 2026-12-18). Advance it together with
+  # scripts/sync-ridgraph.sh when the canonical graph changes.
+  SDK_OHOS_REF: ${{ github.event.inputs.sdk_ohos_ref || '7c2fa259f18996c5cf3863b794c7ab5731b09ad7' }}
 
 jobs:
   ridgraph:

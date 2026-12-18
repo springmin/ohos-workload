@@ -5,6 +5,12 @@
 // RTLD_NOLOAD when the host has preloaded them; ICU data extracted by the ArkTS shell under
 // <filesDir>/icu is exported through ICU_DATA before the runtime starts. A missing library or
 // data file is diagnosed but never silently replaced with invariant globalization.
+// dladdr() (GNU source) locates this library's own directory for the ICU preload candidates; the
+// define must precede the first libc header (clang++ on OpenHarmony already predefines it).
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #include "host_icu.h"
 
 #include <dlfcn.h>

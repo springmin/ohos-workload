@@ -11,23 +11,23 @@
   "variants": {
     "headless": {
       "abcVersion": "13.0.1.0",
-      "bytes": 24340,
+      "bytes": 29708,
       "dist": "modules.headless.abc",
       "file": "modules.abc",
-      "sha256": "944529ae933551b25ee2920b3d29d954cea239f924452e61264852eca8e98d30",
+      "sha256": "79d6ac15ec7dc1b9354ad756744689dca51926db6e6d6aa237dcd40246f37d8a",
       "sources": {
-        "entryability/EntryAbility.ets": "55f7d7da953fa89e81f062230d507e7a075be8669f7334d5a3baae8cab4b1335"
+        "entryability/EntryAbility.ets": "21f09e42bb0d97e407a783d07fe7667334dad170a8e4527ff62b66c0bfb50e9c"
       }
     },
     "ui": {
       "abcVersion": "13.0.1.0",
-      "bytes": 637300,
+      "bytes": 647256,
       "dist": "modules.abc",
       "file": "modules.ui.abc",
-      "sha256": "4070204a4dc8b1b8923bcbbfe436869cb6237c7f3930c775dd2d34fded225e36",
+      "sha256": "e12f553538590e435c73695bd2fe0f4df491ea44279c03c729bc922819794093",
       "sources": {
-        "entryability/EntryAbility.ui.ets": "eff19968215fecca3a3800165cabf4ec85c519500c2fb8d7e524aca9d206f565",
-        "pages/Index.ets": "087d99ed6fc0e81b6d711af8bc8020db3a1e518101aadf779cbb09a450acf694",
+        "entryability/EntryAbility.ui.ets": "98034d7f1fd06447833596b35a86551b8be41d339346516feaca4328b1cd1c61",
+        "pages/Index.ets": "92af5473b99cda493159fe3e511d26d06578fb58ab9e1f4db8242e149b9a4f72",
         "pages/SubWindow.ets": "4a584ba10f71b09cbc21f948eb5aa99867f7d7f2189de36efb54ce3cf2624ca9"
       }
     }
