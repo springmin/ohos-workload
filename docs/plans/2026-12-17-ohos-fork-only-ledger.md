@@ -94,3 +94,8 @@ Exit conditions:
   reported `total: 2, failed: 0, succeeded: 2` (the direct proxy console run
   also passed 2/2). The 11.0.2 bundle remains blocked on the official .NET
   11.0.2 runtime/aspnetcore packs; no 11.0.2 bundle was published.
+- SDK full-build validation run `50200969199` (dispatched by the SDK repo for
+  r8) completed successfully with the pinned `workload-1.0.15` bundle; its SDK
+  artifact gate (`verify-sdk-artifact.sh`) passed. The preceding run
+  `50193829502` reached the SDK stage and exposed the signed-ICU manifest drift
+  (fixed in sdk-ohos by `sdk-icu-layout.py refresh-signed` after pre-signing).
