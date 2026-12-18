@@ -1882,8 +1882,8 @@ Device execution (xunit-v3) is a real MTP test run, not just `aa start`:
   speaking the length-prefixed JSON device protocol (`Microsoft.OpenHarmony.Testing.Protocol`).
   The xunit-v3 adapter (`Microsoft.OpenHarmony.Testing.Xunit.V3`) discovers and runs the test
   assembly and publishes `test-started` / `test-result` / `run-complete` messages.
-- The host proxy is a Microsoft.Testing.Platform application (`Microsoft.Testing.Platform`
-  2.0.2). `dotnet test` passes `--server dotnettestcli --dotnet-test-pipe ...` to it; the proxy
+- The host proxy is a Microsoft.Testing.Platform v2 application (`Microsoft.Testing.Platform`
+  2.5.3). `dotnet test` passes `--server dotnettestcli --dotnet-test-pipe ...` to it; the proxy
   validates the target API/architecture, acquires a per-device lease, installs the HAP, forwards
   `tcp:<local>` -> `tcp:27183` with `hdc fport`, starts `EntryAbility`, handshakes with a
   per-session token and translates device test events into MTP `TestNodeUpdateMessage` updates
@@ -1893,13 +1893,13 @@ Device execution (xunit-v3) is a real MTP test run, not just `aa start`:
 - Publish the test HAP first (`dotnet publish`), then run `dotnet test --no-build` (or let the
   proxy run the published HAP). The device test port is fixed to 27183; custom ports are rejected
   at build time. `OpenHarmonyTestFramework=xunit-v3` and package references
-  `xunit.v3.extensibility.core`, `xunit.v3.assert` and `xunit.v3.runner.common` are required (the
-  `ohostest` template carries them); the xunit v2 adapter is not shipped. Default
+  `xunit.v3.extensibility.core`, `xunit.v3.assert` and `xunit.v3.runner.common` (xUnit v3 4.0.4)
+  are required (the `ohostest` template carries them); the xunit v2 adapter is not shipped. Default
   `OpenHarmonyFeatures=network` declares `ohos.permission.INTERNET` for the loopback listener.
-- Verified on the API 26 device: `dotnet test` ran a two-test xunit-v3 HAP
-  (`bundle demo.example.com`, Huawei-signed) through the proxy and reported
-  `total: 2, failed: 0, succeeded: 2`; `--check` and `--dry-run` are covered by the offline M4
-  contract tests.
+- Verified on the API 26 device with xUnit v3 4.0.4 and MTP 2.5.3: `dotnet test`
+  ran a two-test xunit-v3 HAP (`bundle demo.example.com`, Huawei-signed) through the proxy and
+  reported `total: 2, failed: 0, succeeded: 2`; `--check` and `--dry-run` are covered by the
+  offline M4 contract tests.
 
 ## Extension hook
 

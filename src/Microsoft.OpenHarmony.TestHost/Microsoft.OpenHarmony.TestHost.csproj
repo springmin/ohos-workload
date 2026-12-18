@@ -8,13 +8,12 @@
     <RootNamespace>Microsoft.OpenHarmony.TestHost</RootNamespace>
     <Deterministic>true</Deterministic>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <!-- Microsoft.Testing.Platform 2.0.2 marks NopFilter/TreeNodeFilter and the standard
-         output/error property types with the TPEXP analyzer; the proxy uses them the same way
-         platform test hosts do. -->
+    <!-- Microsoft.Testing.Platform 2.5.3 (MTP v2) still marks TreeNodeFilter with the TPEXP
+         analyzer; the proxy uses it the same way platform test hosts do. -->
     <NoWarn>$(NoWarn);TPEXP</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Microsoft.OpenHarmony.Testing.Protocol/Microsoft.OpenHarmony.Testing.Protocol.csproj" />
-    <PackageReference Include="Microsoft.Testing.Platform" Version="2.0.2" />
+    <PackageReference Include="Microsoft.Testing.Platform" Version="2.5.3" />
   </ItemGroup>
 </Project>

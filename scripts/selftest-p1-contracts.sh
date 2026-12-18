@@ -273,8 +273,8 @@ assert_rc 0 $? "M3 dotnet new ohoslib generates a library"
 [ -f "$WORK/SampleLib2/Class1.cs" ] && pass_ "M3 generated library has source" || fail_ "M3 generated library missing source"
 ( cd "$WORK" && HOME="$WORK/home" DOTNET_CLI_HOME="$CLI_HOME" TMPDIR="$WORK/tmp" DOTNET_NOLOGO=1 "$DOTNET" new ohostest --name SampleTests --output "$WORK/SampleTests" --no-update-check ) > "$WORK/M3-new-test.log" 2>&1
 assert_rc 0 $? "M3 dotnet new ohostest generates a test project"
-if [ -f "$WORK/SampleTests/SampleTests.csproj" ] && grep -qF '<IsTestingPlatformApplication>true' "$WORK/SampleTests/SampleTests.csproj" && grep -qF 'xunit.v3' "$WORK/SampleTests/SampleTests.csproj"; then
-    pass_ "M3 generated test project carries MTP/xunit-v3 settings"
+if [ -f "$WORK/SampleTests/SampleTests.csproj" ] && grep -qF '<IsTestingPlatformApplication>true' "$WORK/SampleTests/SampleTests.csproj" && grep -qF 'xunit.v3.extensibility.core" Version="4.0.4"' "$WORK/SampleTests/SampleTests.csproj"; then
+    pass_ "M3 generated test project carries MTP/xunit-v3 4 settings"
 else
     fail_ "M3 generated test project is wrong"
 fi
@@ -327,6 +327,7 @@ if [ ! -f "$TESTHOST" ]; then
     ( cd "$W" && "$DOTNET" build src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj -c Release -v:q --nologo ) > "$WORK/M4-build.log" 2>&1
 fi
 if [ -f "$TESTHOST" ]; then
+    assert_contains "M4 test host proxy references MTP v2 2.5.3" '"Microsoft.Testing.Platform/2.5.3"' "$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/net11.0/Microsoft.OpenHarmony.TestHost.deps.json"
     cat > "$WORK/testmodule.json" <<'JSON'
 {"schema":1,"testAssembly":"MyTests.dll","hapPath":"/tmp/MyTests.hap","packageId":"com.example.mytests","abilityName":"EntryAbility","framework":"xunit-v3","protocolVersion":"1.0","devicePort":27183,"minimumApiLevel":20,"maximumValidatedApiLevel":26,"timeoutSeconds":1800,"keepApp":false,"artifactResultsDirectory":"TestResults"}
 JSON
