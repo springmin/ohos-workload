@@ -339,8 +339,10 @@ shipping `libssl.so.3`/`libcrypto.so.3` (and the crypto shim) in the HAP. The le
 properties feed the upstream `StaticOpenSslLinking=true` path: the direct crypto archive is passed
 as `StaticOpenSslCryptoArchive` (an additional `NativeLibrary` input), the OpenSSL directory is
 passed as `StaticSslLibs` (`-L` + `-Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic`), and the runtime
-targets no longer need `LinkerArg` rewriting. Pass `StaticOpenSslLinking=true` directly or use the
-legacy aliases; both spellings produce the same link inputs.
+targets no longer need `LinkerArg` rewriting. Pass `StaticOpenSslLinking=true` directly (with
+`OpenHarmonyStaticOpenSslDir` and, when applicable, `OpenHarmonyStaticCryptoArchive` still set so
+the workload target can validate the static archives) or use the legacy aliases; both spellings
+produce the same link inputs.
 
 The runtime pack's `libSystem.Security.Cryptography.Native.OpenSsl.a` is the **dlopen shim**
 archive: it stays the default so ordinary NativeAOT apps can load a shared OpenSSL from the
