@@ -23,8 +23,8 @@ runtime/sdk generic code (dotnet/sdk#56732/#56733; NativeAOT gate dotnet/runtime
   `invariant=0 icu=1 data=app`.
 - `WorkloadDependencies.json` uses the toolchain dependency key `openharmonysdk` (renamed from
   `ohossdk` to follow the full `OpenHarmony` platform identity and the upstream `androidsdk`
-  naming precedent; published bundles `workload-1.0.14`/`1.0.15` keep the historical key in their
-  immutable tarballs). `scripts/selftest-p1-contracts.sh` pins the `workload.version` to the
+  naming precedent; the repacked `workload-1.0.14`/`1.0.15` bundles (2026-12-18) now carry
+  `openharmonysdk`). `scripts/selftest-p1-contracts.sh` pins the `workload.version` to the
   manifest, requires `openharmonysdk.version`/`recommendedVersion`, rejects `description`, rejects
   the old `ohossdk` key and verifies the key stays `openharmonysdk`. StaticOpenSSL validation now
   maps `OpenHarmonyStaticCryptoArchive` independently of `OpenHarmonyStaticOpenSslDir`, reports
@@ -71,10 +71,10 @@ Exit conditions:
 
 - Refreshed workload bundles published with ICU assets and mirrored:
   - dev `workload-1.0.14` (`openharmony-workload-1.0.14.tar.gz`, SHA-256
-    `966943b37f23e41e38d4362bc6ded51a8bfe9187f147b7e9ab994e00ba21b563`) on
+    `f6fd9c982c44a2f9984a236ae0c59b4bd699cd080a240c842c83d6c98a5eadd4`) on
     `sdk-ohos` and `ohos-workload`;
   - r8 `workload-1.0.15` (`openharmony-workload-1.0.15.tar.gz`, SHA-256
-    `ef88e5ce1abaa6bc37a70b4bd4f6e75e1ae11cdec571ca818fe48c3c7cded3d0`) on
+    `598727fa095e526582ea10ba0efd4ab48d888cdba3603bbb4e22a10a870758ce`) on
     `sdk-ohos` and `ohos-workload`, and `workload-latest` refreshed to 1.0.15.
   Both bundles were built with `prepare-servicing-packs.sh` (Sdk pack 1.0.4,
   runtime 11.0.1) and verified to carry the 6 ICU binary/data entries, the
@@ -105,3 +105,10 @@ Exit conditions:
 - Intermediate API support (2026-12-18): added `TargetPlatformVersion` 21.0-25.0 (supported range 20.0-26.0). API 20-22 map to the 20.0 platform pack band and ICU 72.1 (`OpenHarmony-v6.0.0.1-Release`); API 23+ map to the 26.0 platform pack band and ICU 74.2 (`OpenHarmony-v6.1-Release`). ICU/platform/HAP band checks now use the API 23 boundary instead of `TargetPlatformVersion == '20.0'`.
 
 - Extensibility cleanup (2026-12-18): API-level parsing and the API 23 boundary moved to shared `targets/OpenHarmony.ApiBands.props`; ICU band selection is expressed as ordered `_OpenHarmonyIcuBand`/expected-release mapping, and the SDK shell profiles now scan `icu/*` / `icudt*.dat` generically. Added `docs/openharmony-api-icu-extension.md` as the maintenance checklist for future API/ICU upgrades.
+
+- Repacked workload bundles (2026-12-18): `workload-1.0.14` now SHA-256
+  `f6fd9c982c44a2f9984a236ae0c59b4bd699cd080a240c842c83d6c98a5eadd4` and `workload-1.0.15` now SHA-256 `598727fa095e526582ea10ba0efd4ab48d888cdba3603bbb4e22a10a870758ce`, mirrored to
+  `ohos-workload` and `sdk-ohos`, with `workload-latest` refreshed to the rebuilt
+  1.0.15. Built from the updated source with the `openharmonysdk` dependency key,
+  API 20-26 support and API 23 ICU/platform band boundary, shared API band props,
+  generic ICU profile lookup, and the extension guide.
