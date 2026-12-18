@@ -1826,7 +1826,8 @@ libraries `libhmicuuc.z.so` / `libhmicui18n.z.so` (`RTLD_NOLOAD` first, then nor
 probes versioned symbols (`u_strlen_72`, `u_strlen_74`, ...). `OpenHarmony.Icu.targets` selects the
 asset band from the target API at the API 23 boundary: API 11-22 (supported API 20-22) uses
 `OpenHarmony-v6.0.0.1-Release` (`icudt72l.dat`, ICU 72.1); API 23+ uses
-`OpenHarmony-v6.1-Release` (`icudt74l.dat`, ICU 74.2). The
+`OpenHarmony-v6.1-Release` (`icudt74l.dat`, ICU 74.2). For adding a new API/ICU band, follow
+`docs/openharmony-api-icu-extension.md`. The
 assets are materialized by `scripts/sync-icu-assets.sh` against tracked manifests and the
 `OpenHarmonyStageIcuAssets` task checks SHA-256, size and ELF class/machine before staging the
 libraries into `libs/<abi>/` (covered by HAP code signing) and the data file into
