@@ -376,8 +376,13 @@ dotnet publish MyApp.csproj -c Release -r openharmony-arm64 \
     -p:OpenHarmonyStaticOpenSslDir=/path/to/ohos-aot-static-openssl
 ```
 
-`OpenHarmonyStaticCryptoArchive` overrides only the direct crypto archive path when the three
-archives live separately. The HAP target:
+`OpenHarmonyStaticCryptoArchive` overrides only the direct crypto archive path and may point
+outside `OpenHarmonyStaticOpenSslDir`; `OpenHarmonyStaticOpenSslDir` is still required because
+`libssl.a` and `libcrypto.a` are linked from it (`-L<OpenHarmonyStaticOpenSslDir>`). Passing the
+override alone fails validation with an error naming `OpenHarmonyStaticOpenSslDir`. An explicit
+`OpenHarmonyStaticOpenSsl=false` disables static linking even when a stale directory/override
+value remains in the project (`StaticOpenSslLinking` stays unset/false, and the shared crypto
+shim is kept). The HAP target:
 
 1. runs `_OpenHarmonyPrepareStaticOpenSsl` before `IlcCompile` and `LinkNative` to validate the
    archives and force a relink; the runtime targets consume `StaticOpenSslCryptoArchive` and
@@ -1843,8 +1848,12 @@ signed ICU 72.1 and 74.2 assets on device.
   `scripts/generate-bundled-versions.sh`; `OpenHarmony.PlatformItems.targets` consumes those
   properties instead of hand-written pack/runtime versions.
 - `Microsoft.OpenHarmony.Templates` (kind `template`) ships `dotnet new ohos`, `ohoslib` and
-  `ohostest` templates. `WorkloadDependencies.json` uses the standard workload alias plus an
-  `ohossdk` version range/recommended version.
+  `ohostest` templates. `WorkloadDependencies.json` uses the standard workload alias/version plus
+  an `ohossdk` dependency with `version` (range) and `recommendedVersion`. `ohossdk` is a
+  toolchain-specific dependency key (the file's extension point, like `androidsdk`/`jdk` in the
+  Android manifest and `sdk`/`xcode` in the Apple manifests); `sdk` is not a reserved schema key.
+  Undefined fields such as `description` are rejected by `scripts/selftest-p1-contracts.sh`, which
+  also pins the dependency workload version to `WorkloadManifest.json` on every manifest band.
 - `OpenHarmonyValidateHapStage` validates the staged HAP before packing (shell/index/module
   identity, payload marker and zip consistency, AOT/JIT flavor separation, AOT export, ICU assets
   and ELF `.codesign` sections). `scripts/selftest-p1-contracts.sh` exercises these contracts.
@@ -1858,6 +1867,32 @@ test host proxy (`tools/testing/Microsoft.OpenHarmony.TestHost.dll`), a generate
 frameworks, and `OpenHarmonyTestInstall`/`OpenHarmonyTestStart`/`OpenHarmonyTestRun` targets over
 `hdc`. The proxy supports `--check` and `--dry-run` for host validation and drives `hdc install` /
 `aa start` on a connected device.
+
+Device execution (xunit-v3) is a real MTP test run, not just `aa start`:
+
+- The test HAP compiles `templates/OpenHarmonyTestDeviceEntryPoint.cs` as its entry point. It
+  starts `OpenHarmonyTestHostEntry.Run("xunit-v3", assembly, 27183)`, a loopback TCP listener
+  speaking the length-prefixed JSON device protocol (`Microsoft.OpenHarmony.Testing.Protocol`).
+  The xunit-v3 adapter (`Microsoft.OpenHarmony.Testing.Xunit.V3`) discovers and runs the test
+  assembly and publishes `test-started` / `test-result` / `run-complete` messages.
+- The host proxy is a Microsoft.Testing.Platform application (`Microsoft.Testing.Platform`
+  2.0.2). `dotnet test` passes `--server dotnettestcli --dotnet-test-pipe ...` to it; the proxy
+  validates the target API/architecture, acquires a per-device lease, installs the HAP, forwards
+  `tcp:<local>` -> `tcp:27183` with `hdc fport`, starts `EntryAbility`, handshakes with a
+  per-session token and translates device test events into MTP `TestNodeUpdateMessage` updates
+  (including pass/fail/skip state, duration, stdout/stderr and test method/file metadata).
+  Cancellation and timeout send a device `cancel`; cleanup force-stops, removes the port forward
+  and uninstalls unless `OpenHarmonyTestKeepApp=true`.
+- Publish the test HAP first (`dotnet publish`), then run `dotnet test --no-build` (or let the
+  proxy run the published HAP). The device test port is fixed to 27183; custom ports are rejected
+  at build time. `OpenHarmonyTestFramework=xunit-v3` and package references
+  `xunit.v3.extensibility.core`, `xunit.v3.assert` and `xunit.v3.runner.common` are required (the
+  `ohostest` template carries them); the xunit v2 adapter is not shipped. Default
+  `OpenHarmonyFeatures=network` declares `ohos.permission.INTERNET` for the loopback listener.
+- Verified on the API 26 device: `dotnet test` ran a two-test xunit-v3 HAP
+  (`bundle demo.example.com`, Huawei-signed) through the proxy and reported
+  `total: 2, failed: 0, succeeded: 2`; `--check` and `--dry-run` are covered by the offline M4
+  contract tests.
 
 ## Extension hook
 

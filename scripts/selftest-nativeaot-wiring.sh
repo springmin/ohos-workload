@@ -196,10 +196,11 @@ assert_rc 1 $rc "T3 NativeAOT flags without PublishAot are rejected"
 assert_contains "T3 names the required PublishAot=true" "only valid with PublishAot=true" "$WORK/T3-flag-no-aot.log"
 
 section "T4 upstream StaticOpenSslLinking inputs"
-mkdir -p "$FIX/static"
+mkdir -p "$FIX/static" "$FIX/static-override"
 : > "$FIX/static/libssl.a"
 : > "$FIX/static/libcrypto.a"
 : > "$FIX/static/libSystem.Security.Cryptography.Native.OpenSsl.a"
+: > "$FIX/static-override/custom-crypto.a"
 rm -f "$FIX/props.txt"
 run_fix T4-static Dump -p:OpenHarmonyStaticOpenSsl=true -p:OpenHarmonyStaticOpenSslDir="$FIX/static"; rc=$?
 assert_rc 0 $rc "T4 the legacy static OpenSSL spelling evaluates"
@@ -214,6 +215,42 @@ if [ -f "$FIX/props.txt" ]; then
         && pass_ "T4 the library directory feeds StaticSslLibs" \
         || fail_ "T4 StaticSslLibs does not carry the OpenSSL library directory"
 fi
+# OpenHarmonyStaticCryptoArchive overrides only the direct crypto archive, even when the
+# override lives outside OpenHarmonyStaticOpenSslDir.
+rm -f "$FIX/props.txt"
+run_fix T4-override Dump -p:OpenHarmonyStaticOpenSsl=true -p:OpenHarmonyStaticOpenSslDir="$FIX/static" \
+    -p:OpenHarmonyStaticCryptoArchive="$FIX/static-override/custom-crypto.a"; rc=$?
+assert_rc 0 $rc "T4 an external OpenHarmonyStaticCryptoArchive override evaluates"
+if [ -f "$FIX/props.txt" ]; then
+    props | grep -qF "StaticOpenSslCryptoArchive=$FIX/static-override/custom-crypto.a" \
+        && pass_ "T4 OpenHarmonyStaticCryptoArchive overrides the direct archive" \
+        || fail_ "T4 OpenHarmonyStaticCryptoArchive did not map the override (got: $(props | tr '\n' ' '))"
+    props | grep -qF "StaticSslLibs=-L$FIX/static" \
+        && pass_ "T4 the override keeps StaticSslLibs on OpenHarmonyStaticOpenSslDir" \
+        || fail_ "T4 OpenHarmonyStaticCryptoArchive changed StaticSslLibs"
+fi
+# Mapping from OpenHarmonyStaticCryptoArchive must not depend on Dir being set: without Dir
+# the validation error names the missing OpenHarmonyStaticOpenSslDir, not the archive.
+rm -f "$FIX/props.txt"
+run_fix T4-archive-only Dump -p:OpenHarmonyStaticCryptoArchive="$FIX/static-override/custom-crypto.a"; rc=$?
+assert_rc 1 $rc "T4 OpenHarmonyStaticCryptoArchive alone still requires OpenHarmonyStaticOpenSslDir"
+assert_contains "T4 archive-only error names OpenHarmonyStaticOpenSslDir" "requires OpenHarmonyStaticOpenSslDir" "$WORK/T4-archive-only.log"
+assert_contains "T4 archive-only error accepts the archive override" "unless OpenHarmonyStaticCryptoArchive supplies it" "$WORK/T4-archive-only.log"
+# An explicit OpenHarmonyStaticOpenSsl=false turns static linking off even with stale paths.
+rm -f "$FIX/props.txt"
+run_fix T4-explicit-off Dump -p:OpenHarmonyStaticOpenSsl=false -p:OpenHarmonyStaticOpenSslDir="$FIX/static"; rc=$?
+assert_rc 0 $rc "T4 OpenHarmonyStaticOpenSsl=false with a Dir evaluates"
+if [ -f "$FIX/props.txt" ]; then
+    props | grep -qx 'StaticOpenSslLinking=' \
+        && pass_ "T4 explicit false disables StaticOpenSslLinking despite a stale Dir" \
+        || fail_ "T4 explicit false did not disable StaticOpenSslLinking (got: $(props | tr '\n' ' '))"
+fi
+# Dir + archive default missing: fail naming the direct archive and the override property.
+rm -f "$FIX/static/libSystem.Security.Cryptography.Native.OpenSsl.a"
+run_fix T4-missing-archive Dump -p:OpenHarmonyStaticOpenSsl=true -p:OpenHarmonyStaticOpenSslDir="$FIX/static"; rc=$?
+assert_rc 1 $rc "T4 a missing direct archive fails validation"
+assert_contains "T4 missing archive error names OpenHarmonyStaticCryptoArchive" "OpenHarmonyStaticCryptoArchive" "$WORK/T4-missing-archive.log"
+: > "$FIX/static/libSystem.Security.Cryptography.Native.OpenSsl.a"
 rm -f "$FIX/static/libssl.a"
 run_fix T4-missing Dump -p:OpenHarmonyStaticOpenSsl=true -p:OpenHarmonyStaticOpenSslDir="$FIX/static"; rc=$?
 assert_rc 1 $rc "T4 a missing libssl.a fails validation"

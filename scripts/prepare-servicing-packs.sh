@@ -17,6 +17,14 @@
 #   NEW_RUNTIME_VERSION    Microsoft.NETCore.App/AspNetCore version (default 11.0.1)
 #   OLD_SDK_PACK           source Sdk pack version (default 1.0.0)
 #   OLD_INTERNAL_PACK      source Ref/Runtime version (default 1.0.0-preview.32)
+#   RUNTIME_NUPKG          optional local Microsoft.NETCore.App.Runtime nupkg
+#   ASPNETCORE_NUPKG       optional local Microsoft.AspNetCore.App.Runtime nupkg
+#                          (both skip the GitHub release download for offline
+#                          validation builds)
+#   PREVIOUS_BUNDLE_URL / PREVIOUS_BUNDLE_SHA256
+#                          previous published bundle used to seed the ignored
+#                          prebuilt host library when the checkout lacks it
+#                          (default: workload-1.0.6)
 set -eu
 
 W="$(cd "$(dirname "$0")/.." && pwd)"
@@ -68,6 +76,43 @@ for name, rel in mapping.items():
     print(f'extracted {name} -> {rel}')
 PY
 
+# The repo does not track the prebuilt host library
+# (packs/**/hosts/**/*.so is ignored), so a bundle built from a clean checkout
+# would lose it and every HAP build would fail with
+# "Missing libopenharmonyhost.so in the platform SDK pack". Seed the source
+# Sdk pack from the previous published bundle before the versioned copy.
+HOST_SO="$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK/hosts/arm64-v8a/libopenharmonyhost.so"
+if [ ! -f "$HOST_SO" ]; then
+    PREV_URL="${PREVIOUS_BUNDLE_URL:-https://github.com/springmin/sdk-ohos/releases/download/workload-1.0.6/openharmony-workload-1.0.6.tar.gz}"
+    PREV_SHA="${PREVIOUS_BUNDLE_SHA256:-da143c97600701864ce835b39a5a6dabc79b56a5c38c59b8d107872416977398}"
+    PREV_TAR="$W/.previous-workload.tar.gz"
+    PREV_DIR="$W/.previous-workload"
+    if [ ! -f "$PREV_TAR" ]; then
+        log "fetching the previous workload bundle for the host library"
+        curl -fL --retry 3 --connect-timeout 20 -o "$PREV_TAR" "$PREV_URL" \
+            || die "failed to download $PREV_URL"
+    fi
+    echo "$PREV_SHA  $PREV_TAR" | sha256sum -c - >/dev/null \
+        || die "previous bundle sha256 mismatch: $PREV_TAR"
+    rm -rf "$PREV_DIR"
+    mkdir -p "$PREV_DIR"
+    tar -xzf "$PREV_TAR" -C "$PREV_DIR" || die "failed to extract $PREV_TAR"
+    PREV_NUPKG="$(find "$PREV_DIR" -name "Microsoft.OpenHarmony.Sdk.$OLD_SDK_PACK.nupkg" -print | head -1)"
+    [ -n "$PREV_NUPKG" ] || die "previous bundle has no Sdk $OLD_SDK_PACK pack"
+    python3 - "$PREV_NUPKG" "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" <<'PYSEED'
+import sys, zipfile
+src, dst = sys.argv[1:3]
+z = zipfile.ZipFile(src)
+names = [n for n in z.namelist() if n.startswith('hosts/')]
+if not names:
+    raise SystemExit(f'no hosts/ payload in {src}')
+for n in names:
+    z.extract(n, dst)
+print(f'seeded {len(names)} host file(s) from {src}')
+PYSEED
+fi
+[ -f "$HOST_SO" ] || die "missing $HOST_SO (run scripts/build-host.sh or set PREVIOUS_BUNDLE_URL)"
+
 [ -d "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" ] \
     || die "missing source Sdk pack: packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK"
 for api in 20.0 26.0; do
@@ -77,9 +122,13 @@ for api in 20.0 26.0; do
         || die "missing source Runtime pack: packs/Microsoft.OpenHarmony.Runtime.$api.openharmony-arm64/$OLD_INTERNAL_PACK"
 done
 
-log "copying Sdk pack $OLD_SDK_PACK -> $NEW_SDK_PACK"
-rm -rf "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
-cp -a "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
+if [ "$OLD_SDK_PACK" = "$NEW_SDK_PACK" ]; then
+    log "keeping Sdk pack $NEW_SDK_PACK"
+else
+    log "copying Sdk pack $OLD_SDK_PACK -> $NEW_SDK_PACK"
+    rm -rf "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
+    cp -a "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
+fi
 
 for api in 20.0 26.0; do
     if [ "$OLD_INTERNAL_PACK" = "$NEW_INTERNAL_PACK" ]; then
@@ -101,12 +150,27 @@ done
 # runtime/aspnetcore releases and lay them out as packs/<id>/<version>.
 fetch_bcl_pack() { # <repo> <pack-id>
     repo="$1"; id="$2"
-    url="https://github.com/springmin/$repo/releases/download/v${NEW_RUNTIME_VERSION}-openharmony/${id}.${NEW_RUNTIME_VERSION}.nupkg"
+    case "$repo" in
+        runtime-ohos)    tag="${RUNTIME_RELEASE_TAG:-v${NEW_RUNTIME_VERSION}-openharmony}" ;;
+        aspnetcore-ohos) tag="${ASPNETCORE_RELEASE_TAG:-v${NEW_RUNTIME_VERSION}-openharmony}" ;;
+        *)               tag="v${NEW_RUNTIME_VERSION}-openharmony" ;;
+    esac
+    url="https://github.com/springmin/$repo/releases/download/$tag/${id}.${NEW_RUNTIME_VERSION}.nupkg"
     nupkg="$W/.feed/.$id.$NEW_RUNTIME_VERSION.nupkg"
-    log "fetching $id $NEW_RUNTIME_VERSION from $repo"
+    local_override=""
+    case "$repo" in
+        runtime-ohos) local_override="${RUNTIME_NUPKG:-}" ;;
+        aspnetcore-ohos) local_override="${ASPNETCORE_NUPKG:-}" ;;
+    esac
     mkdir -p "$W/.feed"
-    curl -fL --retry 3 --connect-timeout 20 -o "$nupkg" "$url" \
-        || die "failed to download $url"
+    if [ -n "$local_override" ]; then
+        log "using local $id $NEW_RUNTIME_VERSION: $local_override"
+        cp -f "$local_override" "$nupkg" || die "failed to copy $local_override"
+    else
+        log "fetching $id $NEW_RUNTIME_VERSION from $repo"
+        curl -fL --retry 3 --connect-timeout 20 -o "$nupkg" "$url" \
+            || die "failed to download $url"
+    fi
     rm -rf "$W/packs/$id/$NEW_RUNTIME_VERSION"
     mkdir -p "$W/packs/$id/$NEW_RUNTIME_VERSION"
     python3 - "$nupkg" "$W/packs/$id/$NEW_RUNTIME_VERSION" <<'PY'
@@ -125,16 +189,21 @@ root = pathlib.Path(sys.argv[1])
 old_internal, new_internal, new_runtime, new_aspnetcore_ref = sys.argv[2:6]
 platform = root / "targets" / "OpenHarmony.PlatformItems.targets"
 text = platform.read_text(encoding="utf-8")
-for old, new in [
-    (f'DefaultRuntimeFrameworkVersion="{old_internal}"', f'DefaultRuntimeFrameworkVersion="{new_internal}"'),
-    (f'LatestRuntimeFrameworkVersion="{old_internal}"', f'LatestRuntimeFrameworkVersion="{new_internal}"'),
-    (f'TargetingPackVersion="{old_internal}"', f'TargetingPackVersion="{new_internal}"'),
-    ('TargetingPackVersion="11.0.0"', f'TargetingPackVersion="{new_aspnetcore_ref}"'),
-    ('DefaultRuntimeFrameworkVersion="11.0.0"', f'DefaultRuntimeFrameworkVersion="{new_runtime}"'),
-    ('LatestRuntimeFrameworkVersion="11.0.0"', f'LatestRuntimeFrameworkVersion="{new_runtime}"'),
-]:
-    if text.count(old) == 0:
-        raise SystemExit(f"missing version token: {old}")
+# Idempotent: the source Sdk pack may already carry the target 11.0.x runtime
+# version (the 1.0.3 pack is already pinned to 11.0.2), so replace every known
+# servicing token and skip a no-op instead of failing on it.
+replacements = []
+for token in ("DefaultRuntimeFrameworkVersion", "LatestRuntimeFrameworkVersion"):
+    for old in ("11.0.0", "11.0.1", "11.0.2"):
+        replacements.append((f'{token}="{old}"', f'{token}="{new_runtime}"'))
+for old in ("11.0.0", "11.0.1", "11.0.2"):
+    replacements.append((f'TargetingPackVersion="{old}"', f'TargetingPackVersion="{new_aspnetcore_ref}"'))
+for token in ("DefaultRuntimeFrameworkVersion", "LatestRuntimeFrameworkVersion", "TargetingPackVersion"):
+    replacements.append((f'{token}="{old_internal}"', f'{token}="{new_internal}"'))
+
+for old, new in replacements:
+    if old == new:
+        continue
     text = text.replace(old, new)
 platform.write_text(text, encoding="utf-8")
 print(f"patched {platform}")
@@ -143,7 +212,7 @@ PY
 log "patching the workload manifest"
 python3 - "$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json" \
     "$NEW_WORKLOAD_VERSION" "$NEW_SDK_PACK" "$NEW_INTERNAL_PACK" "$NEW_RUNTIME_VERSION" <<'PY'
-import json, sys
+import json, os, sys
 path, workload_version, sdk_pack, internal_pack, runtime_version = sys.argv[1:6]
 with open(path, encoding="utf-8") as f:
     manifest = json.load(f)
@@ -165,6 +234,24 @@ with open(path, "w", encoding="utf-8") as f:
     json.dump(manifest, f, indent=2)
     f.write("\n")
 print(f"patched {path}")
+
+# Keep WorkloadDependencies.json's workload version in sync with the manifest.
+deps_path = path.replace("WorkloadManifest.json", "WorkloadDependencies.json")
+if os.path.isfile(deps_path):
+    with open(deps_path, encoding="utf-8") as f:
+        deps = json.load(f)
+    entry = deps.get("microsoft.net.sdk.openharmony", {})
+    if isinstance(entry.get("workload"), dict):
+        entry["workload"]["version"] = workload_version
+    with open(deps_path, "w", encoding="utf-8") as f:
+        json.dump(deps, f, indent=2)
+        f.write("\n")
+    print(f"patched {deps_path}")
 PY
+
+if [ -d "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK/targets" ]; then
+    log "regenerating BundledVersions from the updated manifest"
+    SDK_BAND="$BAND" sh "$W/scripts/generate-bundled-versions.sh"
+fi
 
 log "servicing pack layout ready"

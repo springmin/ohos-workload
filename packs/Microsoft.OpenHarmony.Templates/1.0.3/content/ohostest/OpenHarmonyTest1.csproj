@@ -12,7 +12,8 @@
     <OpenHarmonyBundleName>com.example.openHarmonyTest1</OpenHarmonyBundleName>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="xunit.v3" Version="3.0.0" />
-    <PackageReference Include="Microsoft.Testing.Platform" Version="1.7.3" />
+    <PackageReference Include="xunit.v3.extensibility.core" Version="3.2.2" />
+    <PackageReference Include="xunit.v3.assert" Version="3.2.2" />
+    <PackageReference Include="xunit.v3.runner.common" Version="3.2.2" />
   </ItemGroup>
 </Project>
