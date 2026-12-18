@@ -8,7 +8,7 @@
        Blazor asset staging.
        The inline comments below point at the matching section. Keep this file byte-identical
        across the preview.22/23/24 packs (test/maui-platform-verify PG2a). -->
-  <Import Project="$(MSBuildThisFileDirectory)OpenHarmony.ApiBands.props"
+  <Import Project="$(MSBuildThisFileDirectory)./OpenHarmony.ApiBands.props"
           Condition=" '$(_OpenHarmonyApiBandsImported)' != 'true' " />
   <PropertyGroup>
     <OpenHarmonyAppContextInitializer Condition=" '$(OpenHarmonyAppContextInitializer)' == '' ">true</OpenHarmonyAppContextInitializer>
