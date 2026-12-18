@@ -101,3 +101,5 @@ Exit conditions:
   artifact gate (`verify-sdk-artifact.sh`) passed. The preceding run
   `50193829502` reached the SDK stage and exposed the signed-ICU manifest drift
   (fixed in sdk-ohos by `sdk-icu-layout.py refresh-signed` after pre-signing).
+
+- Intermediate API support (2026-12-18): added `TargetPlatformVersion` 21.0-25.0 (supported range 20.0-26.0). API 20-22 map to the 20.0 platform pack band and ICU 72.1 (`OpenHarmony-v6.0.0.1-Release`); API 23+ map to the 26.0 platform pack band and ICU 74.2 (`OpenHarmony-v6.1-Release`). ICU/platform/HAP band checks now use the API 23 boundary instead of `TargetPlatformVersion == '20.0'`.

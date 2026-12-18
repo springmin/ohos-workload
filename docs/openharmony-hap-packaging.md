@@ -749,10 +749,12 @@ the zip. `_OpenHarmonyResetHapPublishOutputs` removes the publish directory just
 defaults follow the target framework; the numeric band encodes
 `<major><minor:02><patch:02><api:03>` (the concatenation's leading zeros are stripped):
 
-- `net11.0-openharmony20.0` -> platform 6.0.0 / API 20 -> min = target = 60000020 (Release); no
-  compileSdk fields (BMS then keeps its OpenHarmony default).
-- device band (every other TFM, e.g. `net11.0-openharmony26.0`) -> the profile the tester's 2in1
-  device family accepted (the floor raised to API 20 in LAUNCHER-IDENTITY, 2026-10-12):
+- `net11.0-openharmony20.0` through `net11.0-openharmony22.0` (API 20-22) -> platform 6.0 band:
+  min = target = 60000020 (Release); no compileSdk fields (BMS then keeps its OpenHarmony
+  default).
+- `net11.0-openharmony23.0` through `net11.0-openharmony26.0` (API 23+) -> the profile the
+  tester's 2in1 device family accepted (the floor raised to API 20 in LAUNCHER-IDENTITY,
+  2026-10-12):
   - min 60000020 (platform 6.0.0 / API 20 - the lowest value whose `minAPIVersion` makes
     restool emit the `RestoolV2` resources.index; below it the legacy V1 index is emitted, which
     a current device cannot load and which drops the app's label/icon)
@@ -763,8 +765,8 @@ defaults follow the target framework; the numeric band encodes
     profile used false)
 
 The compileSdk fields are emitted into `module.json` only when `OpenHarmonyCompileSdkType` is
-non-empty; the API 20 band leaves them empty so its `module.json` stays exactly as before (and BMS
-keeps `compileSdkType` OpenHarmony).
+non-empty; the API 20-22 band leaves them empty so its `module.json` keeps the OpenHarmony default
+(BMS keeps `compileSdkType` OpenHarmony).
 
 `minAPIVersion` is checked at install: it must be <= the device's `apiCompatibleVersion` or the
 install fails with bm 9568297 `ERR_APPEXECFWK_INSTALL_SDK_INCOMPATIBLE`. The tester device family
@@ -1822,8 +1824,9 @@ The unit/selftest gates are `src/OpenHarmonyHost/host_environment_test.c` and
 The runtime's `System.Globalization.Native` OpenHarmony backend loads the versioned device ICU
 libraries `libhmicuuc.z.so` / `libhmicui18n.z.so` (`RTLD_NOLOAD` first, then normal `dlopen`) and
 probes versioned symbols (`u_strlen_72`, `u_strlen_74`, ...). `OpenHarmony.Icu.targets` selects the
-asset band from the target API: API 20.0 uses `OpenHarmony-v6.0.0.1-Release` (`icudt72l.dat`,
-ICU 72.1); other supported bands use `OpenHarmony-v6.1-Release` (`icudt74l.dat`, ICU 74.2). The
+asset band from the target API at the API 23 boundary: API 11-22 (supported API 20-22) uses
+`OpenHarmony-v6.0.0.1-Release` (`icudt72l.dat`, ICU 72.1); API 23+ uses
+`OpenHarmony-v6.1-Release` (`icudt74l.dat`, ICU 74.2). The
 assets are materialized by `scripts/sync-icu-assets.sh` against tracked manifests and the
 `OpenHarmonyStageIcuAssets` task checks SHA-256, size and ELF class/machine before staging the
 libraries into `libs/<abi>/` (covered by HAP code signing) and the data file into
@@ -1837,8 +1840,8 @@ signed ICU 72.1 and 74.2 assets on device.
 
 - `OpenHarmony.MinApi.targets` normalizes `SupportedOSPlatformVersion` (`20` -> `20.0`), derives
   `OpenHarmonyMinApiLevel` and `TargetPlatformMinVersion`, and validates the supported version
-  range, target platform version, `OpenHarmonyMinApiVersion` floor/target relationship and
-  and also runs during design-time builds.
+  range (`20.0` through `26.0`), target platform version, `OpenHarmonyMinApiVersion`
+  floor/target relationship and also runs during design-time builds.
 - `OpenHarmony.BuildContracts.targets` propagates `RuntimeIdentifierGraphPath` into NuGet restore
   graph calls, isolates application-only runtime properties from `ProjectReference` builds via
   `GlobalPropertiesToRemove`/`UndefineProperties`, resolves the NuGet packages root in the order
