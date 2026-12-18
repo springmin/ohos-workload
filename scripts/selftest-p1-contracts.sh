@@ -352,6 +352,25 @@ PYHAP
     if [ "$RC" -eq 0 ] && [ -f "$HAPFIX/bin/e2e/openharmony-arm64/hapfix-unsigned.hap" ]; then
         pass_ "M5 full HAP fixture stages, validates and packs"
         grep -qF 'HAP stage validation OK' "$WORK/M5-pack.log" && pass_ "M5 validation task ran and reported OK" || fail_ "M5 validation task did not report OK"
+        if python3 - "$HAPFIX/bin/e2e/openharmony-arm64/hapfix-unsigned.hap" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    names = z.namelist()
+required = {
+    "libs/arm64-v8a/libhmicuuc.z.so",
+    "libs/arm64-v8a/libhmicui18n.z.so",
+    "resources/rawfile/icu/icudt74l.dat",
+    "libs/arm64-v8a/.dotnet-payload.json",
+}
+missing = sorted(required - set(names))
+if missing:
+    raise SystemExit("missing staged entries: %r" % missing)
+PY
+        then
+            pass_ "M5 packed HAP carries both ICU libraries, data icudt74l.dat and the payload marker"
+        else
+            fail_ "M5 packed HAP is missing ICU assets or the payload marker"
+        fi
         [ -f "$HAPFIX/ownership.json" ] && pass_ "M5 ownership manifest was written" || fail_ "M5 ownership manifest missing"
         # Clean removes unmodified SDK-owned files and leaves a modified one.
         printf 'user edit' >> "$HAPFIX/stage/module.json"
