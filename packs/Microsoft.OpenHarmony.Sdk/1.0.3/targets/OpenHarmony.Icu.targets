@@ -9,7 +9,11 @@
     <OpenHarmonyIcuEnabled Condition=" '$(OpenHarmonyIcuEnabled)' == '' ">true</OpenHarmonyIcuEnabled>
     <OpenHarmonyIcuExpected Condition=" '$(OpenHarmonyIcuEnabled)' == 'true' and '$(InvariantGlobalization)' != 'true' ">true</OpenHarmonyIcuExpected>
     <OpenHarmonyIcuExpected Condition=" '$(OpenHarmonyIcuExpected)' == '' ">false</OpenHarmonyIcuExpected>
-    <OpenHarmonyIcuRelease Condition=" '$(OpenHarmonyIcuRelease)' == '' and '$(TargetPlatformVersion)' == '20.0' ">OpenHarmony-v6.0.0.1-Release</OpenHarmonyIcuRelease>
+    <!-- ICU major-version boundary: API 11-22 (supported API 20-22) uses ICU 72.1; API 23+ uses ICU 74.2. -->
+    <_OpenHarmonyIcuTargetApiLevel Condition=" '$(TargetPlatformVersion)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(TargetPlatformVersion)', '^[0-9]+(\.[0-9]+)?$')) ">$([System.Text.RegularExpressions.Regex]::Match('$(TargetPlatformVersion)', '^[0-9]+').Value)</_OpenHarmonyIcuTargetApiLevel>
+    <_OpenHarmonyIcuUses72 Condition=" '$(_OpenHarmonyIcuTargetApiLevel)' != '' and $(_OpenHarmonyIcuTargetApiLevel) &lt; 23 ">true</_OpenHarmonyIcuUses72>
+    <_OpenHarmonyIcuUses72 Condition=" '$(_OpenHarmonyIcuUses72)' == '' ">false</_OpenHarmonyIcuUses72>
+    <OpenHarmonyIcuRelease Condition=" '$(OpenHarmonyIcuRelease)' == '' and '$(_OpenHarmonyIcuUses72)' == 'true' ">OpenHarmony-v6.0.0.1-Release</OpenHarmonyIcuRelease>
     <OpenHarmonyIcuRelease Condition=" '$(OpenHarmonyIcuRelease)' == '' ">OpenHarmony-v6.1-Release</OpenHarmonyIcuRelease>
     <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' != '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OpenHarmonyIcuAssetDir)'))</_OpenHarmonyIcuAssetDir>
     <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' == '' ">$(_OpenHarmonySdkPackDir)icu/$(OpenHarmonyIcuRelease)/</_OpenHarmonyIcuAssetDir>
@@ -20,10 +24,10 @@
   <Target Name="_OpenHarmonyStageIcu"
           DependsOnTargets="_OpenHarmonyResolveHapStageDir"
           Condition=" '$(OpenHarmonyHapPackage)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(OpenHarmonyIcuEnabled)' == 'true' and '$(InvariantGlobalization)' != 'true' ">
-    <Error Condition=" '$(TargetPlatformVersion)' == '20.0' and '$(OpenHarmonyIcuRelease)' != 'OpenHarmony-v6.0.0.1-Release' "
-           Text="OpenHarmony API 20.0 requires the ICU 72.1 asset band (OpenHarmony-v6.0.0.1-Release), got '$(OpenHarmonyIcuRelease)'." />
-    <Error Condition=" '$(TargetPlatformVersion)' != '20.0' and '$(OpenHarmonyIcuRelease)' == 'OpenHarmony-v6.0.0.1-Release' "
-           Text="OpenHarmony API $(TargetPlatformVersion) requires the ICU 74.2 asset band (OpenHarmony-v6.1-Release), not '$(OpenHarmonyIcuRelease)'." />
+    <Error Condition=" '$(_OpenHarmonyIcuUses72)' == 'true' and '$(OpenHarmonyIcuRelease)' != 'OpenHarmony-v6.0.0.1-Release' "
+           Text="OpenHarmony API $(TargetPlatformVersion) is below API 23 and requires the ICU 72.1 asset band (OpenHarmony-v6.0.0.1-Release), got '$(OpenHarmonyIcuRelease)'." />
+    <Error Condition=" '$(_OpenHarmonyIcuUses72)' != 'true' and '$(TargetPlatformVersion)' != '' and '$(OpenHarmonyIcuRelease)' == 'OpenHarmony-v6.0.0.1-Release' "
+           Text="OpenHarmony API $(TargetPlatformVersion) is API 23+ and requires the ICU 74.2 asset band (OpenHarmony-v6.1-Release), not '$(OpenHarmonyIcuRelease)'." />
     <Error Condition=" !Exists('$(_OpenHarmonyIcuAssetDir)manifest.txt') "
            Text="OpenHarmony ICU assets for $(OpenHarmonyIcuRelease) are missing under $(_OpenHarmonyIcuAssetDir). Run scripts/sync-icu-assets.sh to materialize and verify them, set OpenHarmonyIcuAssetDir to a directory containing manifest.txt + libhmicuuc.z.so + libhmicui18n.z.so + icudt*.dat, or opt out explicitly with -p:InvariantGlobalization=true (not recommended; loses full globalization)." />
     <OpenHarmonyStageIcuAssets ManifestPath="$(_OpenHarmonyIcuAssetDir)manifest.txt"
