@@ -7104,6 +7104,21 @@ struct Index {
   // events). host.setAppContext replaces the stored snapshot and re-emits it through that
   // same surface notification path; called once the surface is ready, this closes the chain.
   // Guarded: a host library without the export (or a failed publish) degrades to no-op.
+  private shellLocale(context: common.UIAbilityContext): string {
+    try {
+      const locale = context.resourceManager.getConfigurationSync().locale;
+      if (locale !== undefined && locale !== null) {
+        const value: string = locale.toString();
+        if (value.length > 0) {
+          return value;
+        }
+      }
+    } catch (localeError) {
+      this.logWarn(`[maui] locale unavailable: ${(localeError as Error).message}`);
+    }
+    return 'en-US';
+  }
+
   private publishAppContext(): void {
     try {
       if (typeof host !== 'undefined' && typeof host.setAppContext !== 'function') {
@@ -7121,6 +7136,8 @@ struct Index {
         appDir: this.resolvePayloadDir(context),
         filesDir: context.filesDir,
         cacheDir: context.cacheDir,
+        tempDir: context.tempDir,
+        locale: this.shellLocale(context),
         bundleName: context.abilityInfo.bundleName,
         abilityName: context.abilityInfo.name,
         nodeContent: 0,

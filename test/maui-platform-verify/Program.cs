@@ -9848,7 +9848,8 @@ if (!a7NapiOk)
 // the handle is published; every failure path before that runs OhosHostEndLaunch(), including
 // the payload-in-libs app_dir resolution failure and the NativeAOT bridged route's launch-state
 // allocation (R2-SHELL-EXT). The expected count follows the AOT route's presence: six calls on
-// a JIT-only source, seven once the route landed; all before the publish. The same pin keeps
+// a JIT-only source, seven once the route landed, eight after the sandbox environment-policy
+// failure path was added; all before the publish. The same pin keeps
 // the route itself covered: start_app probes what <app_dir>/lib<stem>.so contains (dlopen +
 // openharmony_app_main), logs the aot=0|1 decision in both log forms, falls back to the hostfxr
 // route on a missing library/symbol/allocation and runs the resolved export through the
@@ -9864,7 +9865,7 @@ int a7EndLaunchCalls = CountOccurrences(cSource, "OhosHostEndLaunch();");
 // checked exactly.
 bool a7AotRoute = cSource?.Contains("static int OhosAotLaunchRun(void* arg)") == true &&
     cSource.Contains("handle->run_app = OhosAotLaunchRun;");
-int a7ExpectedEndLaunchCalls = a7AotRoute ? 7 : 6;
+int a7ExpectedEndLaunchCalls = a7AotRoute ? 8 : 7;
 bool a7AotProbe = cSource?.Contains("OhosHostBuildAotPayload(app_assembly_path, 0, NULL)") == true &&
     cSource.Contains("dlsym(aot_lib, \"openharmony_app_main\")") &&
     cSource.Contains("\"aot=0, falling back to the hostfxr route\"") &&
