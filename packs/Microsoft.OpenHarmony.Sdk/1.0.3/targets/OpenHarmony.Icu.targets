@@ -5,7 +5,8 @@
        them. The matching icudt*.dat file goes into resources/rawfile/icu and is extracted to
        filesDir/icu by the ArkTS shell; the native host exports ICU_DATA before startup.
        InvariantGlobalization=true (or OpenHarmonyIcuEnabled=false) is the explicit opt-out. -->
-  <Import Project="$(MSBuildThisFileDirectory)OpenHarmony.ApiBands.props" />
+  <Import Project="$(MSBuildThisFileDirectory)OpenHarmony.ApiBands.props"
+          Condition=" '$(_OpenHarmonyApiBandsImported)' != 'true' " />
   <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
     <OpenHarmonyIcuEnabled Condition=" '$(OpenHarmonyIcuEnabled)' == '' ">true</OpenHarmonyIcuEnabled>
     <OpenHarmonyIcuExpected Condition=" '$(OpenHarmonyIcuEnabled)' == 'true' and '$(InvariantGlobalization)' != 'true' ">true</OpenHarmonyIcuExpected>
@@ -17,7 +18,7 @@
     <_OpenHarmonyIcuBand Condition=" '$(_OpenHarmonyIcuBand)' == '' ">74</_OpenHarmonyIcuBand>
     <_OpenHarmonyIcuExpectedRelease Condition=" '$(_OpenHarmonyIcuBand)' == '72' ">OpenHarmony-v6.0.0.1-Release</_OpenHarmonyIcuExpectedRelease>
     <_OpenHarmonyIcuExpectedRelease Condition=" '$(_OpenHarmonyIcuExpectedRelease)' == '' ">OpenHarmony-v6.1-Release</_OpenHarmonyIcuExpectedRelease>
-    <OpenHarmonyIcuRelease Condition=" '$(OpenHarmonyIcuRelease)' == '' ">$(OpenHarmonyIcuExpectedRelease)</OpenHarmonyIcuRelease>
+    <OpenHarmonyIcuRelease Condition=" '$(OpenHarmonyIcuRelease)' == '' ">$(_OpenHarmonyIcuExpectedRelease)</OpenHarmonyIcuRelease>
     <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' != '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OpenHarmonyIcuAssetDir)'))</_OpenHarmonyIcuAssetDir>
     <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' == '' ">$(_OpenHarmonySdkPackDir)icu/$(OpenHarmonyIcuRelease)/</_OpenHarmonyIcuAssetDir>
   </PropertyGroup>
