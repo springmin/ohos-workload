@@ -84,6 +84,54 @@ assert_rc 1 $? "M1 DesignTimeBuild still rejects an invalid minimum API"
 assert_contains "M1 DesignTimeBuild error names the version" "OpenHarmonyMinApiVersion" "$WORK/M1-design.log"
 
 # --------------------------------------------------------------------------------------
+section "M1b API 20-26 support and API 23 ICU/platform band boundary"
+BAND_FIX="$WORK/apiband"; mkdir -p "$BAND_FIX"
+cat > "$BAND_FIX/probe.proj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetPlatformIdentifier>openharmony</TargetPlatformIdentifier>
+    <TargetPlatformVersion>\$(ApiVersion)</TargetPlatformVersion>
+    <TargetFramework>net11.0-openharmony\$(ApiVersion)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <MicrosoftNETBuildTasksAssembly>\$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll</MicrosoftNETBuildTasksAssembly>
+  </PropertyGroup>
+  <Import Project="$PACK/Sdk/Sdk.targets" />
+  <Target Name="ListPlatforms">
+    <WriteLinesToFile File="\$(ProbeOut)" Overwrite="true" Lines="@(SdkSupportedTargetPlatformVersion->'SUPPORTED=%(Identity)')" />
+  </Target>
+</Project>
+EOF
+( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -t:ListPlatforms -nologo -v:q -p:ApiVersion=26.0 -p:ProbeOut="$WORK/M1b-supported.txt" ) > "$WORK/M1b-supported.log" 2>&1
+assert_rc 0 $? "M1b supported TargetPlatformVersion probe evaluates"
+for api in 20.0 21.0 22.0 23.0 24.0 25.0 26.0; do
+    assert_contains "M1b supports TargetPlatformVersion $api" "SUPPORTED=$api" "$WORK/M1b-supported.txt"
+done
+for spec in 20.0:72 21.0:72 22.0:72 23.0:74 24.0:74 25.0:74 26.0:74; do
+    api=${spec%%:*}; want=${spec##*:}
+    out="$WORK/M1b-api-$api.json"
+    ( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -nologo -v:q -p:ApiVersion="$api" \
+        -getProperty:OpenHarmonyIcuRelease,OpenHarmonyPlatformRefPackId,OpenHarmonyPlatformRuntimePackId,OpenHarmonyPlatformRefVersion,OpenHarmonyPlatformRuntimeVersion,OpenHarmonyTargetApiVersion,OpenHarmonyCompileSdkType,OpenHarmonyCompileSdkVersion ) > "$out" 2>&1
+    assert_rc 0 $? "M1b API $api evaluates"
+    if [ "$want" = "72" ]; then
+        assert_contains "M1b API $api selects ICU 72.1" '"OpenHarmonyIcuRelease": "OpenHarmony-v6.0.0.1-Release"' "$out"
+        assert_contains "M1b API $api uses Ref.20.0 pack" '"OpenHarmonyPlatformRefPackId": "Microsoft.OpenHarmony.Ref.20.0"' "$out"
+        assert_contains "M1b API $api uses Runtime.20.0 pack" '"OpenHarmonyPlatformRuntimePackId": "Microsoft.OpenHarmony.Runtime.20.0"' "$out"
+        assert_contains "M1b API $api keeps the legacy target API" '"OpenHarmonyTargetApiVersion": "60000020"' "$out"
+    else
+        assert_contains "M1b API $api selects ICU 74.2" '"OpenHarmonyIcuRelease": "OpenHarmony-v6.1-Release"' "$out"
+        assert_contains "M1b API $api uses Ref.26.0 pack" '"OpenHarmonyPlatformRefPackId": "Microsoft.OpenHarmony.Ref.26.0"' "$out"
+        assert_contains "M1b API $api uses Runtime.26.0 pack" '"OpenHarmonyPlatformRuntimePackId": "Microsoft.OpenHarmony.Runtime.26.0"' "$out"
+        assert_contains "M1b API $api uses the device target API" '"OpenHarmonyTargetApiVersion": "60101024"' "$out"
+    fi
+done
+( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyStageIcu -nologo -v:q -p:ApiVersion=22.0 -p:OpenHarmonyHapPackage=true -p:OpenHarmonyHapStageDir=stage/ -p:OpenHarmonyIcuRelease=OpenHarmony-v6.1-Release ) > "$WORK/M1b-bad22.log" 2>&1
+assert_rc 1 $? "M1b API 22 rejects the ICU 74.2 release"
+assert_contains "M1b API below 23 error names the ICU 72.1 band" "below API 23" "$WORK/M1b-bad22.log"
+( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyStageIcu -nologo -v:q -p:ApiVersion=23.0 -p:OpenHarmonyHapPackage=true -p:OpenHarmonyHapStageDir=stage/ -p:OpenHarmonyIcuRelease=OpenHarmony-v6.0.0.1-Release ) > "$WORK/M1b-bad23.log" 2>&1
+assert_rc 1 $? "M1b API 23 rejects the ICU 72.1 release"
+assert_contains "M1b API 23+ error names the ICU 74.2 band" "API 23+" "$WORK/M1b-bad23.log"
+
+# --------------------------------------------------------------------------------------
 section "M2 restore / ILLink / ProjectReference / NuGet contracts"
 BUILD_FIX="$WORK/buildcontracts"; mkdir -p "$BUILD_FIX"
 cat > "$BUILD_FIX/probe.proj" <<EOF
