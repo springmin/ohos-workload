@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>Microsoft.OpenHarmony.TestHost.Device</AssemblyName>
+    <RootNamespace>Microsoft.OpenHarmony.TestHost</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Microsoft.OpenHarmony.Testing.Protocol/Microsoft.OpenHarmony.Testing.Protocol.csproj" />
+  </ItemGroup>
+</Project>

@@ -21,6 +21,21 @@ runtime/sdk generic code (dotnet/sdk#56732/#56733; NativeAOT gate dotnet/runtime
   26, validating that the HAP carries only the manifest-staged ICU libraries/data and asserting
   full culture/date/number/currency/casing/normalization/IDN output plus host
   `invariant=0 icu=1 data=app`.
+- `WorkloadDependencies.json` keeps the toolchain-specific `ohossdk` dependency key (custom
+  dependency keys are the schema extension point, like `androidsdk`/`jdk` or `sdk`/`xcode`;
+  `sdk` is not reserved). `scripts/selftest-p1-contracts.sh` pins the `workload.version` to the
+  manifest, requires `ohossdk.version`/`recommendedVersion`, rejects `description` and verifies
+  the key stays `ohossdk`. StaticOpenSSL validation now maps `OpenHarmonyStaticCryptoArchive`
+  independently of `OpenHarmonyStaticOpenSslDir`, reports the missing Dir/archive separately, and
+  honors an explicit `OpenHarmonyStaticOpenSsl=false` over stale paths.
+- MTP device test host implemented (`src/Microsoft.OpenHarmony.Testing.Protocol`,
+  `src/Microsoft.OpenHarmony.TestHost.Device`, `src/Microsoft.OpenHarmony.Testing.Xunit.V3`,
+  updated `src/Microsoft.OpenHarmony.TestHost`, `OpenHarmony.Testing.targets`, generated device
+  entry point template): device-side loopback TCP server + xunit-v3 adapter, host-side MTP
+  framework bridge over `hdc fport`, API/arch validation, lease, install/start/cleanup and a real
+  `dotnet test` run on the API 26 device (`total: 2, succeeded: 2`). xunit-v2 device adapter is
+  not shipped (rejected with an actionable error); device test port fixed at 27183; the test HAP
+  still requires a prior `dotnet publish` (manifest written after publish).
 
 Exit conditions:
 - Move the workload packs/feed to OpenHarmony organization ownership when published there.

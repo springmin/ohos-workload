@@ -2,11 +2,15 @@ name: ohos-workload-bundle
 
 # Build the versioned OpenHarmony workload bundle on a Linux runner. The pack
 # layout is prepared from the GA 1.0.0 layout (stable internal packs 1.0.0),
-# copying the repo's Sdk pack 1.0.3 -> 1.0.4 and pinning runtime/aspnetcore
-# 11.0.2, then packed with scripts/pack-workload-bundle.sh. Manual dispatch
-# only; pass a release_tag to publish the tarball + SHA256SUMS to a GitHub
-# release. The SDK installer consumes the bundle from the sdk-ohos release
-# workload-<version>; mirror the asset there for install-dotnet-ohos.sh.
+# copying the repo's Sdk pack 1.0.3 -> 1.0.4 and pinning the requested
+# runtime/aspnetcore version, then packed with scripts/pack-workload-bundle.sh.
+# ICU binaries/data are not tracked in git; the workflow downloads the pinned
+# ICU asset tarball, verifies its SHA-256 and materializes it before packing
+# (pack-workload-bundle.sh also fails closed when the assets are absent).
+# Manual dispatch only; pass a release_tag to publish the tarball + SHA256SUMS
+# to a GitHub release. The SDK installer consumes the bundle from the sdk-ohos
+# release workload-<version>; the mirror step below copies it there when the
+# OHOS_RELEASE_TOKEN secret is configured.
 on:
   workflow_dispatch:
     inputs:
@@ -42,6 +46,14 @@ on:
         description: aspnetcore-ohos release tag (empty = v<runtime_version>-openharmony)
         required: false
         default: ''
+      icu_asset_url:
+        description: ICU asset tarball (OpenHarmony-v6.0.0.1-Release/ + OpenHarmony-v6.1-Release/)
+        required: false
+        default: 'https://github.com/springmin/sdk-ohos/releases/download/workload-icu-assets-1/ohos-icu-assets.tar.gz'
+      icu_asset_sha256:
+        description: sha256 pin for icu_asset_url
+        required: false
+        default: '68587edf23be342038698cb37aa7b76216e5869e43b51fc6d980b3498b4d8836'
 
 permissions:
   contents: write
@@ -67,6 +79,25 @@ jobs:
           RUNTIME_RELEASE_TAG: ${{ inputs.runtime_release_tag }}
           ASPNETCORE_RELEASE_TAG: ${{ inputs.aspnetcore_release_tag }}
         run: sh scripts/prepare-servicing-packs.sh
+
+      - name: Materialize ICU assets
+        env:
+          ICU_ASSET_URL: ${{ inputs.icu_asset_url }}
+          ICU_ASSET_SHA256: ${{ inputs.icu_asset_sha256 }}
+        run: |
+          set -euo pipefail
+          [ -n "$ICU_ASSET_URL" ] && [ -n "$ICU_ASSET_SHA256" ] || {
+            echo "::error::icu_asset_url and icu_asset_sha256 are required"
+            exit 1
+          }
+          icu_tar="$RUNNER_TEMP/ohos-icu-assets.tar.gz"
+          icu_dir="$RUNNER_TEMP/ohos-icu-assets"
+          curl -fsSL --retry 3 --connect-timeout 20 -o "$icu_tar" "$ICU_ASSET_URL"
+          echo "$ICU_ASSET_SHA256  $icu_tar" | sha256sum -c -
+          rm -rf "$icu_dir"
+          mkdir -p "$icu_dir"
+          tar -xzf "$icu_tar" -C "$icu_dir"
+          ICU_ASSET_ROOT="$icu_dir" sh scripts/sync-icu-assets.sh
 
       - name: Build the workload bundle
         run: sh scripts/pack-workload-bundle.sh dist
@@ -98,4 +129,22 @@ jobs:
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "$title" --notes "$notes"
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
+            dist/openharmony-workload-*.tar.gz dist/SHA256SUMS --clobber
+
+      - name: Mirror the bundle to sdk-ohos
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.OHOS_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::warning::OHOS_RELEASE_TOKEN is not configured; skipping the sdk-ohos mirror"
+            exit 0
+          fi
+          tag="${{ inputs.release_tag }}"
+          title="OpenHarmony platform workload ${{ inputs.workload_version }}"
+          notes="Workload bundle ${{ inputs.workload_version }} mirrored from ohos-workload run ${{ github.run_id }} (Sdk pack ${{ inputs.sdk_pack_version }}, runtime/aspnetcore ${{ inputs.runtime_version }})."
+          gh release view "$tag" --repo springmin/sdk-ohos >/dev/null 2>&1 || \
+            gh release create "$tag" --repo springmin/sdk-ohos --title "$title" --notes "$notes"
+          gh release upload "$tag" --repo springmin/sdk-ohos \
             dist/openharmony-workload-*.tar.gz dist/SHA256SUMS --clobber

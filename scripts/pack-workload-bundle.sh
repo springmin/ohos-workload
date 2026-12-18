@@ -14,9 +14,19 @@ warn() { printf '[%s] WARN: %s\n' "$(date '+%H:%M:%S')" "$*" >&2; }
 W="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$W/dist}"
 BAND="${SDK_BAND:-11.0.100}"
-VER="$(python3 -c "import json;print(json.load(open('$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json'))['version'])")"
+MANIFEST="$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json"
+VER="$(python3 -c "import json;print(json.load(open('$MANIFEST'))['version'])")"
+SDKVER="$(python3 -c "import json;print(json.load(open('$MANIFEST'))['packs']['Microsoft.OpenHarmony.Sdk']['version'])")"
 NAME="openharmony-workload-$VER"
 STAGE="$OUT/$NAME"
+
+# ICU binaries/data are untracked in git. Fail closed instead of emitting a bundle whose Sdk
+# pack only carries the manifest.txt files: the SDK tarball gate rejects such a bundle.
+log "== verifying materialized ICU assets (Sdk pack $SDKVER) =="
+sh "$W/scripts/sync-icu-assets.sh" --check || {
+    echo "pack-workload-bundle: ICU assets for Sdk pack $SDKVER are missing or stale; run scripts/sync-icu-assets.sh with ICU_ASSET_ROOT=<assets> before packing" >&2
+    exit 1
+}
 
 log "== packing the workload feed =="
 sh "$W/scripts/pack-local-workload.sh" "$W/.feed"
