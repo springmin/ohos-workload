@@ -21,13 +21,15 @@ runtime/sdk generic code (dotnet/sdk#56732/#56733; NativeAOT gate dotnet/runtime
   26, validating that the HAP carries only the manifest-staged ICU libraries/data and asserting
   full culture/date/number/currency/casing/normalization/IDN output plus host
   `invariant=0 icu=1 data=app`.
-- `WorkloadDependencies.json` keeps the toolchain-specific `ohossdk` dependency key (custom
-  dependency keys are the schema extension point, like `androidsdk`/`jdk` or `sdk`/`xcode`;
-  `sdk` is not reserved). `scripts/selftest-p1-contracts.sh` pins the `workload.version` to the
-  manifest, requires `ohossdk.version`/`recommendedVersion`, rejects `description` and verifies
-  the key stays `ohossdk`. StaticOpenSSL validation now maps `OpenHarmonyStaticCryptoArchive`
-  independently of `OpenHarmonyStaticOpenSslDir`, reports the missing Dir/archive separately, and
-  honors an explicit `OpenHarmonyStaticOpenSsl=false` over stale paths.
+- `WorkloadDependencies.json` uses the toolchain dependency key `openharmonysdk` (renamed from
+  `ohossdk` to follow the full `OpenHarmony` platform identity and the upstream `androidsdk`
+  naming precedent; published bundles `workload-1.0.14`/`1.0.15` keep the historical key in their
+  immutable tarballs). `scripts/selftest-p1-contracts.sh` pins the `workload.version` to the
+  manifest, requires `openharmonysdk.version`/`recommendedVersion`, rejects `description`, rejects
+  the old `ohossdk` key and verifies the key stays `openharmonysdk`. StaticOpenSSL validation now
+  maps `OpenHarmonyStaticCryptoArchive` independently of `OpenHarmonyStaticOpenSslDir`, reports
+  the missing Dir/archive separately, and honors an explicit `OpenHarmonyStaticOpenSsl=false` over
+  stale paths.
 - MTP device test host implemented (`src/Microsoft.OpenHarmony.Testing.Protocol`,
   `src/Microsoft.OpenHarmony.TestHost.Device`, `src/Microsoft.OpenHarmony.Testing.Xunit.V3`,
   updated `src/Microsoft.OpenHarmony.TestHost`, `OpenHarmony.Testing.targets`, generated device
