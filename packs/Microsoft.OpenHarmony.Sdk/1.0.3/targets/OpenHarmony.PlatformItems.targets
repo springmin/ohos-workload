@@ -4,7 +4,7 @@
        pass, where every property is already final: an ItemGroup guarded by a marker that a second
        import sets would be skipped on the first import too. The import condition runs during
        import expansion, so the second import never reaches these items. -->
-  <Import Project="$(MSBuildThisFileDirectory)OpenHarmony.ApiBands.props"
+  <Import Project="$(MSBuildThisFileDirectory)./OpenHarmony.ApiBands.props"
           Condition=" '$(_OpenHarmonyApiBandsImported)' != 'true' " />
   <!-- Runtime packs are arm64-only by design: OpenHarmony devices are arm64-v8a, the released
        BCL pack is Microsoft.NETCore.App.Runtime.openharmony-arm64, and there is no
