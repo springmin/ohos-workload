@@ -231,16 +231,23 @@ for P in "$W"/packs/Microsoft.OpenHarmony.Sdk/*/; do
 done
 echo "   placed tools/Microsoft.OpenHarmony.Tasks.dll into every Microsoft.OpenHarmony.Sdk pack"
 
-echo "== 1e/2 test host proxy =="
+echo "== 1e/2 test host proxy + device test host =="
 "$DOTNET" build "$W/src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj" -c Release -v:q --nologo
+"$DOTNET" build "$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/Microsoft.OpenHarmony.Testing.Xunit.V3.csproj" -c Release -v:q --nologo
 TESTHOST="$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/net11.0"
+DEVICEHOST="$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/bin/Release/net11.0"
 P="$W/packs/Microsoft.OpenHarmony.Sdk/$VER"
-mkdir -p "$P/tools/testing"
-cp -f "$TESTHOST/Microsoft.OpenHarmony.TestHost.dll" "$P/tools/testing/"
-for _th in Microsoft.OpenHarmony.TestHost.runtimeconfig.json Microsoft.OpenHarmony.TestHost.deps.json; do
+mkdir -p "$P/tools/testing" "$P/tools/testing/device"
+for _th in Microsoft.OpenHarmony.TestHost.dll Microsoft.OpenHarmony.TestHost.runtimeconfig.json \
+           Microsoft.OpenHarmony.TestHost.deps.json Microsoft.OpenHarmony.Testing.Protocol.dll \
+           Microsoft.Testing.Platform.dll; do
   [ -f "$TESTHOST/$_th" ] && cp -f "$TESTHOST/$_th" "$P/tools/testing/"
 done
-echo "   placed tools/testing/Microsoft.OpenHarmony.TestHost.dll into Microsoft.OpenHarmony.Sdk/$VER"
+for _dh in Microsoft.OpenHarmony.TestHost.Device.dll Microsoft.OpenHarmony.Testing.Protocol.dll \
+           Microsoft.OpenHarmony.Testing.Xunit.V3.dll; do
+  cp -f "$DEVICEHOST/$_dh" "$P/tools/testing/device/"
+done
+echo "   placed tools/testing/Microsoft.OpenHarmony.TestHost.dll and tools/testing/device/ into Microsoft.OpenHarmony.Sdk/$VER"
 
 echo "== 2/2 BCL runtime pack =="
 if [ -f "$BCL/data/RuntimeList.xml" ]; then echo "   already laid out"; exit 0; fi

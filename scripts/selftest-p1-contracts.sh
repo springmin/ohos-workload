@@ -174,11 +174,15 @@ for band in ('11.0.100', '11.0.100-rc.1', '11.0.100-rc.3'):
     deps = d.get('microsoft.net.sdk.openharmony', {})
     if deps.get('workload', {}).get('alias') != ['openharmony']:
         errors.append(f'{band}: dependency workload alias missing')
+    if deps.get('workload', {}).get('version') != m.get('version'):
+        errors.append(f'{band}: dependency workload version does not match WorkloadManifest.json')
     ohos = deps.get('ohossdk', {})
     if not ohos.get('version') or not ohos.get('recommendedVersion'):
         errors.append(f'{band}: ohossdk dependency lacks version/recommendedVersion')
     if 'description' in ohos:
         errors.append(f'{band}: ohossdk uses undefined description field')
+    if 'sdk' in deps:
+        errors.append(f'{band}: unexpected sdk dependency key (the OpenHarmony SDK dependency is ohossdk)')
 tv = m_templates = None
 for band in ('11.0.100',):
     pass
@@ -264,6 +268,19 @@ assert_contains "M4 test module manifest path resolves" "openharmony-testmodule.
 ( cd "$TEST_FIX" && "$DOTNET" msbuild test.proj -t:_OpenHarmonyValidateTestExecution -nologo -v:q -p:OpenHarmonyTestFramework=nunit ) > "$WORK/M4-bad.log" 2>&1
 assert_rc 1 $? "M4 invalid test framework fails"
 assert_contains "M4 invalid framework error lists xunit/xunit-v3" "xunit or xunit-v3" "$WORK/M4-bad.log"
+( cd "$TEST_FIX" && "$DOTNET" msbuild test.proj -t:_OpenHarmonyValidateTestHostDevice -nologo -v:q -p:OpenHarmonyTestFramework=xunit ) > "$WORK/M4-xunit2.log" 2>&1
+assert_rc 1 $? "M4 device tests reject the unsupported xunit v2 adapter"
+assert_contains "M4 xunit v2 error points at xunit-v3" "use the xunit-v3 adapter" "$WORK/M4-xunit2.log"
+( cd "$TEST_FIX" && "$DOTNET" msbuild test.proj -t:_OpenHarmonyValidateTestHostDevice -nologo -v:q -p:OpenHarmonyTestDevicePort=27184 ) > "$WORK/M4-port.log" 2>&1
+assert_rc 1 $? "M4 device tests reject a non-default device port"
+assert_contains "M4 port error names the fixed port" "must be 27183" "$WORK/M4-port.log"
+if [ -f "$PACK/templates/OpenHarmonyTestDeviceEntryPoint.cs" ] &&
+    grep -qF 'OpenHarmonyTestHostEntry.Run' "$PACK/templates/OpenHarmonyTestDeviceEntryPoint.cs" &&
+    grep -qF '27183' "$PACK/templates/OpenHarmonyTestDeviceEntryPoint.cs"; then
+    pass_ "M4 device entry point template starts the device test host on port 27183"
+else
+    fail_ "M4 device entry point template is missing or does not start the device test host"
+fi
 TESTHOST="$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/net11.0/Microsoft.OpenHarmony.TestHost.dll"
 if [ ! -f "$TESTHOST" ]; then
     ( cd "$W" && "$DOTNET" build src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj -c Release -v:q --nologo ) > "$WORK/M4-build.log" 2>&1
@@ -275,10 +292,15 @@ JSON
     "$DOTNET" "$TESTHOST" --module "$WORK/testmodule.json" --check > "$WORK/M4-host-check.log" 2>&1
     assert_rc 0 $? "M4 test host validates a manifest with --check"
     assert_contains "M4 --check reports the manifest" "manifest OK" "$WORK/M4-host-check.log"
-    "$DOTNET" "$TESTHOST" --module "$WORK/testmodule.json" --hdc /bin/echo --dry-run > "$WORK/M4-host-dry.log" 2>&1
+    "$DOTNET" "$TESTHOST" --module "$WORK/testmodule.json" --hdc /bin/echo --device 127.0.0.1:44041 --dry-run > "$WORK/M4-host-dry.log" 2>&1
     assert_rc 0 $? "M4 test host --dry-run plans install/start"
     assert_contains "M4 --dry-run plans hdc install" "install -r /tmp/MyTests.hap" "$WORK/M4-host-dry.log"
     assert_contains "M4 --dry-run plans aa start" "shell aa start -a EntryAbility -b com.example.mytests" "$WORK/M4-host-dry.log"
+    assert_contains "M4 --dry-run plans the device test port forward" "fport tcp:<local> tcp:27183" "$WORK/M4-host-dry.log"
+    assert_contains "M4 --dry-run honors --device" "-t 127.0.0.1:44041" "$WORK/M4-host-dry.log"
+    sed 's/"protocolVersion":"1.0"/"protocolVersion":"2.0"/' "$WORK/testmodule.json" > "$WORK/testmodule-bad-proto.json"
+    "$DOTNET" "$TESTHOST" --module "$WORK/testmodule-bad-proto.json" --check > "$WORK/M4-host-badproto.log" 2>&1
+    assert_rc 2 $? "M4 --check rejects an unknown protocol version"
 else
     skip_ "M4 test host build failed (see $WORK/M4-build.log)"
 fi
