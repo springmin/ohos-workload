@@ -148,3 +148,13 @@ Exit conditions:
   shell/abc templates, the rebuilt host library (`b84f3180ca21...`), and the API 20-26 /
   API 23 ICU band support; `sdk-ohos` dev/r8 pins were refreshed and validated
   (`test-sdk-icu-assets.sh` 57/57, `test-clean-machine-plan.sh` OK).
+
+- Full-build validation (2026-12-18): `sdk-ohos` run `50229413714` on
+  `release/ohos-11.0.101-r8` (`runtime_ref=release/ohos-11.0.1`,
+  `aspnetcore_ref=release/ohos-11.0.1`, `skip_sdk=false`, `upload_release=false`) completed
+  **success** using the repacked `workload-1.0.15` pin
+  (`dffe64364074f5c8e65226e7052b8d634bbd995e698e4be87f4a782c61ecb113`). The OpenSSL runtime
+  check and SDK ICU/invariant artifact gate passed (`sdk-artifact: PASS`); artifact
+  `ohos-build-openharmony-arm64-50229413714` (528,358,256 bytes, SHA-256
+  `841f64e6393e7282f58154b974b7e1494a2284cac6449f05ceea4d3f788faf54`) was uploaded. The
+  earlier run `50200969199` had used the pre-repack 1.0.15 artifact.
