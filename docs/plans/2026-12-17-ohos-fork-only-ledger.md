@@ -103,3 +103,5 @@ Exit conditions:
   (fixed in sdk-ohos by `sdk-icu-layout.py refresh-signed` after pre-signing).
 
 - Intermediate API support (2026-12-18): added `TargetPlatformVersion` 21.0-25.0 (supported range 20.0-26.0). API 20-22 map to the 20.0 platform pack band and ICU 72.1 (`OpenHarmony-v6.0.0.1-Release`); API 23+ map to the 26.0 platform pack band and ICU 74.2 (`OpenHarmony-v6.1-Release`). ICU/platform/HAP band checks now use the API 23 boundary instead of `TargetPlatformVersion == '20.0'`.
+
+- Extensibility cleanup (2026-12-18): API-level parsing and the API 23 boundary moved to shared `targets/OpenHarmony.ApiBands.props`; ICU band selection is expressed as ordered `_OpenHarmonyIcuBand`/expected-release mapping, and the SDK shell profiles now scan `icu/*` / `icudt*.dat` generically. Added `docs/openharmony-api-icu-extension.md` as the maintenance checklist for future API/ICU upgrades.

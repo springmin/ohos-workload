@@ -8,6 +8,7 @@
        Blazor asset staging.
        The inline comments below point at the matching section. Keep this file byte-identical
        across the preview.22/23/24 packs (test/maui-platform-verify PG2a). -->
+  <Import Project="$(MSBuildThisFileDirectory)OpenHarmony.ApiBands.props" />
   <PropertyGroup>
     <OpenHarmonyAppContextInitializer Condition=" '$(OpenHarmonyAppContextInitializer)' == '' ">true</OpenHarmonyAppContextInitializer>
     <OpenHarmonyHapPackage Condition=" '$(OpenHarmonyHapPackage)' == '' ">false</OpenHarmonyHapPackage>
@@ -40,11 +41,9 @@
          and in-app lookups fail with 9001001). See "API band" and "Resource index" in the
          packaging doc. All values stay overridable; only a system older than platform 6.0.0
          needs the previous 50002014 value (and it is the only case that needs the V1 index). -->
-    <_OpenHarmonyHapTargetApiLevel Condition=" '$(TargetPlatformVersion)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(TargetPlatformVersion)', '^[0-9]+(\.[0-9]+)?$')) ">$([System.Text.RegularExpressions.Regex]::Match('$(TargetPlatformVersion)', '^[0-9]+').Value)</_OpenHarmonyHapTargetApiLevel>
-    <_OpenHarmonyHapApiBelow23 Condition=" '$(_OpenHarmonyHapTargetApiLevel)' != '' and $(_OpenHarmonyHapTargetApiLevel) &lt; 23 ">true</_OpenHarmonyHapApiBelow23>
-    <OpenHarmonyMinApiVersion Condition=" '$(OpenHarmonyMinApiVersion)' == '' and '$(_OpenHarmonyHapApiBelow23)' == 'true' ">60000020</OpenHarmonyMinApiVersion>
-    <OpenHarmonyTargetApiVersion Condition=" '$(OpenHarmonyTargetApiVersion)' == '' and '$(_OpenHarmonyHapApiBelow23)' == 'true' ">60000020</OpenHarmonyTargetApiVersion>
-    <OpenHarmonyApiReleaseType Condition=" '$(OpenHarmonyApiReleaseType)' == '' and '$(_OpenHarmonyHapApiBelow23)' == 'true' ">Release</OpenHarmonyApiReleaseType>
+    <OpenHarmonyMinApiVersion Condition=" '$(OpenHarmonyMinApiVersion)' == '' and '$(_OpenHarmonyApiBelow23)' == 'true' ">60000020</OpenHarmonyMinApiVersion>
+    <OpenHarmonyTargetApiVersion Condition=" '$(OpenHarmonyTargetApiVersion)' == '' and '$(_OpenHarmonyApiBelow23)' == 'true' ">60000020</OpenHarmonyTargetApiVersion>
+    <OpenHarmonyApiReleaseType Condition=" '$(OpenHarmonyApiReleaseType)' == '' and '$(_OpenHarmonyApiBelow23)' == 'true' ">Release</OpenHarmonyApiReleaseType>
     <OpenHarmonyMinApiVersion Condition=" '$(OpenHarmonyMinApiVersion)' == '' ">60000020</OpenHarmonyMinApiVersion>
     <OpenHarmonyTargetApiVersion Condition=" '$(OpenHarmonyTargetApiVersion)' == '' ">60101024</OpenHarmonyTargetApiVersion>
     <OpenHarmonyApiReleaseType Condition=" '$(OpenHarmonyApiReleaseType)' == '' ">Release</OpenHarmonyApiReleaseType>
@@ -52,8 +51,8 @@
          (the API 20-22 band keeps both empty on purpose; see the API band section in the packaging
          doc). The API 23+ band defaults to the tester's known-good HarmonyOS 6.0.2.130 identity.
          Both overridable. -->
-    <OpenHarmonyCompileSdkType Condition=" '$(OpenHarmonyCompileSdkType)' == '' and '$(_OpenHarmonyHapApiBelow23)' != 'true' ">HarmonyOS</OpenHarmonyCompileSdkType>
-    <OpenHarmonyCompileSdkVersion Condition=" '$(OpenHarmonyCompileSdkVersion)' == '' and '$(_OpenHarmonyHapApiBelow23)' != 'true' ">6.0.2.130</OpenHarmonyCompileSdkVersion>
+    <OpenHarmonyCompileSdkType Condition=" '$(OpenHarmonyCompileSdkType)' == '' and '$(_OpenHarmonyApiBelow23)' != 'true' ">HarmonyOS</OpenHarmonyCompileSdkType>
+    <OpenHarmonyCompileSdkVersion Condition=" '$(OpenHarmonyCompileSdkVersion)' == '' and '$(_OpenHarmonyApiBelow23)' != 'true' ">6.0.2.130</OpenHarmonyCompileSdkVersion>
     <OpenHarmonyHapDebug Condition=" '$(OpenHarmonyHapDebug)' == '' ">true</OpenHarmonyHapDebug>
     <OpenHarmonyAbi Condition=" '$(OpenHarmonyAbi)' == '' ">arm64-v8a</OpenHarmonyAbi>
     <!-- Feature-driven module.json requestPermissions (see "Feature permissions" in the
