@@ -123,7 +123,14 @@ public sealed class XunitV3OpenHarmonyTestAdapter : IOpenHarmonyTestAdapter
     }
 
     private XunitTestAssembly CreateTestAssembly()
-        => new(_assembly, configFileName: null, version: null, uniqueID: null);
+        => new(
+            _assembly,
+            configFilePath: null,
+            assemblyName: null,
+            assemblyPath: null,
+            targetFramework: null,
+            uniqueID: null,
+            version: null);
 
     private static Assembly LoadAssembly(string assemblyPath)
     {

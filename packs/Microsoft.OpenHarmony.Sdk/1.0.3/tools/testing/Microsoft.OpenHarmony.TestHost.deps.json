@@ -9,17 +9,17 @@
       "Microsoft.OpenHarmony.TestHost/1.0.0": {
         "dependencies": {
           "Microsoft.OpenHarmony.Testing.Protocol": "1.0.0",
-          "Microsoft.Testing.Platform": "2.0.2"
+          "Microsoft.Testing.Platform": "2.5.3"
         },
         "runtime": {
           "Microsoft.OpenHarmony.TestHost.dll": {}
         }
       },
-      "Microsoft.Testing.Platform/2.0.2": {
+      "Microsoft.Testing.Platform/2.5.3": {
         "runtime": {
           "lib/net9.0/Microsoft.Testing.Platform.dll": {
-            "assemblyVersion": "2.0.2.0",
-            "fileVersion": "2.0.225.56104",
+            "assemblyVersion": "2.5.3.0",
+            "fileVersion": "2.500.326.56110",
             "localPath": "Microsoft.Testing.Platform.dll"
           }
         },
@@ -94,12 +94,12 @@
       "serviceable": false,
       "sha512": ""
     },
-    "Microsoft.Testing.Platform/2.0.2": {
+    "Microsoft.Testing.Platform/2.5.3": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-43NCOTEENtdc9fmlzX9KHQR14AZEYek5r4jOJlWPhTyV1+aYAQYl4x773nYXU5TKxV6+rMuniJ7wcj9C9qrP1A==",
-      "path": "microsoft.testing.platform/2.0.2",
-      "hashPath": "microsoft.testing.platform.2.0.2.nupkg.sha512"
+      "sha512": "sha512-JG78yapjF3r3GUj5UWv3m6r4L5hhdusumlhSoO+bkUakMW4kAInn4q3ulnNy1tqNLiwfumFoukdd+NVGbC3A7g==",
+      "path": "microsoft.testing.platform/2.5.3",
+      "hashPath": "microsoft.testing.platform.2.5.3.nupkg.sha512"
     },
     "Microsoft.OpenHarmony.Testing.Protocol/1.0.0": {
       "type": "project",
