@@ -4,6 +4,7 @@
        pass, where every property is already final: an ItemGroup guarded by a marker that a second
        import sets would be skipped on the first import too. The import condition runs during
        import expansion, so the second import never reaches these items. -->
+  <Import Project="$(MSBuildThisFileDirectory)OpenHarmony.ApiBands.props" />
   <!-- Runtime packs are arm64-only by design: OpenHarmony devices are arm64-v8a, the released
        BCL pack is Microsoft.NETCore.App.Runtime.openharmony-arm64, and there is no
        openharmony-x64 platform pack. Widen both RuntimePackRuntimeIdentifiers lists below
@@ -38,15 +39,13 @@
   <!-- Versions come from the generated BundledVersions.targets (workload manifest source of truth).
        API 20-22 use the 20.0 platform band; API 23-26 use the 26.0 platform band. -->
   <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
-    <_OpenHarmonyPlatformTargetApiLevel Condition=" '$(TargetPlatformVersion)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(TargetPlatformVersion)', '^[0-9]+(\.[0-9]+)?$')) ">$([System.Text.RegularExpressions.Regex]::Match('$(TargetPlatformVersion)', '^[0-9]+').Value)</_OpenHarmonyPlatformTargetApiLevel>
-    <_OpenHarmonyPlatformUsesLegacyBand Condition=" '$(_OpenHarmonyPlatformTargetApiLevel)' != '' and $(_OpenHarmonyPlatformTargetApiLevel) &lt; 23 ">true</_OpenHarmonyPlatformUsesLegacyBand>
-    <OpenHarmonyPlatformRefPackId Condition=" '$(_OpenHarmonyPlatformUsesLegacyBand)' == 'true' ">Microsoft.OpenHarmony.Ref.20.0</OpenHarmonyPlatformRefPackId>
+    <OpenHarmonyPlatformRefPackId Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' ">Microsoft.OpenHarmony.Ref.20.0</OpenHarmonyPlatformRefPackId>
     <OpenHarmonyPlatformRefPackId Condition=" '$(OpenHarmonyPlatformRefPackId)' == '' ">Microsoft.OpenHarmony.Ref.26.0</OpenHarmonyPlatformRefPackId>
-    <OpenHarmonyPlatformRuntimePackId Condition=" '$(_OpenHarmonyPlatformUsesLegacyBand)' == 'true' ">Microsoft.OpenHarmony.Runtime.20.0</OpenHarmonyPlatformRuntimePackId>
+    <OpenHarmonyPlatformRuntimePackId Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' ">Microsoft.OpenHarmony.Runtime.20.0</OpenHarmonyPlatformRuntimePackId>
     <OpenHarmonyPlatformRuntimePackId Condition=" '$(OpenHarmonyPlatformRuntimePackId)' == '' ">Microsoft.OpenHarmony.Runtime.26.0</OpenHarmonyPlatformRuntimePackId>
-    <OpenHarmonyPlatformRefVersion Condition=" '$(_OpenHarmonyPlatformUsesLegacyBand)' == 'true' ">$(OpenHarmonyRef20Version)</OpenHarmonyPlatformRefVersion>
+    <OpenHarmonyPlatformRefVersion Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' ">$(OpenHarmonyRef20Version)</OpenHarmonyPlatformRefVersion>
     <OpenHarmonyPlatformRefVersion Condition=" '$(OpenHarmonyPlatformRefVersion)' == '' ">$(OpenHarmonyRef26Version)</OpenHarmonyPlatformRefVersion>
-    <OpenHarmonyPlatformRuntimeVersion Condition=" '$(_OpenHarmonyPlatformUsesLegacyBand)' == 'true' ">$(OpenHarmonyRuntime20Version)</OpenHarmonyPlatformRuntimeVersion>
+    <OpenHarmonyPlatformRuntimeVersion Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' ">$(OpenHarmonyRuntime20Version)</OpenHarmonyPlatformRuntimeVersion>
     <OpenHarmonyPlatformRuntimeVersion Condition=" '$(OpenHarmonyPlatformRuntimeVersion)' == '' ">$(OpenHarmonyRuntime26Version)</OpenHarmonyPlatformRuntimeVersion>
   </PropertyGroup>
   <!-- Published-band AspNetCore runtime pack: the SDK's bundled net11.0 AspNetCore

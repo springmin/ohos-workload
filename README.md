@@ -9,6 +9,9 @@ dotnet/android | dotnet/macios model (manifest + Sdk/Ref/Runtime packs). W1 scop
 - runtime pack alias to the released `Microsoft.NETCore.App.Runtime.openharmony-arm64`,
 - `.hap` packaging is a W2 deliverable (host + ArkTS shell).
 
+Extension checklist for new ICU majors / API levels:
+[docs/openharmony-api-icu-extension.md](docs/openharmony-api-icu-extension.md).
+
 ## Layout
 
 ```
