@@ -82,7 +82,7 @@ Exit conditions:
   `ohos-workload-bundle.yml` downloads/verifies it, fails closed without it,
   and can mirror the resulting release to `sdk-ohos`.
 - `selftest-icu-assets.sh` 7/7, `selftest-nativeaot-wiring.sh` 41/41,
-  `selftest-p1-contracts.sh` 70/70 (M4 includes the new device-host checks) on
+  `selftest-p1-contracts.sh` 71/71 (M4 includes the new device-host checks; M5 asserts the packed HAP carries ICU assets + payload marker) on
   all three workload lines; `selftest-packs.sh` 30/30, `selftest-tasks.sh`
   9 checks (221 task checks, 0 failed), `selftest-hap-targets.sh` 138/0
   (1 device-only skip), `selftest-host-icu.sh` 9/9,
