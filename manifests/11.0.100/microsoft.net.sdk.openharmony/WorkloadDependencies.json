@@ -6,7 +6,7 @@
       ],
       "version": "1.0.7"
     },
-    "ohossdk": {
+    "openharmonysdk": {
       "version": "[6.0,)",
       "recommendedVersion": "6.0.0.1"
     }

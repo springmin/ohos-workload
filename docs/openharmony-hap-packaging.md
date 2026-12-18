@@ -1850,12 +1850,13 @@ signed ICU 72.1 and 74.2 assets on device.
   `scripts/generate-bundled-versions.sh`; `OpenHarmony.PlatformItems.targets` consumes those
   properties instead of hand-written pack/runtime versions.
 - `Microsoft.OpenHarmony.Templates` (kind `template`) ships `dotnet new ohos`, `ohoslib` and
-  `ohostest` templates. `WorkloadDependencies.json` uses the standard workload alias/version plus
-  an `ohossdk` dependency with `version` (range) and `recommendedVersion`. `ohossdk` is a
-  toolchain-specific dependency key (the file's extension point, like `androidsdk`/`jdk` in the
-  Android manifest and `sdk`/`xcode` in the Apple manifests); `sdk` is not a reserved schema key.
-  Undefined fields such as `description` are rejected by `scripts/selftest-p1-contracts.sh`, which
-  also pins the dependency workload version to `WorkloadManifest.json` on every manifest band.
+  `ohostest` templates (the short names are historical CLI contracts). `WorkloadDependencies.json`
+  uses the standard workload alias/version plus an `openharmonysdk` dependency with `version`
+  (range) and `recommendedVersion`. The key follows the `androidsdk`/`jdk` convention in the
+  Android manifest and the full `OpenHarmony` platform identity (`sdk`/`xcode` are not a reserved
+  schema; undefined fields such as `description` are rejected by
+  `scripts/selftest-p1-contracts.sh`, which also pins the dependency workload version to
+  `WorkloadManifest.json` on every manifest band and rejects the old `ohossdk` key).
 - `OpenHarmonyValidateHapStage` validates the staged HAP before packing (shell/index/module
   identity, payload marker and zip consistency, AOT/JIT flavor separation, AOT export, ICU assets
   and ELF `.codesign` sections). `scripts/selftest-p1-contracts.sh` exercises these contracts.
