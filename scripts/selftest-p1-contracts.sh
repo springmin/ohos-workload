@@ -173,13 +173,15 @@ for band in ('11.0.100', '11.0.100-rc.1', '11.0.100-rc.3'):
         errors.append(f'{band}: dependency workload alias missing')
     if deps.get('workload', {}).get('version') != m.get('version'):
         errors.append(f'{band}: dependency workload version does not match WorkloadManifest.json')
-    ohos = deps.get('ohossdk', {})
-    if not ohos.get('version') or not ohos.get('recommendedVersion'):
-        errors.append(f'{band}: ohossdk dependency lacks version/recommendedVersion')
-    if 'description' in ohos:
-        errors.append(f'{band}: ohossdk uses undefined description field')
+    openharmonysdk = deps.get('openharmonysdk', {})
+    if not openharmonysdk.get('version') or not openharmonysdk.get('recommendedVersion'):
+        errors.append(f'{band}: openharmonysdk dependency lacks version/recommendedVersion')
+    if 'description' in openharmonysdk:
+        errors.append(f'{band}: openharmonysdk uses undefined description field')
     if 'sdk' in deps:
-        errors.append(f'{band}: unexpected sdk dependency key (the OpenHarmony SDK dependency is ohossdk)')
+        errors.append(f'{band}: unexpected sdk dependency key (the OpenHarmony SDK dependency is openharmonysdk)')
+    if 'ohossdk' in deps:
+        errors.append(f'{band}: obsolete ohos short-form dependency key; use openharmonysdk')
 troot = os.path.join(w, 'packs', 'Microsoft.OpenHarmony.Templates', '1.0.3', 'content')
 for template in ('ohos', 'ohoslib', 'ohostest'):
     cfg = os.path.join(troot, template, '.template.config', 'template.json')
