@@ -64,3 +64,33 @@ Exit conditions:
   still required for that axis. The probe script supports custom shell ABC and Huawei signing
   for this device (`SIGN_MODE=huawei`, `OPENHARMONY_ARKTS_MODULES_ABC`, `OPENHARMONY_ICU_ASSET_DIR`).
   See runtime `docs/plans/2026-12-17-ohos-target-icu-e2e.md`.
+
+## Closeout validation (2026-12-18)
+
+- Refreshed workload bundles published with ICU assets and mirrored:
+  - dev `workload-1.0.14` (`openharmony-workload-1.0.14.tar.gz`, SHA-256
+    `966943b37f23e41e38d4362bc6ded51a8bfe9187f147b7e9ab994e00ba21b563`) on
+    `sdk-ohos` and `ohos-workload`;
+  - r8 `workload-1.0.15` (`openharmony-workload-1.0.15.tar.gz`, SHA-256
+    `ef88e5ce1abaa6bc37a70b4bd4f6e75e1ae11cdec571ca818fe48c3c7cded3d0`) on
+    `sdk-ohos` and `ohos-workload`, and `workload-latest` refreshed to 1.0.15.
+  Both bundles were built with `prepare-servicing-packs.sh` (Sdk pack 1.0.4,
+  runtime 11.0.1) and verified to carry the 6 ICU binary/data entries, the
+  prebuilt host, the device/MTP test host and the updated templates/targets.
+  The ICU asset tarball is published as `workload-icu-assets-1` on `sdk-ohos`
+  (SHA-256 `68587edf23be342038698cb37aa7b76216e5869e43b51fc6d980b3498b4d8836`);
+  `ohos-workload-bundle.yml` downloads/verifies it, fails closed without it,
+  and can mirror the resulting release to `sdk-ohos`.
+- `selftest-icu-assets.sh` 7/7, `selftest-nativeaot-wiring.sh` 41/41,
+  `selftest-p1-contracts.sh` 70/70 (M4 includes the new device-host checks) on
+  all three workload lines; `selftest-packs.sh` 30/30, `selftest-tasks.sh`
+  9 checks (221 task checks, 0 failed), `selftest-hap-targets.sh` 138/0
+  (1 device-only skip), `selftest-host-icu.sh` 9/9,
+  `selftest-host-environment.sh` 12/12.
+- Real MTP `dotnet test` validation on API 26 (`HAD-W32`, HarmonyOS 7.0.0.130):
+  a two-test xunit-v3 test project (`demo.example.com`, Huawei-signed) was
+  published and run with `dotnet test -c Release --no-build -v:n`; the proxy
+  installed the HAP, forwarded port 27183, ran both tests on device and
+  reported `total: 2, failed: 0, succeeded: 2` (the direct proxy console run
+  also passed 2/2). The 11.0.2 bundle remains blocked on the official .NET
+  11.0.2 runtime/aspnetcore packs; no 11.0.2 bundle was published.
