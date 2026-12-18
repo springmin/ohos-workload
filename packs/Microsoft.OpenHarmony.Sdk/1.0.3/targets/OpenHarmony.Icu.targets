@@ -5,7 +5,7 @@
        them. The matching icudt*.dat file goes into resources/rawfile/icu and is extracted to
        filesDir/icu by the ArkTS shell; the native host exports ICU_DATA before startup.
        InvariantGlobalization=true (or OpenHarmonyIcuEnabled=false) is the explicit opt-out. -->
-  <Import Project="$(MSBuildThisFileDirectory)OpenHarmony.ApiBands.props"
+  <Import Project="$(MSBuildThisFileDirectory)./OpenHarmony.ApiBands.props"
           Condition=" '$(_OpenHarmonyApiBandsImported)' != 'true' " />
   <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
     <OpenHarmonyIcuEnabled Condition=" '$(OpenHarmonyIcuEnabled)' == '' ">true</OpenHarmonyIcuEnabled>
