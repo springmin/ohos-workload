@@ -40,6 +40,7 @@ runtime/sdk generic code (dotnet/sdk#56732/#56733; NativeAOT gate dotnet/runtime
   still requires a prior `dotnet publish` (manifest written after publish).
 
 Exit conditions:
+
 - Move the workload packs/feed to OpenHarmony organization ownership when published there.
 - Replace pack-local ICU assets with the official ICU transport package when available, keeping
   the version/ELF/SHA-256 manifest checks and SDK host layout validation.
