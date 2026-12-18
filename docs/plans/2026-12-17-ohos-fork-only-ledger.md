@@ -113,3 +113,15 @@ Exit conditions:
   1.0.15. Built from the updated source with the `openharmonysdk` dependency key,
   API 20-26 support and API 23 ICU/platform band boundary, shared API band props,
   generic ICU profile lookup, and the extension guide.
+
+- Test project/framework upgrade (2026-12-18): upgraded the device test template,
+  the xunit-v3 adapter and `test/msbuild-gate/hello-test` to xUnit v3 4.0.4, and
+  the host test proxy to Microsoft.Testing.Platform 2.5.3 (MTP v2); adapted the
+  adapter to the xunit 4 `XunitTestAssembly` constructor and refreshed the
+  committed SDK pack tools/template payload. Validation: the msbuild-gate app +
+  MTP v2 `hello-test` run passed 2/2, the API 26 device (`HAD-W32`) ran an xUnit
+  v3 4.0.4 test HAP through the MTP 2.5.3 proxy (`total: 2, failed: 0,
+  succeeded: 2`), and the workload selftests (`selftest-p1-contracts.sh` 119/119
+  on all three lines, `lint-packs.sh`, and `selftest-packs.sh` 30/30 on dev)
+  passed; prep/r4 still only fail the pre-existing T9 11.0.2 AspNetCore
+  mirror-pin check, unchanged by this work.

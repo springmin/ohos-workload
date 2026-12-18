@@ -11,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Microsoft.OpenHarmony.TestHost.Device/Microsoft.OpenHarmony.TestHost.Device.csproj" />
-    <PackageReference Include="xunit.v3.extensibility.core" Version="3.2.2" />
-    <PackageReference Include="xunit.v3.runner.common" Version="3.2.2" />
+    <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.4" />
+    <PackageReference Include="xunit.v3.runner.common" Version="4.0.4" />
   </ItemGroup>
 </Project>
