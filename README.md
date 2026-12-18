@@ -3,7 +3,8 @@
 A local, DevEco-less .NET **platform workload** for OpenHarmony, following the
 dotnet/android | dotnet/macios model (manifest + Sdk/Ref/Runtime packs). W1 scope:
 
-- platform TFM `net11.0-openharmony<api>` recognized (API levels 20.0 and 26.0),
+- platform TFM `net11.0-openharmony<api>` recognized (API levels 20.0 through 26.0; the
+  platform-pack and ICU bands split at API 23: API 20-22 use the 20.0/ICU 72.1 band, API 23+ use the 26.0/ICU 74.2 band),
 - a thin `Microsoft.OpenHarmony.Ref` binding (grows into the full surface in W3),
 - runtime pack alias to the released `Microsoft.NETCore.App.Runtime.openharmony-arm64`,
 - `.hap` packaging is a W2 deliverable (host + ArkTS shell).

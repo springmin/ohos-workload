@@ -30,27 +30,30 @@
     <OpenHarmonyVersionName Condition=" '$(OpenHarmonyVersionName)' == '' ">1.0.0</OpenHarmonyVersionName>
     <OpenHarmonyVersionCode Condition=" '$(OpenHarmonyVersionCode)' == '' ">1</OpenHarmonyVersionCode>
     <!-- API band per target framework; the decode rule, the device constraints and the
-         overrides are in the packaging doc. openharmony20.0 is the platform 6.0.0 / API 20
-         release band; the device band (every other TFM, e.g. net11.0-openharmony26.0)
-         defaults to the same platform 6.0.0 / API 20 floor (LAUNCHER-IDENTITY, 2026-10-12).
-         The floor is not cosmetic: the resource compiler keys the resources.index format off
-         minAPIVersion, and a value below 60000020 emits the legacy V1 index that a current
-         device's ResourceManager cannot load - every $string:/$media: reference then resolves
-         to nothing (the launcher shows the bundle name with a blank icon and in-app lookups
-         fail with 9001001). See "API band" and "Resource index" in the packaging doc. All
-         values stay overridable; only a system older than platform 6.0.0 needs the previous
-         50002014 value (and it is the only case that needs the V1 index). -->
-    <OpenHarmonyMinApiVersion Condition=" '$(OpenHarmonyMinApiVersion)' == '' and '$(TargetPlatformVersion)' == '20.0' ">60000020</OpenHarmonyMinApiVersion>
-    <OpenHarmonyTargetApiVersion Condition=" '$(OpenHarmonyTargetApiVersion)' == '' and '$(TargetPlatformVersion)' == '20.0' ">60000020</OpenHarmonyTargetApiVersion>
-    <OpenHarmonyApiReleaseType Condition=" '$(OpenHarmonyApiReleaseType)' == '' and '$(TargetPlatformVersion)' == '20.0' ">Release</OpenHarmonyApiReleaseType>
+         overrides are in the packaging doc. API 20-22 (openharmony20.0, 21.0, 22.0) keep the
+         platform 6.0 band defaults: min = target = 60000020 and no compileSdk fields. API 23+
+         (e.g. net11.0-openharmony26.0) uses the device band defaults, keeping the same API 20
+         floor (LAUNCHER-IDENTITY, 2026-10-12). The floor is not cosmetic: the resource compiler
+         keys the resources.index format off minAPIVersion, and a value below 60000020 emits the
+         legacy V1 index that a current device's ResourceManager cannot load - every $string:/$media:
+         reference then resolves to nothing (the launcher shows the bundle name with a blank icon
+         and in-app lookups fail with 9001001). See "API band" and "Resource index" in the
+         packaging doc. All values stay overridable; only a system older than platform 6.0.0
+         needs the previous 50002014 value (and it is the only case that needs the V1 index). -->
+    <_OpenHarmonyHapTargetApiLevel Condition=" '$(TargetPlatformVersion)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(TargetPlatformVersion)', '^[0-9]+(\.[0-9]+)?$')) ">$([System.Text.RegularExpressions.Regex]::Match('$(TargetPlatformVersion)', '^[0-9]+').Value)</_OpenHarmonyHapTargetApiLevel>
+    <_OpenHarmonyHapApiBelow23 Condition=" '$(_OpenHarmonyHapTargetApiLevel)' != '' and $(_OpenHarmonyHapTargetApiLevel) &lt; 23 ">true</_OpenHarmonyHapApiBelow23>
+    <OpenHarmonyMinApiVersion Condition=" '$(OpenHarmonyMinApiVersion)' == '' and '$(_OpenHarmonyHapApiBelow23)' == 'true' ">60000020</OpenHarmonyMinApiVersion>
+    <OpenHarmonyTargetApiVersion Condition=" '$(OpenHarmonyTargetApiVersion)' == '' and '$(_OpenHarmonyHapApiBelow23)' == 'true' ">60000020</OpenHarmonyTargetApiVersion>
+    <OpenHarmonyApiReleaseType Condition=" '$(OpenHarmonyApiReleaseType)' == '' and '$(_OpenHarmonyHapApiBelow23)' == 'true' ">Release</OpenHarmonyApiReleaseType>
     <OpenHarmonyMinApiVersion Condition=" '$(OpenHarmonyMinApiVersion)' == '' ">60000020</OpenHarmonyMinApiVersion>
     <OpenHarmonyTargetApiVersion Condition=" '$(OpenHarmonyTargetApiVersion)' == '' ">60101024</OpenHarmonyTargetApiVersion>
     <OpenHarmonyApiReleaseType Condition=" '$(OpenHarmonyApiReleaseType)' == '' ">Release</OpenHarmonyApiReleaseType>
     <!-- compileSdkType/compileSdkVersion are emitted into module.json when the type is set
-         (the API 20 band keeps both empty on purpose; see the API band section in the packaging doc). The device band
-         defaults to the tester's known-good HarmonyOS 6.0.2.130 identity. Both overridable. -->
-    <OpenHarmonyCompileSdkType Condition=" '$(OpenHarmonyCompileSdkType)' == '' and '$(TargetPlatformVersion)' != '20.0' ">HarmonyOS</OpenHarmonyCompileSdkType>
-    <OpenHarmonyCompileSdkVersion Condition=" '$(OpenHarmonyCompileSdkVersion)' == '' and '$(TargetPlatformVersion)' != '20.0' ">6.0.2.130</OpenHarmonyCompileSdkVersion>
+         (the API 20-22 band keeps both empty on purpose; see the API band section in the packaging
+         doc). The API 23+ band defaults to the tester's known-good HarmonyOS 6.0.2.130 identity.
+         Both overridable. -->
+    <OpenHarmonyCompileSdkType Condition=" '$(OpenHarmonyCompileSdkType)' == '' and '$(_OpenHarmonyHapApiBelow23)' != 'true' ">HarmonyOS</OpenHarmonyCompileSdkType>
+    <OpenHarmonyCompileSdkVersion Condition=" '$(OpenHarmonyCompileSdkVersion)' == '' and '$(_OpenHarmonyHapApiBelow23)' != 'true' ">6.0.2.130</OpenHarmonyCompileSdkVersion>
     <OpenHarmonyHapDebug Condition=" '$(OpenHarmonyHapDebug)' == '' ">true</OpenHarmonyHapDebug>
     <OpenHarmonyAbi Condition=" '$(OpenHarmonyAbi)' == '' ">arm64-v8a</OpenHarmonyAbi>
     <!-- Feature-driven module.json requestPermissions (see "Feature permissions" in the
