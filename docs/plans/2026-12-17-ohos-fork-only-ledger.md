@@ -125,3 +125,26 @@ Exit conditions:
   on all three lines, `lint-packs.sh`, and `selftest-packs.sh` 30/30 on dev)
   passed; prep/r4 still only fail the pre-existing T9 11.0.2 AspNetCore
   mirror-pin check, unchanged by this work.
+
+- CI contract closeout (2026-12-18): fixed the offline selftest on glibc runners by defining
+  `_GNU_SOURCE` in `src/OpenHarmonyHost/host_icu.c` (for `dladdr`/`Dl_info`), synced the
+  `1.0.0-preview.28` shell sources/abc/provenance with `preview.24` for the four-pack byte
+  identity contract, updated the A7 native launch-guard path count to 8 (the sandbox
+  environment failure path), and advanced `ridgraph-sync` to sdk-ohos
+  `7c2fa259f18996c5cf3863b794c7ab5731b09ad7` (independent RID graph `9e44b8fa...`).
+  Validation: `selftest-host-icu.sh` 9/9, `selftest-ridgraph.sh` 20/20,
+  `selftest-build-arkts-shell.sh` 220/0 and the full interaction suite
+  (`checks=826 total=829 floor=809 assert=True`, frame/a11y perf within budget) pass;
+  `ohos-workload-selftest`, `interaction-regression`, `ridgraph-sync`,
+  `host-export-contract`, `pixel-regression`, `p0-gate` and `markdownlint` are green on
+  master and the branch aliases.
+- Second workload bundle refresh (2026-12-18): repacked and republished
+  `workload-1.0.14` (SHA-256
+  `7ab6509383d7a674136fb34907c776a0c1113fca13a63deae6e83a62a56a613b`) and
+  `workload-1.0.15` (SHA-256
+  `dffe64364074f5c8e65226e7052b8d634bbd995e698e4be87f4a782c61ecb113`) on `ohos-workload`
+  and `sdk-ohos`, with `workload-latest` refreshed to 1.0.15. The bundles carry the xUnit
+  v3 4.0.4 / MTP 2.5.3 test host, adapter and `ohostest` template, the synced preview.28
+  shell/abc templates, the rebuilt host library (`b84f3180ca21...`), and the API 20-26 /
+  API 23 ICU band support; `sdk-ohos` dev/r8 pins were refreshed and validated
+  (`test-sdk-icu-assets.sh` 57/57, `test-clean-machine-plan.sh` OK).
