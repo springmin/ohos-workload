@@ -1,0 +1,110 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v11.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v11.0": {
+      "Microsoft.OpenHarmony.TestHost/1.0.0": {
+        "dependencies": {
+          "Microsoft.OpenHarmony.Testing.Protocol": "1.0.0",
+          "Microsoft.Testing.Platform": "2.5.3"
+        },
+        "runtime": {
+          "Microsoft.OpenHarmony.TestHost.dll": {}
+        }
+      },
+      "Microsoft.Testing.Platform/2.5.3": {
+        "runtime": {
+          "lib/net9.0/Microsoft.Testing.Platform.dll": {
+            "assemblyVersion": "2.5.3.0",
+            "fileVersion": "2.500.326.56110",
+            "localPath": "Microsoft.Testing.Platform.dll"
+          }
+        },
+        "resources": {
+          "lib/net9.0/cs/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "cs",
+            "localPath": "cs/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/de/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "de",
+            "localPath": "de/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/es/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "es",
+            "localPath": "es/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/fr/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "fr",
+            "localPath": "fr/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/it/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "it",
+            "localPath": "it/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/ja/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "ja",
+            "localPath": "ja/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/ko/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "ko",
+            "localPath": "ko/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/pl/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "pl",
+            "localPath": "pl/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/pt-BR/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "pt-BR",
+            "localPath": "pt-BR/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/ru/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "ru",
+            "localPath": "ru/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/tr/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "tr",
+            "localPath": "tr/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/zh-Hans/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "zh-Hans",
+            "localPath": "zh-Hans/Microsoft.Testing.Platform.resources.dll"
+          },
+          "lib/net9.0/zh-Hant/Microsoft.Testing.Platform.resources.dll": {
+            "locale": "zh-Hant",
+            "localPath": "zh-Hant/Microsoft.Testing.Platform.resources.dll"
+          }
+        }
+      },
+      "Microsoft.OpenHarmony.Testing.Protocol/1.0.0": {
+        "runtime": {
+          "Microsoft.OpenHarmony.Testing.Protocol.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Microsoft.OpenHarmony.TestHost/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.Testing.Platform/2.5.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-JG78yapjF3r3GUj5UWv3m6r4L5hhdusumlhSoO+bkUakMW4kAInn4q3ulnNy1tqNLiwfumFoukdd+NVGbC3A7g==",
+      "path": "microsoft.testing.platform/2.5.3",
+      "hashPath": "microsoft.testing.platform.2.5.3.nupkg.sha512"
+    },
+    "Microsoft.OpenHarmony.Testing.Protocol/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}
