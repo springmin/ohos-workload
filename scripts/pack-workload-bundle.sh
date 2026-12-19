@@ -29,6 +29,8 @@ sh "$W/scripts/sync-icu-assets.sh" --check || {
 }
 
 log "== packing the workload feed =="
+# Drop nupkgs from a previous version so the bundle cannot carry stale pack versions.
+if [ -d "$W/.feed" ]; then rm -f "$W/.feed"/*.nupkg; fi
 sh "$W/scripts/pack-local-workload.sh" "$W/.feed"
 
 log "== assembling $NAME =="
