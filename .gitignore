@@ -2,11 +2,13 @@ bin/
 obj/
 src/**/bin/
 src/**/obj/
-# Packs with binary content are laid out on demand by scripts/prepare-packs.sh
-packs/Microsoft.NETCore.App.Runtime.openharmony-arm64/
+# Packs with binary content are laid out on demand by scripts/prepare-packs.sh.
+# Keep the small pack metadata tracked (like the AspNetCore runtime pack) so the
+# manifest contract tests pass on a fresh checkout; binaries stay ignored.
 packs/**/ref/**/*.dll
 packs/**/runtimes/**/*.dll
 packs/**/runtimes/**/*.so
+packs/**/runtimes/**/native/createdump
 packs/**/hosts/**/*.so
 # Generated artifacts: workload packs, bundles and signing material
 .feed/
