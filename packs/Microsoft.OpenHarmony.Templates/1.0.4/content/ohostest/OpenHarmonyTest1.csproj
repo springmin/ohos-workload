@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net12.0-openharmony26.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsTestProject>true</IsTestProject>
+    <IsTestingPlatformApplication>true</IsTestingPlatformApplication>
+    <OpenHarmonyTestExecution>Device</OpenHarmonyTestExecution>
+    <OpenHarmonyTestFramework>xunit-v3</OpenHarmonyTestFramework>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyBundleName>com.example.openHarmonyTest1</OpenHarmonyBundleName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.4" />
+    <PackageReference Include="xunit.v3.assert" Version="4.0.4" />
+    <PackageReference Include="xunit.v3.runner.common" Version="4.0.4" />
+  </ItemGroup>
+</Project>
