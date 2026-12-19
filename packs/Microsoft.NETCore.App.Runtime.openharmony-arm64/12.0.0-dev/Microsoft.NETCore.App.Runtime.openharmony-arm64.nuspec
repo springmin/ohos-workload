@@ -16,6 +16,6 @@
     <packageTypes>
       <packageType name="DotnetPlatform" />
     </packageTypes>
-    <repository type="git" url="https://github.com/dotnet/runtime" branch="refs/heads/fix/nativeaot-gate-p0" commit="36d2e38eb0313c7ee256b67bd89ab65c2351f14d" />
+    <repository type="git" url="https://github.com/dotnet/runtime" branch="refs/heads/feature/openharmony" commit="2f5a583c519a76cf2fe28572b4ed2b078a3b4704" />
   </metadata>
 </package>
