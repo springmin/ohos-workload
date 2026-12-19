@@ -1,12 +1,13 @@
 #!/bin/sh
 # selftest-nativeaot-wiring.sh - off-device contract tests for the standard OpenHarmony NativeAOT
-# wiring in the active 1.0.3 SDK pack.
+# wiring in the active SDK pack (default: the 12.0.100 band manifest version).
 #
 #   T1 defaults   PublishAot=true defaults PublishAotUsingRuntimePack, UseNativeAOTRuntime,
 #                 NativeLib=Shared, CustomNativeMain=false, OutputType=Library and the device RID
-#   T2 label      _OpenHarmonyApplyNativeAotRuntimePackLabel updates the implicit
-#                 Microsoft.NETCore.App FrameworkReference to RuntimePackLabels=NativeAOT and is
-#                 scheduled BeforeTargets=ProcessFrameworkReferences for restore/clean/publish
+#   T2 label      _OpenHarmonyApplyNativeAotRuntimePackLabel updates only the implicit
+#                 Microsoft.NETCore.App FrameworkReference to RuntimePackLabels=NativeAOT (the
+#                 Microsoft.OpenHarmony platform reference must stay unlabeled) and is scheduled
+#                 BeforeTargets=ProcessFrameworkReferences for restore/clean/publish
 #   T3 validation conflicting properties (NativeLib=Static, CustomNativeMain=true,
 #                 PublishAotUsingRuntimePack=false, UseNativeAOTRuntime=false, UseMonoRuntime=true,
 #                 a non-OpenHarmony RID, or NativeAOT flags without PublishAot) fail with an
@@ -26,7 +27,18 @@ log()     { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 section() { printf '\n=== %s ===\n' "$*"; }
 
 W="$(cd "$(dirname "$0")/.." && pwd)"
-PACK="$W/packs/Microsoft.OpenHarmony.Sdk/1.0.3"
+BAND="${SDK_BAND:-12.0.100}"
+MANIFEST="$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json"
+if [ -n "${SELFTEST_SDK_PACK_VERSION:-}" ]; then
+    PACK_VERSION="$SELFTEST_SDK_PACK_VERSION"
+else
+    PACK_VERSION="$(python3 - "$MANIFEST" <<'PYM'
+import json, sys
+print(json.load(open(sys.argv[1], encoding='utf-8'))['packs']['Microsoft.OpenHarmony.Sdk']['version'])
+PYM
+)"
+fi
+PACK="$W/packs/Microsoft.OpenHarmony.Sdk/$PACK_VERSION"
 WORK_BASE="${SELFTEST_TMPDIR:-}"
 if [ -z "$WORK_BASE" ]; then
     if [ -d /data/storage/el2/base/tmp/opencode ]; then
@@ -83,6 +95,11 @@ if grep -qF 'BeforeTargets="ProcessFrameworkReferences"' "$PACK/targets/OpenHarm
 else
     fail_ "T0 OpenHarmony.NativeAot.targets lost the before-ProcessFrameworkReferences label"
 fi
+if grep -qF "Condition=\"'%(FrameworkReference.Identity)' == 'Microsoft.NETCore.App'\"" "$PACK/targets/OpenHarmony.NativeAot.targets"; then
+    pass_ "T0 the runtime-pack label Update is scoped to Microsoft.NETCore.App"
+else
+    fail_ "T0 the runtime-pack label Update is not scoped to Microsoft.NETCore.App (it leaks onto Microsoft.OpenHarmony)"
+fi
 if grep -qF 'OpenHarmony.NativeAot.targets' "$PACK/Sdk/Sdk.targets"; then
     pass_ "T0 Sdk.targets imports OpenHarmony.NativeAot.targets"
 else
@@ -108,10 +125,10 @@ cat > "$FIX/wiring.proj" <<EOF
 <Project>
   <PropertyGroup>
     <TargetPlatformIdentifier>openharmony</TargetPlatformIdentifier>
-    <TargetFramework>net11.0-openharmony26.0</TargetFramework>
+    <TargetFramework>net12.0-openharmony20.0</TargetFramework>
     <TargetFrameworkIdentifier>.NETCoreApp</TargetFrameworkIdentifier>
-    <TargetFrameworkVersion>v11.0</TargetFrameworkVersion>
-    <TargetPlatformVersion>26.0</TargetPlatformVersion>
+    <TargetFrameworkVersion>v12.0</TargetFrameworkVersion>
+    <TargetPlatformVersion>20.0</TargetPlatformVersion>
     <OutputType>Exe</OutputType>
     <PublishAot>true</PublishAot>
     <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
@@ -121,6 +138,7 @@ cat > "$FIX/wiring.proj" <<EOF
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.NETCore.App" />
+    <FrameworkReference Include="Microsoft.OpenHarmony" />
   </ItemGroup>
   <Import Project="$PACK/Sdk/Sdk.targets" />
   <Target Name="Dump" DependsOnTargets="_OpenHarmonyApplyNativeAotRuntimePackLabel;_OpenHarmonyValidateNativeAotProperties;_OpenHarmonyPrepareStaticOpenSsl">
@@ -170,6 +188,11 @@ if grep -qx 'Microsoft.NETCore.App|NativeAOT' "$FIX/labels.txt" 2>/dev/null; the
     pass_ "T2 Microsoft.NETCore.App receives RuntimePackLabels=NativeAOT"
 else
     fail_ "T2 Microsoft.NETCore.App label missing (labels: $(tr '\n' ' ' < "$FIX/labels.txt" 2>/dev/null))"
+fi
+if grep -qx 'Microsoft.OpenHarmony|' "$FIX/labels.txt" 2>/dev/null; then
+    pass_ "T2 Microsoft.OpenHarmony keeps an unlabeled FrameworkReference"
+else
+    fail_ "T2 Microsoft.OpenHarmony received a runtime-pack label (labels: $(tr '\n' ' ' < "$FIX/labels.txt" 2>/dev/null))"
 fi
 
 section "T3 conflicting property validation"

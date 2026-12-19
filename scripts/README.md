@@ -45,3 +45,10 @@ Rescued from the working scratch on 2026-10-03 (see the inventory in
 | `selftest-hap-targets.sh` | Functional gate for the shipped hap targets (128 checks): module.json golden/negatives, toolchain resolution, permissions, trust payload staging, NativeAOT static OpenSSL, and the eight task entries. |
 | `selftest-selfsign.sh` | Functional gate for the workload-owned ELF signer (13 checks): builds `src/selfsign`, signs/re-signs/strips a minimal ELF64, refuses non-ELF and symbolic links, and proves `scripts/selfsign.sh` no longer depends on a sdk-ohos checkout. |
 | `selftest-sdk-defaults.sh` | Shipped-behavior gate for the installed `Microsoft.OpenHarmony.Sdk` (19 checks): evaluates a `net11.0-openharmony20.0` executable and asserts `UseAppHost=false`, `SelfContained=true`, `RuntimeIdentifier=openharmony-arm64`, `GenerateDependencyFile=false`, `CopyLocalLockFileAssemblies=true`, no default R2R/NativeAOT, and no Crossgen2 pack in the manifest. |
+
+## .NET 12 workload band (2026-12-19)
+
+| Script | Purpose |
+| --- | --- |
+| `selftest-12-workload.sh` | Offline contract gate for the `12.0.100` manifest and packs (31 checks): net12.0 Ref/Runtime layouts, API 20 default, `Microsoft.OpenHarmony` KnownFrameworkReference for net12.0, scoped NativeAOT runtime-pack label, OHOS ILCompiler tool signing, generated versions, net12.0 TestHost metadata, and the parameterized prepare/pack plumbing. |
+| `selftest-nativeaot-wiring.sh` | Uses the active 12.0.100 manifest's SDK pack version by default (override with `SELFTEST_SDK_PACK_VERSION`); T2 also pins that `RuntimePackLabels=NativeAOT` is scoped to `Microsoft.NETCore.App` and does not leak onto `Microsoft.OpenHarmony`. |

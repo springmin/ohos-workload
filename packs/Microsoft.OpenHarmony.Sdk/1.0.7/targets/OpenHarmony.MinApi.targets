@@ -1,0 +1,72 @@
+<Project>
+  <!-- Minimum API contract: normalize SupportedOSPlatformVersion (20 -> 20.0), derive
+       OpenHarmonyMinApiLevel/TargetPlatformMinVersion, and validate the versions before
+       restore/build/design-time evaluation. -->
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <_OpenHarmonySupportedOSPlatformVersionWasSpecified Condition=" '$(SupportedOSPlatformVersion)' != '' ">true</_OpenHarmonySupportedOSPlatformVersionWasSpecified>
+    <_OpenHarmonySupportedOSPlatformVersionOriginal>$(SupportedOSPlatformVersion)</_OpenHarmonySupportedOSPlatformVersionOriginal>
+    <_OpenHarmonySupportedOSPlatformVersionInitialSimple Condition=" '$(SupportedOSPlatformVersion)' != '' ">$([System.Text.RegularExpressions.Regex]::IsMatch('$(SupportedOSPlatformVersion)', '^[0-9]+(\.[0-9]+)?$').ToString().ToLowerInvariant())</_OpenHarmonySupportedOSPlatformVersionInitialSimple>
+    <OpenHarmonyMinApiLevel Condition=" '$(OpenHarmonyMinApiLevel)' == '' and '$(_OpenHarmonySupportedOSPlatformVersionInitialSimple)' == 'true' ">$([System.Text.RegularExpressions.Regex]::Match('$(SupportedOSPlatformVersion)', '^[0-9]+').Value)</OpenHarmonyMinApiLevel>
+    <OpenHarmonyMinApiLevel Condition=" '$(OpenHarmonyMinApiLevel)' == '' ">20</OpenHarmonyMinApiLevel>
+    <SupportedOSPlatformVersion Condition=" '$(SupportedOSPlatformVersion)' == '' ">$(OpenHarmonyMinApiLevel).0</SupportedOSPlatformVersion>
+    <_OpenHarmonySupportedOSPlatformVersionIsSimple>$([System.Text.RegularExpressions.Regex]::IsMatch('$(SupportedOSPlatformVersion)', '^[0-9]+(\.[0-9]+)?$').ToString().ToLowerInvariant())</_OpenHarmonySupportedOSPlatformVersionIsSimple>
+    <_OpenHarmonySupportedOSPlatformVersionHasDot>$([System.String]::Copy('$(SupportedOSPlatformVersion)').Contains('.').ToString().ToLowerInvariant())</_OpenHarmonySupportedOSPlatformVersionHasDot>
+    <_OpenHarmonySupportedOSPlatformVersionDotted Condition=" '$(_OpenHarmonySupportedOSPlatformVersionIsSimple)' == 'true' and '$(_OpenHarmonySupportedOSPlatformVersionHasDot)' == 'true' ">$(SupportedOSPlatformVersion)</_OpenHarmonySupportedOSPlatformVersionDotted>
+    <_OpenHarmonySupportedOSPlatformVersionDotted Condition=" '$(_OpenHarmonySupportedOSPlatformVersionIsSimple)' == 'true' and '$(_OpenHarmonySupportedOSPlatformVersionHasDot)' != 'true' ">$(SupportedOSPlatformVersion).0</_OpenHarmonySupportedOSPlatformVersionDotted>
+    <_OpenHarmonySupportedOSPlatformVersionNormalized Condition=" '$(_OpenHarmonySupportedOSPlatformVersionDotted)' != '' ">$([System.Version]::Parse('$(_OpenHarmonySupportedOSPlatformVersionDotted)').ToString(2))</_OpenHarmonySupportedOSPlatformVersionNormalized>
+    <TargetPlatformMinVersion Condition=" '$(TargetPlatformMinVersion)' == '' and '$(_OpenHarmonySupportedOSPlatformVersionNormalized)' != '' ">$(_OpenHarmonySupportedOSPlatformVersionNormalized)</TargetPlatformMinVersion>
+    <TargetPlatformMinVersion Condition=" '$(TargetPlatformMinVersion)' == '' and '$(SupportedOSPlatformVersion)' != '' ">$(SupportedOSPlatformVersion)</TargetPlatformMinVersion>
+  </PropertyGroup>
+
+  <Target Name="_OpenHarmonyValidateMinimumApiVersion"
+          BeforeTargets="PrepareForBuild;ProcessFrameworkReferences;DesignTimeBuild;_GenerateRestoreGraph"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <PropertyGroup>
+      <_OpenHarmonyTargetPlatformVersionHasDot Condition=" '$(TargetPlatformVersion)' != '' ">$([System.String]::Copy('$(TargetPlatformVersion)').Contains('.').ToString().ToLowerInvariant())</_OpenHarmonyTargetPlatformVersionHasDot>
+      <_OpenHarmonyTargetPlatformVersionDotted Condition=" '$(TargetPlatformVersion)' != '' and '$(_OpenHarmonyTargetPlatformVersionHasDot)' != 'true' ">$(TargetPlatformVersion).0</_OpenHarmonyTargetPlatformVersionDotted>
+      <_OpenHarmonyTargetPlatformVersionDotted Condition=" '$(TargetPlatformVersion)' != '' and '$(_OpenHarmonyTargetPlatformVersionHasDot)' == 'true' ">$(TargetPlatformVersion)</_OpenHarmonyTargetPlatformVersionDotted>
+      <_OpenHarmonyTargetPlatformVersionValid Condition=" '$(_OpenHarmonyTargetPlatformVersionDotted)' != '' ">$([System.Text.RegularExpressions.Regex]::IsMatch('$(_OpenHarmonyTargetPlatformVersionDotted)', '^[0-9]+\.[0-9]+$').ToString().ToLowerInvariant())</_OpenHarmonyTargetPlatformVersionValid>
+      <_OpenHarmonyTargetPlatformVersionNormalized Condition=" '$(_OpenHarmonyTargetPlatformVersionValid)' == 'true' ">$([System.Version]::Parse('$(_OpenHarmonyTargetPlatformVersionDotted)').ToString(2))</_OpenHarmonyTargetPlatformVersionNormalized>
+      <_OpenHarmonyTargetPlatformApiLevel Condition=" '$(_OpenHarmonyTargetPlatformVersionValid)' == 'true' ">$([System.Version]::Parse('$(_OpenHarmonyTargetPlatformVersionDotted)').Major)</_OpenHarmonyTargetPlatformApiLevel>
+      <_OpenHarmonyTargetSupportedIsSimple>$([System.Text.RegularExpressions.Regex]::IsMatch('$(SupportedOSPlatformVersion)', '^[0-9]+(\.[0-9]+)?$').ToString().ToLowerInvariant())</_OpenHarmonyTargetSupportedIsSimple>
+      <_OpenHarmonyTargetSupportedHasDot>$([System.String]::Copy('$(SupportedOSPlatformVersion)').Contains('.').ToString().ToLowerInvariant())</_OpenHarmonyTargetSupportedHasDot>
+      <_OpenHarmonyTargetSupportedDotted Condition=" '$(_OpenHarmonyTargetSupportedHasDot)' == 'true' ">$(SupportedOSPlatformVersion)</_OpenHarmonyTargetSupportedDotted>
+      <_OpenHarmonyTargetSupportedDotted Condition=" '$(_OpenHarmonyTargetSupportedHasDot)' != 'true' ">$(SupportedOSPlatformVersion).0</_OpenHarmonyTargetSupportedDotted>
+      <_OpenHarmonyTargetSupportedNormalized Condition=" '$(_OpenHarmonyTargetSupportedIsSimple)' == 'true' ">$([System.Version]::Parse('$(_OpenHarmonyTargetSupportedDotted)').ToString(2))</_OpenHarmonyTargetSupportedNormalized>
+      <_OpenHarmonySupportedOSPlatformVersionValid Condition=" '$(_OpenHarmonyTargetSupportedNormalized)' != '' ">true</_OpenHarmonySupportedOSPlatformVersionValid>
+      <_OpenHarmonySupportedOSPlatformApiLevel Condition=" '$(_OpenHarmonyTargetSupportedNormalized)' != '' ">$([System.Version]::Parse('$(_OpenHarmonyTargetSupportedNormalized)').Major)</_OpenHarmonySupportedOSPlatformApiLevel>
+      <_OpenHarmonyMinApiLevelValid>$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpenHarmonyMinApiLevel)', '^[0-9]+$').ToString().ToLowerInvariant())</_OpenHarmonyMinApiLevelValid>
+      <_OpenHarmonyMinApiLevelNumeric Condition=" '$(_OpenHarmonyMinApiLevelValid)' == 'true' ">$([System.Int32]::Parse('$(OpenHarmonyMinApiLevel)'))</_OpenHarmonyMinApiLevelNumeric>
+      <_OpenHarmonyMinApiVersionValid>$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpenHarmonyMinApiVersion)', '^[0-9]+$').ToString().ToLowerInvariant())</_OpenHarmonyMinApiVersionValid>
+      <_OpenHarmonyMinApiVersionNumeric Condition=" '$(_OpenHarmonyMinApiVersionValid)' == 'true' ">$([System.Int64]::Parse('$(OpenHarmonyMinApiVersion)'))</_OpenHarmonyMinApiVersionNumeric>
+      <_OpenHarmonyMinApiVersionApiSuffix Condition=" '$(_OpenHarmonyMinApiVersionValid)' == 'true' ">$([System.Text.RegularExpressions.Regex]::Match('$(OpenHarmonyMinApiVersion)', '[0-9]{3}$').Value)</_OpenHarmonyMinApiVersionApiSuffix>
+      <_OpenHarmonyMinApiVersionApiSuffixNumeric Condition=" '$(_OpenHarmonyMinApiVersionApiSuffix)' != '' ">$([System.Int32]::Parse('$(_OpenHarmonyMinApiVersionApiSuffix)'))</_OpenHarmonyMinApiVersionApiSuffixNumeric>
+      <_OpenHarmonyTargetApiVersionValid>$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpenHarmonyTargetApiVersion)', '^[0-9]+$').ToString().ToLowerInvariant())</_OpenHarmonyTargetApiVersionValid>
+      <_OpenHarmonyTargetApiVersionNumeric Condition=" '$(_OpenHarmonyTargetApiVersionValid)' == 'true' ">$([System.Int64]::Parse('$(OpenHarmonyTargetApiVersion)'))</_OpenHarmonyTargetApiVersionNumeric>
+      <_OpenHarmonySupportedBelowFloor Condition=" '$(_OpenHarmonyTargetSupportedNormalized)' != '' ">$([MSBuild]::VersionLessThan('$(_OpenHarmonyTargetSupportedNormalized)', '20.0').ToString().ToLowerInvariant())</_OpenHarmonySupportedBelowFloor>
+      <_OpenHarmonySupportedAboveTarget Condition=" '$(_OpenHarmonyTargetSupportedNormalized)' != '' and '$(_OpenHarmonyTargetPlatformVersionNormalized)' != '' ">$([MSBuild]::VersionGreaterThan('$(_OpenHarmonyTargetSupportedNormalized)', '$(_OpenHarmonyTargetPlatformVersionNormalized)').ToString().ToLowerInvariant())</_OpenHarmonySupportedAboveTarget>
+    </PropertyGroup>
+    <Error Condition=" '$(_OpenHarmonySupportedOSPlatformVersionValid)' != 'true' "
+           Text="SupportedOSPlatformVersion '$(SupportedOSPlatformVersion)' is not a valid OpenHarmony API version; use a numeric value such as 20.0 or 26.0 (20 is normalized to 20.0)." />
+    <Error Condition=" '$(_OpenHarmonyMinApiLevelValid)' != 'true' "
+           Text="OpenHarmonyMinApiLevel '$(OpenHarmonyMinApiLevel)' must be an integer API level (for example 20)." />
+    <Error Condition=" '$(_OpenHarmonyTargetPlatformVersionValid)' != 'true' "
+           Text="TargetPlatformVersion '$(TargetPlatformVersion)' is not a valid OpenHarmony target platform version." />
+    <Error Condition=" '$(_OpenHarmonySupportedBelowFloor)' == 'true' or '$(_OpenHarmonySupportedAboveTarget)' == 'true' "
+           Text="SupportedOSPlatformVersion must be between 20.0 and $(TargetPlatformVersion), but was '$(SupportedOSPlatformVersion)'." />
+    <Error Condition=" '$(_OpenHarmonyMinApiLevelNumeric)' != '' and '$(_OpenHarmonyTargetPlatformApiLevel)' != '' and ( $(_OpenHarmonyMinApiLevelNumeric) &lt; 20 or $(_OpenHarmonyMinApiLevelNumeric) &gt; $(_OpenHarmonyTargetPlatformApiLevel) ) "
+           Text="OpenHarmonyMinApiLevel must be between 20 and the target platform API level ($(_OpenHarmonyTargetPlatformApiLevel)), but was '$(OpenHarmonyMinApiLevel)'." />
+    <Error Condition=" '$(_OpenHarmonyMinApiLevelNumeric)' != '' and '$(_OpenHarmonySupportedOSPlatformApiLevel)' != '' and $(_OpenHarmonyMinApiLevelNumeric) != $(_OpenHarmonySupportedOSPlatformApiLevel) "
+           Text="OpenHarmonyMinApiLevel ($(OpenHarmonyMinApiLevel)) and SupportedOSPlatformVersion ($(SupportedOSPlatformVersion)) must specify the same minimum API level." />
+    <Error Condition=" '$(_OpenHarmonyMinApiVersionValid)' != 'true' "
+           Text="OpenHarmonyMinApiVersion '$(OpenHarmonyMinApiVersion)' must be numeric (for example 60000020)." />
+    <Error Condition=" '$(_OpenHarmonyMinApiVersionNumeric)' != '' and $(_OpenHarmonyMinApiVersionNumeric) &lt; 60000020 "
+           Text="OpenHarmonyMinApiVersion must be at least 60000020 (API 20 floor; lower values produce the legacy resources.index and fail install on current devices), but was '$(OpenHarmonyMinApiVersion)'." />
+    <Error Condition=" '$(_OpenHarmonyTargetApiVersionValid)' != 'true' "
+           Text="OpenHarmonyTargetApiVersion '$(OpenHarmonyTargetApiVersion)' must be numeric (for example 60101024)." />
+    <Error Condition=" '$(_OpenHarmonyMinApiVersionNumeric)' != '' and '$(_OpenHarmonyTargetApiVersionNumeric)' != '' and $(_OpenHarmonyMinApiVersionNumeric) &gt; $(_OpenHarmonyTargetApiVersionNumeric) "
+           Text="OpenHarmonyMinApiVersion ($(OpenHarmonyMinApiVersion)) must not exceed OpenHarmonyTargetApiVersion ($(OpenHarmonyTargetApiVersion))." />
+    <Error Condition=" '$(_OpenHarmonyMinApiVersionApiSuffixNumeric)' != '' and '$(_OpenHarmonyTargetPlatformApiLevel)' != '' and $(_OpenHarmonyMinApiVersionApiSuffixNumeric) &gt; $(_OpenHarmonyTargetPlatformApiLevel) "
+           Text="OpenHarmonyMinApiVersion '$(OpenHarmonyMinApiVersion)' has an API suffix above the target platform API level ($(_OpenHarmonyTargetPlatformApiLevel))." />
+  </Target>
+</Project>

@@ -75,6 +75,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-nativeaot-wiring.sh
 
+      - name: .NET 12 workload band contract
+        if: ${{ !cancelled() }}
+        run: sh scripts/selftest-12-workload.sh
+
       - name: host sandbox environment contract
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-host-environment.sh
@@ -86,6 +90,10 @@ jobs:
       - name: ICU asset sync manifest contract
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-icu-assets.sh
+
+      - name: ICU asset sync manifest contract (.NET 12 band)
+        if: ${{ !cancelled() }}
+        run: SDK_BAND=12.0.100 sh scripts/selftest-icu-assets.sh
 
       - name: repository hygiene (relative build inputs)
         if: ${{ !cancelled() }}

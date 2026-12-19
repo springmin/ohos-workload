@@ -1,0 +1,35 @@
+{
+  "compiler": {
+    "abcVersion": "13.0.1.0",
+    "compatibleSdkVersion": "18",
+    "flavor": "openharmony",
+    "hvigor": "6.26.4",
+    "modelVersion": "6.0.2",
+    "script": "scripts/build-arkts-shell.sh"
+  },
+  "schema": 1,
+  "variants": {
+    "headless": {
+      "abcVersion": "13.0.1.0",
+      "bytes": 29708,
+      "dist": "modules.headless.abc",
+      "file": "modules.abc",
+      "sha256": "79d6ac15ec7dc1b9354ad756744689dca51926db6e6d6aa237dcd40246f37d8a",
+      "sources": {
+        "entryability/EntryAbility.ets": "21f09e42bb0d97e407a783d07fe7667334dad170a8e4527ff62b66c0bfb50e9c"
+      }
+    },
+    "ui": {
+      "abcVersion": "13.0.1.0",
+      "bytes": 647256,
+      "dist": "modules.abc",
+      "file": "modules.ui.abc",
+      "sha256": "e12f553538590e435c73695bd2fe0f4df491ea44279c03c729bc922819794093",
+      "sources": {
+        "entryability/EntryAbility.ui.ets": "98034d7f1fd06447833596b35a86551b8be41d339346516feaca4328b1cd1c61",
+        "pages/Index.ets": "92af5473b99cda493159fe3e511d26d06578fb58ab9e1f4db8242e149b9a4f72",
+        "pages/SubWindow.ets": "4a584ba10f71b09cbc21f948eb5aa99867f7d7f2189de36efb54ce3cf2624ca9"
+      }
+    }
+  }
+}
