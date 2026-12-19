@@ -141,15 +141,13 @@
     <OpenHarmonyCaBundle Condition=" '$(OpenHarmonyCaBundle)' == '' "></OpenHarmonyCaBundle>
     <OpenHarmonySystemCaDir Condition=" '$(OpenHarmonySystemCaDir)' == '' ">/system/etc/security/certificates</OpenHarmonySystemCaDir>
     <!-- NativeAOT static OpenSSL (see docs/openharmony-hap-packaging.md "NativeAOT
-         static OpenSSL"): the runtime pack's crypto archive is the dlopen shim, so a
-         NativeAOT app that wants no libssl.so/libcrypto.so must link a direct archive
-         (built with build-native.sh -aotstaticopenssl) and the matching static libssl.a /
-         libcrypto.a with -Bstatic. OpenHarmonyStaticOpenSslDir is the directory containing
-         all three archives; OpenHarmonyStaticCryptoArchive overrides the direct crypto
-         archive path (the archive may live outside that directory; libssl.a and libcrypto.a
-         still come from OpenHarmonyStaticOpenSslDir). The target below replaces the pack
-         archive in the linker argument list and removes the shared crypto files from the
-         publish payload. -->
+         static OpenSSL"): OpenHarmony 12+ runtime packs ship the static crypto archive
+         built with FEATURE_DISTRO_AGNOSTIC_SSL=0 (direct OpenSSL calls), so the
+         runtime-pack archive is used by default. A NativeAOT app that wants no
+         libssl.so/libcrypto.so must still link the matching static libssl.a and
+         libcrypto.a with -Bstatic from OpenHarmonyStaticOpenSslDir. The
+         OpenHarmonyStaticCryptoArchive/StaticOpenSslCryptoArchive override remains
+         available for a caller that needs a separately matched direct archive. -->
     <_OpenHarmonyStaticOpenSslSpecified Condition=" '$(OpenHarmonyStaticOpenSsl)' != '' ">true</_OpenHarmonyStaticOpenSslSpecified>
     <OpenHarmonyStaticOpenSsl Condition=" '$(OpenHarmonyStaticOpenSsl)' == '' ">false</OpenHarmonyStaticOpenSsl>
     <OpenHarmonyStaticOpenSslDir Condition=" '$(OpenHarmonyStaticOpenSslDir)' == '' "></OpenHarmonyStaticOpenSslDir>
@@ -158,11 +156,10 @@
          OpenHarmonyStaticOpenSsl/Dir/Archive properties feed it so projects using either
          spelling share the same link path; no workload-side LinkerArg rewrite is involved.
          An explicit OpenHarmonyStaticOpenSsl=false wins over a leftover Dir/Archive value,
-         so a project can turn static OpenSSL back off without deleting the paths. -->
+         so a project can turn static OpenSSL off without deleting the paths. -->
     <StaticOpenSslLinking Condition=" '$(StaticOpenSslLinking)' == '' and ( '$(OpenHarmonyStaticOpenSsl)' == 'true' or ( '$(_OpenHarmonyStaticOpenSslSpecified)' != 'true' and ( '$(OpenHarmonyStaticOpenSslDir)' != '' or '$(OpenHarmonyStaticCryptoArchive)' != '' ) ) ) ">true</StaticOpenSslLinking>
     <_OpenHarmonyStaticOpenSslDirNormalized Condition=" '$(OpenHarmonyStaticOpenSslDir)' != '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OpenHarmonyStaticOpenSslDir)'))</_OpenHarmonyStaticOpenSslDirNormalized>
     <StaticOpenSslCryptoArchive Condition=" '$(StaticOpenSslCryptoArchive)' == '' and '$(OpenHarmonyStaticCryptoArchive)' != '' ">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(OpenHarmonyStaticCryptoArchive)'))</StaticOpenSslCryptoArchive>
-    <StaticOpenSslCryptoArchive Condition=" '$(StaticOpenSslCryptoArchive)' == '' and '$(OpenHarmonyStaticOpenSslDir)' != '' ">$(_OpenHarmonyStaticOpenSslDirNormalized)libSystem.Security.Cryptography.Native.OpenSsl.a</StaticOpenSslCryptoArchive>
     <!-- AOT link validation: a real AOT library must link the runtime native
          archive (no undefined SystemNative_*) and export openharmony_app_main.
          Tests with synthetic non-ELF fixtures can opt out. -->
@@ -255,35 +252,37 @@
     <StaticSslLibs Include="-L$([System.String]::Copy('$(_OpenHarmonyStaticOpenSslDirNormalized)').TrimEnd('/'))" />
   </ItemGroup>
 
-  <!-- NativeAOT static OpenSSL uses the upstream StaticOpenSslLinking pipeline: the direct
-       archive and static OpenSSL libraries are supplied as NativeLibrary/StaticSslLibs inputs
-       (see the derived properties above), not by rewriting LinkerArg in the workload. This
-       target only validates the inputs and forces the relink that LinkNative's timestamp check
-       would otherwise skip when switching between shim and static archives. -->
+  <!-- NativeAOT static OpenSSL uses the upstream StaticOpenSslLinking pipeline: the
+       runtime-pack direct crypto archive is linked by default (optional
+       StaticOpenSslCryptoArchive override) and static OpenSSL libraries are supplied as
+       StaticSslLibs inputs (see the derived properties above), not by rewriting LinkerArg
+       in the workload. This target only validates the inputs and forces the relink that
+       LinkNative's timestamp check would otherwise skip when switching modes. -->
   <Target Name="_OpenHarmonyPrepareStaticOpenSsl"
           BeforeTargets="IlcCompile;LinkNative"
           Condition=" '$(StaticOpenSslLinking)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' ">
     <Error Condition=" '$(OpenHarmonyStaticOpenSslDir)' == '' "
-           Text="StaticOpenSslLinking=true on OpenHarmony requires OpenHarmonyStaticOpenSslDir=&lt;directory&gt; containing static libssl.a and libcrypto.a (and the direct libSystem.Security.Cryptography.Native.OpenSsl.a unless OpenHarmonyStaticCryptoArchive supplies it). Build the layout with runtime-ohos/scripts/build-ohos-aot-static-openssl.sh, pass OpenHarmonyStaticOpenSslDir=&lt;directory&gt;, or set StaticOpenSslLinking=false to use the runtime pack crypto shim." />
+           Text="StaticOpenSslLinking=true on OpenHarmony requires OpenHarmonyStaticOpenSslDir=&lt;directory&gt; containing static libssl.a and libcrypto.a (the direct crypto archive comes from the runtime pack unless OpenHarmonyStaticCryptoArchive overrides it). Pass OpenHarmonyStaticOpenSslDir=&lt;directory&gt;, or set StaticOpenSslLinking=false." />
     <Error Condition=" '$(OpenHarmonyStaticOpenSslDir)' != '' and ( !Exists('$(_OpenHarmonyStaticOpenSslDirNormalized)libssl.a') or !Exists('$(_OpenHarmonyStaticOpenSslDirNormalized)libcrypto.a') ) "
            Text="OpenHarmonyStaticOpenSslDir '$(_OpenHarmonyStaticOpenSslDirNormalized)' must contain libssl.a and libcrypto.a." />
-    <Error Condition=" '$(StaticOpenSslCryptoArchive)' == '' or !Exists('$(StaticOpenSslCryptoArchive)') "
-           Text="The direct NativeAOT crypto archive was not found at '$(StaticOpenSslCryptoArchive)'. Build it with runtime-ohos/scripts/build-ohos-aot-static-openssl.sh or pass OpenHarmonyStaticCryptoArchive=&lt;path&gt; (or point OpenHarmonyStaticOpenSslDir at the directory containing all three archives)." />
+    <Error Condition=" '$(StaticOpenSslCryptoArchive)' != '' and !Exists('$(StaticOpenSslCryptoArchive)') "
+           Text="The overridden NativeAOT crypto archive was not found at '$(StaticOpenSslCryptoArchive)'. Remove OpenHarmonyStaticCryptoArchive to use the runtime-pack archive, or pass a valid archive path." />
     <Delete Files="$(NativeBinary)" Condition=" '$(NativeBinary)' != '' " />
     <MakeDir Directories="$(NativeIntermediateOutputPath)" Condition=" '$(NativeIntermediateOutputPath)' != '' " />
     <Touch Files="$(NativeIntermediateOutputPath)static-openssl.marker"
            AlwaysCreate="true"
            Condition=" '$(NativeIntermediateOutputPath)' != '' " />
-    <Message Importance="high" Text="OpenHarmony: NativeAOT static OpenSSL: using direct crypto archive $(StaticOpenSslCryptoArchive); static libssl.a/libcrypto.a from $(_OpenHarmonyStaticOpenSslDirNormalized)" />
+    <Message Importance="high" Condition=" '$(StaticOpenSslCryptoArchive)' != '' " Text="OpenHarmony: NativeAOT static OpenSSL: using overridden crypto archive $(StaticOpenSslCryptoArchive); static libssl.a/libcrypto.a from $(_OpenHarmonyStaticOpenSslDirNormalized)" />
+    <Message Importance="high" Condition=" '$(StaticOpenSslCryptoArchive)' == '' " Text="OpenHarmony: NativeAOT static OpenSSL: using runtime-pack direct crypto archive; static libssl.a/libcrypto.a from $(_OpenHarmonyStaticOpenSslDirNormalized)" />
   </Target>
 
   <!-- Turning static OpenSSL back off must also relink: the app .so from the previous static
-       build is newer than the pack's shim archive, so LinkNative would otherwise keep it. -->
+       build is newer than the runtime-pack archive, so LinkNative would otherwise keep it. -->
   <Target Name="_OpenHarmonyResetStaticOpenSslLink"
           BeforeTargets="LinkNative"
           Condition=" '$(StaticOpenSslLinking)' != 'true' and '$(PublishAot)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(NativeIntermediateOutputPath)' != '' and Exists('$(NativeIntermediateOutputPath)static-openssl.marker') ">
     <Delete Files="$(NativeIntermediateOutputPath)static-openssl.marker;$(NativeBinary)" />
-    <Message Importance="high" Text="OpenHarmony: NativeAOT static OpenSSL disabled: removed the previous static app binary to force a shim relink" />
+    <Message Importance="high" Text="OpenHarmony: NativeAOT static OpenSSL disabled: removed the previous static app binary to force a relink" />
   </Target>
 
   <!-- Remove the shared crypto natives from the publish directory before the HAP staging
