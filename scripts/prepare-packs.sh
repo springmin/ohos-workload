@@ -21,6 +21,11 @@
 set -e
 W="$(cd "$(dirname "$0")/.." && pwd)"
 BAND="${SDK_BAND:-11.0.100}"
+# Target framework layout for the platform Ref/Runtime packs and their managed assemblies.
+# Defaults to net11.0 for the 11.0 band; set TFM=net12.0 for the 12.0 band.
+TFM="${TFM:-net11.0}"
+TFMVER="${TFM#net}"
+EXTRA_DOTNET_ARGS="${PREPARE_PACKS_EXTRA_ARGS:-}"
 MANIFEST="$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json"
 [ -f "$MANIFEST" ] || { echo "manifest not found: $MANIFEST" >&2; exit 1; }
 manifest_pack_version() { # <pack-id>
@@ -154,66 +159,66 @@ echo "== 0c/2 generated BundledVersions =="
 sh "$W/scripts/generate-bundled-versions.sh"
 
 echo "== 1/2 platform ref assembly =="
-"$DOTNET" build "$W/src/Microsoft.OpenHarmony.Ref/Microsoft.OpenHarmony.Ref.csproj" -c Release -v:q --nologo
-REFDLL="$W/src/Microsoft.OpenHarmony.Ref/bin/Release/net11.0/Microsoft.OpenHarmony.dll"
+"$DOTNET" build "$W/src/Microsoft.OpenHarmony.Ref/Microsoft.OpenHarmony.Ref.csproj" -c Release -v:q --nologo -p:OpenHarmonyTargetFramework="$TFM" $EXTRA_DOTNET_ARGS
+REFDLL="$W/src/Microsoft.OpenHarmony.Ref/bin/Release/$TFM/Microsoft.OpenHarmony.dll"
 for API in 20.0 26.0; do
   REF_VER="$(ref_pack_version "$API")"
   RT_VER="$(runtime_pack_version "$API")"
-  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0"
-  mkdir -p "$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER/runtimes/openharmony-arm64/lib/net11.0"
-  cp "$REFDLL" "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0/"
-  cp "$REFDLL" "$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER/runtimes/openharmony-arm64/lib/net11.0/"
+  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/$TFM"
+  mkdir -p "$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER/runtimes/openharmony-arm64/lib/$TFM"
+  cp "$REFDLL" "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/$TFM/"
+  cp "$REFDLL" "$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER/runtimes/openharmony-arm64/lib/$TFM/"
 done
 echo "   placed into Ref.20.0 / Ref.26.0 and the two platform runtime packs"
 
 echo "== 1b/2 managed hosting bootstrap =="
-"$DOTNET" build "$W/src/Microsoft.OpenHarmony.Hosting/Microsoft.OpenHarmony.Hosting.csproj" -c Release -v:q --nologo
-HOSTING="$W/src/Microsoft.OpenHarmony.Hosting/bin/Release/net11.0/Microsoft.OpenHarmony.Hosting.dll"
+"$DOTNET" build "$W/src/Microsoft.OpenHarmony.Hosting/Microsoft.OpenHarmony.Hosting.csproj" -c Release -v:q --nologo -p:OpenHarmonyTargetFramework="$TFM" $EXTRA_DOTNET_ARGS
+HOSTING="$W/src/Microsoft.OpenHarmony.Hosting/bin/Release/$TFM/Microsoft.OpenHarmony.Hosting.dll"
 for API in 20.0 26.0; do
   REF_VER="$(ref_pack_version "$API")"
   RT_VER="$(runtime_pack_version "$API")"
   P="$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER"
-  mkdir -p "$P/runtimes/openharmony-arm64/lib/net11.0"
-  cp "$HOSTING" "$P/runtimes/openharmony-arm64/lib/net11.0/"
+  mkdir -p "$P/runtimes/openharmony-arm64/lib/$TFM"
+  cp "$HOSTING" "$P/runtimes/openharmony-arm64/lib/$TFM/"
   # Compile-time surface: the bridge API ships in the ref pack too.
-  R="$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0"
+  R="$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/$TFM"
   mkdir -p "$R"
   cp "$HOSTING" "$R/"
   mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/data"
-  cat > "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/data/FrameworkList.xml" <<'XML'
-<FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="11.0" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
-  <File Type="Managed" Path="ref/net11.0/Microsoft.OpenHarmony.dll" AssemblyName="Microsoft.OpenHarmony" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
-  <File Type="Managed" Path="ref/net11.0/Microsoft.OpenHarmony.Hosting.dll" AssemblyName="Microsoft.OpenHarmony.Hosting" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
-  <File Type="Managed" Path="ref/net11.0/Microsoft.OpenHarmony.Maui.Graphics.dll" AssemblyName="Microsoft.OpenHarmony.Maui.Graphics" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  cat > "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/data/FrameworkList.xml" <<XML
+<FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="$TFMVER" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
+  <File Type="Managed" Path="ref/$TFM/Microsoft.OpenHarmony.dll" AssemblyName="Microsoft.OpenHarmony" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  <File Type="Managed" Path="ref/$TFM/Microsoft.OpenHarmony.Hosting.dll" AssemblyName="Microsoft.OpenHarmony.Hosting" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  <File Type="Managed" Path="ref/$TFM/Microsoft.OpenHarmony.Maui.Graphics.dll" AssemblyName="Microsoft.OpenHarmony.Maui.Graphics" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
 </FileList>
 XML
   mkdir -p "$P/data"
-  cat > "$P/data/RuntimeList.xml" <<'XML'
-<FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="11.0" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
-  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/net11.0/Microsoft.OpenHarmony.dll" AssemblyName="Microsoft.OpenHarmony" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
-  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/net11.0/Microsoft.OpenHarmony.Hosting.dll" AssemblyName="Microsoft.OpenHarmony.Hosting" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  cat > "$P/data/RuntimeList.xml" <<XML
+<FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="$TFMVER" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
+  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/$TFM/Microsoft.OpenHarmony.dll" AssemblyName="Microsoft.OpenHarmony" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/$TFM/Microsoft.OpenHarmony.Hosting.dll" AssemblyName="Microsoft.OpenHarmony.Hosting" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
 </FileList>
 XML
 done
 echo "   hosting bootstrap placed into the two platform runtime packs"
 
 echo "== 1c/2 managed MauiGraphics backend =="
-"$DOTNET" build "$W/src/Microsoft.OpenHarmony.Maui.Graphics/Microsoft.OpenHarmony.Maui.Graphics.csproj" -c Release -v:q --nologo
-MAUI_GFX="$W/src/Microsoft.OpenHarmony.Maui.Graphics/bin/Release/net11.0/Microsoft.OpenHarmony.Maui.Graphics.dll"
+"$DOTNET" build "$W/src/Microsoft.OpenHarmony.Maui.Graphics/Microsoft.OpenHarmony.Maui.Graphics.csproj" -c Release -v:q --nologo -p:OpenHarmonyTargetFramework="$TFM" $EXTRA_DOTNET_ARGS
+MAUI_GFX="$W/src/Microsoft.OpenHarmony.Maui.Graphics/bin/Release/$TFM/Microsoft.OpenHarmony.Maui.Graphics.dll"
 for API in 20.0 26.0; do
   REF_VER="$(ref_pack_version "$API")"
   RT_VER="$(runtime_pack_version "$API")"
   P="$W/packs/Microsoft.OpenHarmony.Runtime.$API.openharmony-arm64/$RT_VER"
-  mkdir -p "$P/runtimes/openharmony-arm64/lib/net11.0"
-  cp "$MAUI_GFX" "$P/runtimes/openharmony-arm64/lib/net11.0/"
-  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0"
-  cp "$MAUI_GFX" "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/net11.0/"
+  mkdir -p "$P/runtimes/openharmony-arm64/lib/$TFM"
+  cp "$MAUI_GFX" "$P/runtimes/openharmony-arm64/lib/$TFM/"
+  mkdir -p "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/$TFM"
+  cp "$MAUI_GFX" "$W/packs/Microsoft.OpenHarmony.Ref.$API/$REF_VER/ref/$TFM/"
   mkdir -p "$P/data"
-  cat > "$P/data/RuntimeList.xml" <<'XML'
-<FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="11.0" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
-  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/net11.0/Microsoft.OpenHarmony.dll" AssemblyName="Microsoft.OpenHarmony" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
-  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/net11.0/Microsoft.OpenHarmony.Hosting.dll" AssemblyName="Microsoft.OpenHarmony.Hosting" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
-  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/net11.0/Microsoft.OpenHarmony.Maui.Graphics.dll" AssemblyName="Microsoft.OpenHarmony.Maui.Graphics" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  cat > "$P/data/RuntimeList.xml" <<XML
+<FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="$TFMVER" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
+  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/$TFM/Microsoft.OpenHarmony.dll" AssemblyName="Microsoft.OpenHarmony" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/$TFM/Microsoft.OpenHarmony.Hosting.dll" AssemblyName="Microsoft.OpenHarmony.Hosting" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  <File Type="Managed" Path="runtimes/openharmony-arm64/lib/$TFM/Microsoft.OpenHarmony.Maui.Graphics.dll" AssemblyName="Microsoft.OpenHarmony.Maui.Graphics" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
 </FileList>
 XML
 done
@@ -232,24 +237,42 @@ done
 echo "   placed tools/Microsoft.OpenHarmony.Tasks.dll into every Microsoft.OpenHarmony.Sdk pack"
 
 echo "== 1e/2 test host proxy + device test host =="
-"$DOTNET" build "$W/src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj" -c Release -v:q --nologo
-"$DOTNET" build "$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/Microsoft.OpenHarmony.Testing.Xunit.V3.csproj" -c Release -v:q --nologo
-TESTHOST="$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/net11.0"
-DEVICEHOST="$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/bin/Release/net11.0"
-P="$W/packs/Microsoft.OpenHarmony.Sdk/$VER"
-mkdir -p "$P/tools/testing" "$P/tools/testing/device"
-for _th in Microsoft.OpenHarmony.TestHost.dll Microsoft.OpenHarmony.TestHost.runtimeconfig.json \
-           Microsoft.OpenHarmony.TestHost.deps.json Microsoft.OpenHarmony.Testing.Protocol.dll \
-           Microsoft.Testing.Platform.dll; do
-  [ -f "$TESTHOST/$_th" ] && cp -f "$TESTHOST/$_th" "$P/tools/testing/"
-done
-for _dh in Microsoft.OpenHarmony.TestHost.Device.dll Microsoft.OpenHarmony.Testing.Protocol.dll \
-           Microsoft.OpenHarmony.Testing.Xunit.V3.dll; do
-  cp -f "$DEVICEHOST/$_dh" "$P/tools/testing/device/"
-done
-echo "   placed tools/testing/Microsoft.OpenHarmony.TestHost.dll and tools/testing/device/ into Microsoft.OpenHarmony.Sdk/$VER"
+if [ "$TFM" = "net11.0" ] || [ "${PREPARE_PACKS_BUILD_TESTHOST:-0}" = "1" ]; then
+  "$DOTNET" build "$W/src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj" -c Release -v:q --nologo $EXTRA_DOTNET_ARGS
+  "$DOTNET" build "$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/Microsoft.OpenHarmony.Testing.Xunit.V3.csproj" -c Release -v:q --nologo $EXTRA_DOTNET_ARGS
+  TESTHOST="$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/net11.0"
+  DEVICEHOST="$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/bin/Release/net11.0"
+  P="$W/packs/Microsoft.OpenHarmony.Sdk/$VER"
+  mkdir -p "$P/tools/testing" "$P/tools/testing/device"
+  for _th in Microsoft.OpenHarmony.TestHost.dll Microsoft.OpenHarmony.TestHost.runtimeconfig.json \
+             Microsoft.OpenHarmony.TestHost.deps.json Microsoft.OpenHarmony.Testing.Protocol.dll \
+             Microsoft.Testing.Platform.dll; do
+    [ -f "$TESTHOST/$_th" ] && cp -f "$TESTHOST/$_th" "$P/tools/testing/"
+  done
+  for _dh in Microsoft.OpenHarmony.TestHost.Device.dll Microsoft.OpenHarmony.Testing.Protocol.dll \
+             Microsoft.OpenHarmony.Testing.Xunit.V3.dll; do
+    cp -f "$DEVICEHOST/$_dh" "$P/tools/testing/device/"
+  done
+  echo "   placed tools/testing/Microsoft.OpenHarmony.TestHost.dll and tools/testing/device/ into Microsoft.OpenHarmony.Sdk/$VER"
+else
+  echo "   skipped test host build for $TFM (TestHost projects still target net11.0; keeping existing pack tools/testing)"
+fi
 
 echo "== 2/2 BCL runtime pack =="
+ASPNET="$W/packs/Microsoft.AspNetCore.App.Runtime.openharmony-arm64/$RTV"
+if [ -n "${ASPNETCORE_PACK_PATH:-}" ] && [ ! -f "$ASPNET/data/RuntimeList.xml" ]; then
+  [ -f "$ASPNETCORE_PACK_PATH" ] || { echo "ASPNETCORE_PACK_PATH not found: $ASPNETCORE_PACK_PATH" >&2; exit 1; }
+  if [ -n "${ASPNETCORE_PACK_SHA256:-}" ]; then
+    _got="$(digest_artifact "$ASPNETCORE_PACK_PATH")"
+    [ "$_got" = "$ASPNETCORE_PACK_SHA256" ] || { echo "sha256 mismatch for $ASPNETCORE_PACK_PATH: expected $ASPNETCORE_PACK_SHA256, got $_got" >&2; exit 1; }
+  fi
+  mkdir -p "$ASPNET"
+  python3 - "$ASPNETCORE_PACK_PATH" "$ASPNET" <<'PY'
+import sys, zipfile
+zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+PY
+  echo "   laid out $ASPNET"
+fi
 if [ -f "$BCL/data/RuntimeList.xml" ]; then echo "   already laid out"; exit 0; fi
 if [ -z "$NPKG" ]; then
   NPKG="${RUNTIME_PACK_PATH:-/data/storage/el2/base/tmp/opencode/ohos-runtime-pack.nupkg}"
