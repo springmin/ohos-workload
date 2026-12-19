@@ -334,28 +334,31 @@ device host (default/aot/interp markers, the aot fallback and the `interp.txt` o
 ## NativeAOT static OpenSSL
 
 `-p:OpenHarmonyStaticOpenSsl=true` links OpenSSL into a NativeAOT application instead of
-shipping `libssl.so.3`/`libcrypto.so.3` (and the crypto shim) in the HAP. The legacy
+shipping `libssl.so.3`/`libcrypto.so.3` in the HAP. The legacy
 `OpenHarmonyStaticOpenSsl`/`OpenHarmonyStaticOpenSslDir`/`OpenHarmonyStaticCryptoArchive`
-properties feed the upstream `StaticOpenSslLinking=true` path: the direct crypto archive is passed
-as `StaticOpenSslCryptoArchive` (an additional `NativeLibrary` input), the OpenSSL directory is
-passed as `StaticSslLibs` (`-L` + `-Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic`), and the runtime
-targets no longer need `LinkerArg` rewriting. Pass `StaticOpenSslLinking=true` directly (with
-`OpenHarmonyStaticOpenSslDir` and, when applicable, `OpenHarmonyStaticCryptoArchive` still set so
-the workload target can validate the static archives) or use the legacy aliases; both spellings
-produce the same link inputs.
+properties feed the upstream `StaticOpenSslLinking=true` path: the OpenSSL directory is passed as
+`StaticSslLibs` (`-L` + `-Wl,-Bstatic -lssl -lcrypto -Wl,-Bdynamic`), and the runtime targets no
+longer need `LinkerArg` rewriting. OpenHarmony 12+ runtime packs ship the direct crypto archive
+(`FEATURE_DISTRO_AGNOSTIC_SSL=0`, same mode as the shared CoreCLR crypto library), so the runtime
+target uses that pack archive by default. `OpenHarmonyStaticCryptoArchive` remains an optional
+fork-compatible override for a separately matched direct archive. Pass
+`StaticOpenSslLinking=true` directly (with `OpenHarmonyStaticOpenSslDir` set) or use the legacy
+aliases; both spellings produce the same link inputs.
 
-The runtime pack's `libSystem.Security.Cryptography.Native.OpenSsl.a` is the **dlopen shim**
-archive: it stays the default so ordinary NativeAOT apps can load a shared OpenSSL from the
-payload.
+The runtime pack's `libSystem.Security.Cryptography.Native.OpenSsl.a` is the **direct archive**
+on OpenHarmony 12+ (legacy 11.x packs carried the dlopen shim). NativeAOT apps therefore link
+the matching static `libssl.a`/`libcrypto.a` from the supplied directory; a static OpenSSL
+layout is the normal OpenHarmony 12+ AOT path.
 **Do not add a bare `LinkerArg` item to an app project.** On the OpenHarmony SDK a project-level
 `LinkerArg` item replaces the SDK's own `@(NativeLibrary)` link arguments, so `libSystem.Native.a`
 is not linked and the AOT app library ends up with undefined `SystemNative_*` symbols; the host
 then cannot `dlopen` it and silently falls back to the JIT route. Use `ExtraLinkerArg` for custom
 linker flags. The release gate asserts that the AOT app library has no undefined `SystemNative_*`
 and exports `openharmony_app_main`.
- A static app must use a **direct** archive (no `opensslshim.c.o`, direct `SSL_*`/
-`X509_*`/`EVP_*` calls) and link the matching static OpenSSL libraries. Build that archive and
-stage the three files with:
+A static app must link a **direct** crypto archive (no `opensslshim.c.o`, direct `SSL_*`/
+`X509_*`/`EVP_*` calls) with matching static OpenSSL libraries. The runtime pack supplies the
+direct archive; stage a matched layout (and an optional explicit archive for the override path)
+with:
 
 ```sh
 runtime-ohos/scripts/build-ohos-aot-static-openssl.sh \
@@ -367,8 +370,9 @@ runtime-ohos/scripts/build-ohos-aot-static-openssl.sh \
 `--openssl-dir` is an OpenSSL install prefix (`include/` + `lib/libssl.a` + `lib/libcrypto.a`)
 or a build tree with `include/` and both archives at its root; the archives must be
 OpenHarmony arm64 static libraries built with `-fPIC`. The output directory contains
-`libSystem.Security.Cryptography.Native.OpenSsl.a`, `libssl.a`, `libcrypto.a`, `SHA256SUMS`,
-`build-info.txt` and the OpenSSL license. Pass it to the HAP target:
+`libSystem.Security.Cryptography.Native.OpenSsl.a` (for optional override use),
+`libssl.a`, `libcrypto.a`, `SHA256SUMS`, `build-info.txt` and the OpenSSL license. Pass it to
+the HAP target:
 
 ```sh
 dotnet publish MyApp.csproj -c Release -r openharmony-arm64 \
@@ -381,14 +385,15 @@ dotnet publish MyApp.csproj -c Release -r openharmony-arm64 \
 `OpenHarmonyStaticCryptoArchive` overrides only the direct crypto archive path and may point
 outside `OpenHarmonyStaticOpenSslDir`; `OpenHarmonyStaticOpenSslDir` is still required because
 `libssl.a` and `libcrypto.a` are linked from it (`-L<OpenHarmonyStaticOpenSslDir>`). Passing the
-override alone fails validation with an error naming `OpenHarmonyStaticOpenSslDir`. An explicit
-`OpenHarmonyStaticOpenSsl=false` disables static linking even when a stale directory/override
-value remains in the project (`StaticOpenSslLinking` stays unset/false, and the shared crypto
-shim is kept). The HAP target:
+override alone fails validation with an error naming `OpenHarmonyStaticOpenSslDir`. A missing
+staged archive inside `OpenHarmonyStaticOpenSslDir` is fine when no override is requested because
+the runtime pack archive is used. An explicit `OpenHarmonyStaticOpenSsl=false` disables static
+linking even when a stale directory/override value remains in the project (`StaticOpenSslLinking`
+stays unset/false). The HAP target:
 
 1. runs `_OpenHarmonyPrepareStaticOpenSsl` before `IlcCompile` and `LinkNative` to validate the
-   archives and force a relink; the runtime targets consume `StaticOpenSslCryptoArchive` and
-   `StaticSslLibs` as normal link inputs (the archive replaces the runtime pack shim archive);
+   inputs and force a relink; the runtime targets consume the runtime-pack direct archive (or
+   `StaticOpenSslCryptoArchive` override) and `StaticSslLibs` as normal link inputs;
 2. runs `_OpenHarmonyRemoveSharedCrypto` after `Publish` and before `_OpenHarmonyStageHap`, so
    `libSystem.Security.Cryptography.Native.OpenSsl.so`, `libssl.so*` and `libcrypto.so*` cannot
    reach `libs/<abi>/` or the payload zip through explicit publish items.
@@ -403,11 +408,10 @@ expiry/trust-chain, TLS 1.3, public HTTPS and the custom-root/negative controls 
 way carries the OpenSSL license and the provider's own redistribution obligations.
 
 The switch is incremental-build aware: `NativeAOT`'s `LinkNative` target only compares file
-timestamps, so a `.so` linked with the pack shim can be newer than the direct archive and would
-otherwise survive a static publish unchanged. `_OpenHarmonyPrepareStaticOpenSsl` adds the direct
-archive to `NativeLibrary` (a `LinkNative` input) and deletes the app binary before the link;
-`_OpenHarmonyResetStaticOpenSslLink` deletes the binary again when static OpenSSL is turned back
-off. This matters in practice: a shim-linked AOT app on OpenHarmony aborts on the first
+timestamps, so a `.so` linked in one mode can otherwise survive a mode switch unchanged.
+`_OpenHarmonyPrepareStaticOpenSsl` deletes the app binary before the static link and
+`_OpenHarmonyResetStaticOpenSslLink` deletes it again when static OpenSSL is turned back off.
+This matters in practice: a legacy shim-linked AOT app on OpenHarmony aborts on the first
 WebSocket handshake because SHA-1 initializes the crypto shim, which tries to dlopen the absent
 `libssl.so.3`. The device round on 2026-12-08 (HAD-W32) passed `/ws`, QUIC and HTTP/3 only after
 the app was relinked with the static archive.
