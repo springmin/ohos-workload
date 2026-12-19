@@ -1,0 +1,69 @@
+<Project>
+  <!-- Standard NativeAOT wiring for OpenHarmony applications. OpenHarmony applications are
+       loaded by libopenharmonyhost.so as a native shared library; expose the upstream runtime
+       pack properties so a project only needs PublishAot=true (and the device RID when its
+       OutputType is already a library) for restore, clean and publish to agree. -->
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <!-- The OpenHarmony NDK's ld.lld is built without zlib support; its -gz=zlib flag fails
+         linking. NativeAOT defaults CompressSymbols=true, so disable debug-symbol compression by
+         default for this target (still overridable). -->
+    <CompressSymbols Condition=" '$(CompressSymbols)' == '' ">false</CompressSymbols>
+    <_OpenHarmonyPublishAot Condition=" '$(PublishAot)' == 'true' ">true</_OpenHarmonyPublishAot>
+    <_OpenHarmonyOutputTypeBeforeAot Condition=" '$(_OpenHarmonyPublishAot)' == 'true' ">$(OutputType)</_OpenHarmonyOutputTypeBeforeAot>
+    <PublishAotUsingRuntimePack Condition=" '$(_OpenHarmonyPublishAot)' == 'true' and '$(PublishAotUsingRuntimePack)' == '' ">true</PublishAotUsingRuntimePack>
+    <UseNativeAOTRuntime Condition=" '$(_OpenHarmonyPublishAot)' == 'true' and '$(UseNativeAOTRuntime)' == '' ">true</UseNativeAOTRuntime>
+    <NativeLib Condition=" '$(_OpenHarmonyPublishAot)' == 'true' and '$(NativeLib)' == '' ">Shared</NativeLib>
+    <CustomNativeMain Condition=" '$(_OpenHarmonyPublishAot)' == 'true' and '$(CustomNativeMain)' == '' ">false</CustomNativeMain>
+    <RuntimeIdentifier Condition=" '$(_OpenHarmonyPublishAot)' == 'true' and '$(RuntimeIdentifier)' == '' and '$(IsRidAgnostic)' != 'true' ">openharmony-arm64</RuntimeIdentifier>
+    <!-- NativeAOT shared-library mode requires OutputType=Library. Keep the original value for
+         diagnostics, and normalize an application project (Exe/WinExe) once the host model
+         defaults are applied. -->
+    <OutputType Condition=" '$(_OpenHarmonyPublishAot)' == 'true' and '$(NativeLib)' == 'Shared' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') ">Library</OutputType>
+  </PropertyGroup>
+
+  <!-- Validate the supported NativeAOT shape before build/restore/publish. These checks run in
+       targets as well as evaluation defaults so an explicit conflicting global property fails
+       with an actionable message instead of a late linker or host error. -->
+  <Target Name="_OpenHarmonyValidateNativeAotProperties"
+          BeforeTargets="PrepareForBuild;ProcessFrameworkReferences;ComputeIlcCompileInputs">
+    <Error Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' != 'true' and ( '$(PublishAotUsingRuntimePack)' == 'true' or '$(UseNativeAOTRuntime)' == 'true' ) "
+           Text="PublishAotUsingRuntimePack and UseNativeAOTRuntime are only valid with PublishAot=true. Set PublishAot=true or remove the NativeAOT runtime-pack properties." />
+    <Error Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(UseMonoRuntime)' == 'true' "
+           Text="OpenHarmony NativeAOT applications do not use Mono. Remove UseMonoRuntime=true or disable PublishAot." />
+    <Error Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(OpenHarmonyHapPackage)' == 'true' and '$(PublishAotUsingRuntimePack)' != 'true' "
+           Text="OpenHarmony NativeAOT applications require PublishAotUsingRuntimePack=true so restore, clean and publish select Microsoft.NETCore.App.Runtime.NativeAOT.openharmony-arm64. Remove the override or set PublishAotUsingRuntimePack=true." />
+    <Error Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(OpenHarmonyHapPackage)' == 'true' and '$(UseNativeAOTRuntime)' != 'true' "
+           Text="OpenHarmony NativeAOT applications require UseNativeAOTRuntime=true. Remove the override or set UseNativeAOTRuntime=true." />
+    <Error Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(OpenHarmonyHapPackage)' == 'true' and '$(NativeLib)' != 'Shared' "
+           Text="OpenHarmony HAP applications are loaded as a native shared library; NativeLib must be Shared (got '$(NativeLib)'). Remove the NativeLib override or set NativeLib=Shared." />
+    <Error Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(OpenHarmonyHapPackage)' == 'true' and '$(NativeLib)' == 'Shared' and '$(CustomNativeMain)' == 'true' "
+           Text="OpenHarmony NativeAOT applications are shared libraries without a CLR Main entry point (split initialization). Remove CustomNativeMain=true or set CustomNativeMain=false." />
+    <Error Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(OpenHarmonyHapPackage)' == 'true' and '$(NativeLib)' == 'Shared' and '$(OutputType)' != 'Library' "
+           Text="OpenHarmony NativeAOT applications must build a shared library (OutputType=Library). Remove the OutputType override or set OutputType=Library." />
+    <Error Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(OpenHarmonyHapPackage)' == 'true' and ( '$(RuntimeIdentifier)' == '' or !$(RuntimeIdentifier.StartsWith('openharmony-')) ) "
+           Text="OpenHarmony NativeAOT applications require an OpenHarmony RuntimeIdentifier (for example openharmony-arm64). Pass -r openharmony-arm64 or set RuntimeIdentifier in the project." />
+  </Target>
+
+  <!-- Apply the NativeAOT runtime-pack label in every evaluation that calls
+       ProcessFrameworkReferences, not only the implicit publish-time DefaultItems pass:
+       restore and clean resolve assets through the same label. -->
+  <Target Name="_OpenHarmonyApplyNativeAotRuntimePackLabel"
+          BeforeTargets="ProcessFrameworkReferences"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' ">
+    <ItemGroup>
+      <FrameworkReference Update="Microsoft.NETCore.App" RuntimePackLabels="NativeAOT"
+                      Condition="'%(FrameworkReference.Identity)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+  </Target>
+
+  <UsingTask TaskName="OpenHarmonyCodesign" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
+
+  <!-- Device-side NativeAOT build host: the NuGet-delivered ILCompiler tool pack carries unsigned
+       ELF files that HarmonyOS refuses to execute (EPERM before ilc runs). Sign the pack tools in
+       place with the workload's ElfSigner before IlcCompile; x64 Linux cross builds skip this. -->
+  <Target Name="_OpenHarmonyCodesignIlcTools"
+          BeforeTargets="IlcCompile"
+          Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' and '$(NETCoreSdkRuntimeIdentifier)' != '' and $(NETCoreSdkRuntimeIdentifier.StartsWith('openharmony')) == 'true' and '$(IlcToolsPath)' != '' and Exists('$(IlcToolsPath)') ">
+    <OpenHarmonyCodesign Directories="$(IlcToolsPath)" />
+  </Target>
+</Project>

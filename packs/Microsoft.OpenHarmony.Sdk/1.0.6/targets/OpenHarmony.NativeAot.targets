@@ -51,7 +51,8 @@
           BeforeTargets="ProcessFrameworkReferences"
           Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(PublishAot)' == 'true' ">
     <ItemGroup>
-      <FrameworkReference Update="Microsoft.NETCore.App" RuntimePackLabels="NativeAOT" />
+      <FrameworkReference Update="Microsoft.NETCore.App" RuntimePackLabels="NativeAOT"
+                      Condition="'%(FrameworkReference.Identity)' == 'Microsoft.NETCore.App'" />
     </ItemGroup>
   </Target>
 

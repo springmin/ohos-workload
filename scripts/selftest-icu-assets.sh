@@ -7,11 +7,13 @@
 # materialized tree, and that drift/tampering fails closed.
 #
 # Env: SELFTEST_TMPDIR=<dir>  work dir base (default: the approved opencode tmp dir)
+#      SDK_BAND=<band>       workload band to exercise (default 11.0.100; 12.0.100 also works)
 #      SELFTEST_KEEP=1       keep the work dir even when all checks pass
 # Exit: 0 = all checks passed; 1 = at least one check failed.
 set -u
 
 W="$(cd "$(dirname "$0")/.." && pwd)"
+BAND="${SDK_BAND:-11.0.100}"
 WORK_BASE="${SELFTEST_TMPDIR:-/data/storage/el2/base/tmp/opencode}"
 KEEP="${SELFTEST_KEEP:-0}"
 for _t in python3 mktemp grep sed; do
@@ -30,10 +32,10 @@ trap cleanup EXIT HUP INT TERM
 
 REPO="$WORK/repo"
 mkdir -p "$REPO/scripts" "$REPO/packs/ridgraph-canonical.sha256.d" \
-    "$REPO/manifests/11.0.100/microsoft.net.sdk.openharmony"
+    "$REPO/manifests/$BAND/microsoft.net.sdk.openharmony"
 : > "$REPO/packs/ridgraph-canonical.sha256"
 cp "$W/scripts/sync-icu-assets.sh" "$REPO/scripts/sync-icu-assets.sh"
-cat > "$REPO/manifests/11.0.100/microsoft.net.sdk.openharmony/WorkloadManifest.json" <<'JSON'
+cat > "$REPO/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json" <<'JSON'
 {
   "version": "9.9.9",
   "packs": {
@@ -60,7 +62,7 @@ for release, version, data_name in (
     open(os.path.join(root, release, data_name), "wb").write((release + "-data").encode())
 PY
 
-out="$(sh "$REPO/scripts/sync-icu-assets.sh" --asset-root "$WORK/assets" 2>&1)"; rc=$?
+out="$(SDK_BAND="$BAND" sh "$REPO/scripts/sync-icu-assets.sh" --asset-root "$WORK/assets" 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ]; then pass_ "sync succeeds with manifest-derived pack version"; else fail_ "sync failed: $out"; fi
 PACK="$REPO/packs/Microsoft.OpenHarmony.Sdk/9.9.9/icu"
 if [ -f "$PACK/OpenHarmony-v6.1-Release/manifest.txt" ] && \
@@ -81,11 +83,11 @@ else
     fail_ "generated manifest metadata rows are wrong"
 fi
 
-out="$(sh "$REPO/scripts/sync-icu-assets.sh" --asset-root "$WORK/assets" --check 2>&1)"; rc=$?
+out="$(SDK_BAND="$BAND" sh "$REPO/scripts/sync-icu-assets.sh" --asset-root "$WORK/assets" --check 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ]; then pass_ "--check accepts the materialized assets"; else fail_ "--check rejected valid assets: $out"; fi
 
 printf 'tampered' >> "$PACK/OpenHarmony-v6.1-Release/icudt74l.dat"
-out="$(sh "$REPO/scripts/sync-icu-assets.sh" --asset-root "$WORK/assets" --check 2>&1)"; rc=$?
+out="$(SDK_BAND="$BAND" sh "$REPO/scripts/sync-icu-assets.sh" --asset-root "$WORK/assets" --check 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'manifest drift'; then
     pass_ "--check rejects a tampered data file"
 else
@@ -93,7 +95,7 @@ else
 fi
 
 rm -f "$WORK/assets/OpenHarmony-v6.0.0.1-Release/64/libhmicuuc.z.so"
-out="$(sh "$REPO/scripts/sync-icu-assets.sh" --asset-root "$WORK/assets" 2>&1)"; rc=$?
+out="$(SDK_BAND="$BAND" sh "$REPO/scripts/sync-icu-assets.sh" --asset-root "$WORK/assets" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then pass_ "sync fails closed when a source library is missing"; else fail_ "sync accepted a missing source library: $out"; fi
 
 printf 'selftest-icu-assets: checks=%d failed=%d\n' "$CHECKS" "$FAILED"

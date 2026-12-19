@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework Condition="'$(OpenHarmonyTargetFramework)' != ''">$(OpenHarmonyTargetFramework)</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
     <AssemblyName>Microsoft.OpenHarmony.TestHost.Device</AssemblyName>
     <RootNamespace>Microsoft.OpenHarmony.TestHost</RootNamespace>
     <Nullable>enable</Nullable>

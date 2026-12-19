@@ -237,11 +237,14 @@ done
 echo "   placed tools/Microsoft.OpenHarmony.Tasks.dll into every Microsoft.OpenHarmony.Sdk pack"
 
 echo "== 1e/2 test host proxy + device test host =="
-if [ "$TFM" = "net11.0" ] || [ "${PREPARE_PACKS_BUILD_TESTHOST:-0}" = "1" ]; then
-  "$DOTNET" build "$W/src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj" -c Release -v:q --nologo $EXTRA_DOTNET_ARGS
-  "$DOTNET" build "$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/Microsoft.OpenHarmony.Testing.Xunit.V3.csproj" -c Release -v:q --nologo $EXTRA_DOTNET_ARGS
-  TESTHOST="$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/net11.0"
-  DEVICEHOST="$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/bin/Release/net11.0"
+# The test host is a framework-dependent .NET tool: it must match the target framework of the
+# runtime shared framework that installs this SDK pack (net11.0 / net12.0). All four projects
+# inherit OpenHarmonyTargetFramework so the ProjectReferences negotiate the same TFM.
+if [ "${PREPARE_PACKS_SKIP_TESTHOST:-0}" != "1" ]; then
+  "$DOTNET" build "$W/src/Microsoft.OpenHarmony.TestHost/Microsoft.OpenHarmony.TestHost.csproj" -c Release -v:q --nologo -p:OpenHarmonyTargetFramework="$TFM" $EXTRA_DOTNET_ARGS
+  "$DOTNET" build "$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/Microsoft.OpenHarmony.Testing.Xunit.V3.csproj" -c Release -v:q --nologo -p:OpenHarmonyTargetFramework="$TFM" $EXTRA_DOTNET_ARGS
+  TESTHOST="$W/src/Microsoft.OpenHarmony.TestHost/bin/Release/$TFM"
+  DEVICEHOST="$W/src/Microsoft.OpenHarmony.Testing.Xunit.V3/bin/Release/$TFM"
   P="$W/packs/Microsoft.OpenHarmony.Sdk/$VER"
   mkdir -p "$P/tools/testing" "$P/tools/testing/device"
   for _th in Microsoft.OpenHarmony.TestHost.dll Microsoft.OpenHarmony.TestHost.runtimeconfig.json \
@@ -253,9 +256,9 @@ if [ "$TFM" = "net11.0" ] || [ "${PREPARE_PACKS_BUILD_TESTHOST:-0}" = "1" ]; the
              Microsoft.OpenHarmony.Testing.Xunit.V3.dll; do
     cp -f "$DEVICEHOST/$_dh" "$P/tools/testing/device/"
   done
-  echo "   placed tools/testing/Microsoft.OpenHarmony.TestHost.dll and tools/testing/device/ into Microsoft.OpenHarmony.Sdk/$VER"
+  echo "   placed tools/testing/Microsoft.OpenHarmony.TestHost.dll ($TFM) and tools/testing/device/ into Microsoft.OpenHarmony.Sdk/$VER"
 else
-  echo "   skipped test host build for $TFM (TestHost projects still target net11.0; keeping existing pack tools/testing)"
+  echo "   skipped test host build (PREPARE_PACKS_SKIP_TESTHOST=1)"
 fi
 
 echo "== 2/2 BCL runtime pack =="

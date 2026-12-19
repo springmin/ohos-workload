@@ -1,0 +1,10 @@
+{
+  "runtimeOptions": {
+    "tfm": "net12.0",
+    "rollForward": "LatestPatch",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "12.0.0-dev"
+    }
+  }
+}
