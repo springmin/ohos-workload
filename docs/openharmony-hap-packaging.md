@@ -2266,5 +2266,6 @@ chmod 755 ~/.ohos-tools/hdcp4
   SDK rebuild that carries the codesign-stamp registration.
 - **RID graph CI pin**: `scripts/sync-ridgraph.sh` single-sources the pack copies from
   `sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json`; the cross-repo gate
-  (`.github/workflows/ridgraph-sync.yml`) pins the sdk-ohos commit `97cad7c59a` and must be bumped
-  in lockstep with the sync whenever the canonical graph changes.
+  (`.github/workflows/ridgraph-sync.yml`) currently pins the sdk-ohos commit `7c2fa259f1`
+  (`7c2fa259f18996c5cf3863b794c7ab5731b09ad7`, 2026-12-18) and must be bumped in lockstep
+  with the sync whenever the canonical graph changes.
