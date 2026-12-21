@@ -113,6 +113,6 @@ internal static class NativeThunks
         {
             throw new ArgumentException("the native function pointer is not bound", nameof(pointer));
         }
-        return Marshal.GetDelegateForFunctionPointer<TDelegate>(pointer);
+        unsafe { return Marshal.GetDelegateForFunctionPointer<TDelegate>(pointer); }
     }
 }

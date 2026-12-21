@@ -9988,7 +9988,7 @@ bool b3HybridOk = b3Hybrid.Contains("private async Task SendRawMessageCoreAsync(
     b3Hybrid.Contains("hybrid raw message skipped: the loaded document is not this handler's page");
 bool b3BlazorOk = b3Blazor.Contains("protected override void SendMessage(string message)") &&
     b3Blazor.Contains("\"if(window.__ohBlazorId!==id){return 'skip';}\" +") &&
-    b3Blazor.Contains("JsonSerializer.Serialize(_pageDocumentId, OpenHarmonySliceJsonContext.Default.String) + \",\" + JsonSerializer.Serialize(message, OpenHarmonySliceJsonContext.Default.String) + \")\"") &&
+    b3Blazor.Contains("JsonSerializer.Serialize(_pageDocumentId, OpenHarmonyBlazorJsonContext.Default.String) + \",\" + JsonSerializer.Serialize(message, OpenHarmonyBlazorJsonContext.Default.String) + \")\"") &&
     b3Blazor.Contains("result is not null && result.Trim().Trim('\"') == \"skip\"") &&
     b3Blazor.Contains("blazor message skipped: the loaded document is not this handler's page");
 bool b3MarkerChecks = b3Hybrid.Contains("if(window.__ohHybridId!==id){return 'skip';}") &&
@@ -10890,7 +10890,7 @@ bool n4ManagedOk = n4Extras.Contains("private const string SearchSetEntryPoint =
     n4Extras.Contains("[LibraryImport(HostLibrary, EntryPoint = SearchSetEntryPoint, StringMarshalling = StringMarshalling.Utf8)]") &&
     n4Extras.Contains("[LibraryImport(HostLibrary, EntryPoint = SearchListenerEntryPoint)]") &&
     n4Extras.Contains("private delegate void SearchInteractionCallback(int op, IntPtr text);") &&
-    n4Extras.Contains("private static partial int ShellSearchSetNative(");
+    n4Extras.Contains("private static safe partial int ShellSearchSetNative(");
 bool n4PublishOk = n4Extras.Contains("private static void PublishSearch(OpenHarmonyShellSearchState state)") &&
     n4Extras.Contains("ShellSearchSetNative(") &&
     n4Extras.Contains("state.IsVisible ? state.Query : null,") &&
@@ -10924,8 +10924,8 @@ string? n5FlyoutPath = n4ExtrasPath;
 string n5Flyout = n4Extras;
 bool n5PublishOk = n5Flyout.Contains("private const string FlyoutHeaderEntryPoint = \"ohos_host_shell_flyout_header\";") &&
     n5Flyout.Contains("private const string FlyoutFooterEntryPoint = \"ohos_host_shell_flyout_footer\";") &&
-    n5Flyout.Contains("private static partial int ShellFlyoutHeaderNative(") &&
-    n5Flyout.Contains("private static partial int ShellFlyoutFooterNative(") &&
+    n5Flyout.Contains("private static safe partial int ShellFlyoutHeaderNative(") &&
+    n5Flyout.Contains("private static safe partial int ShellFlyoutFooterNative(") &&
     n5Flyout.Contains("internal static void SetFlyoutSections(string? header, string? footer)") &&
     n5Flyout.Contains("PublishFlyoutSection(0, header);") &&
     n5Flyout.Contains("PublishFlyoutSection(1, footer);") &&
@@ -10975,8 +10975,8 @@ bool n7ImportsOk = n7Window.Contains("private const string TitleEntryPoint = \"o
     n7Window.Contains("private const string RectEntryPoint = \"ohos_host_set_window_rect\";") &&
     n7Window.Contains("[LibraryImport(HostLibrary, EntryPoint = TitleEntryPoint, StringMarshalling = StringMarshalling.Utf8)]") &&
     n7Window.Contains("[LibraryImport(HostLibrary, EntryPoint = RectEntryPoint)]") &&
-    n7Window.Contains("private static partial int SetWindowTitleNative(") &&
-    n7Window.Contains("private static partial int SetWindowRectNative(int x, int y, int w, int h);");
+    n7Window.Contains("private static safe partial int SetWindowTitleNative(") &&
+    n7Window.Contains("private static safe partial int SetWindowRectNative(int x, int y, int w, int h);");
 bool n7MappersOk = n7Window.Contains("[nameof(IWindow.X)] = MapX,") &&
     n7Window.Contains("[nameof(IWindow.Y)] = MapY,") &&
     n7Window.Contains("[nameof(IWindow.Width)] = MapWidth,") &&
@@ -11214,11 +11214,11 @@ if (!arktsAbcOk)
 string? n10GattPath = FindHostSource("OpenHarmonyBluetoothGatt.cs");
 string n10Gatt = n10GattPath is null ? string.Empty : File.ReadAllText(n10GattPath);
 bool n10ManagedOk = n10Gatt.Contains("[LibraryImport(HostLibrary, EntryPoint = \"ohos_host_bluetooth_gatt_request\", StringMarshalling = StringMarshalling.Utf8)]") &&
-    n10Gatt.Contains("private static partial int BluetoothGattRequest(int requestId, int op, string payload);") &&
+    n10Gatt.Contains("private static safe partial int BluetoothGattRequest(int requestId, int op, string payload);") &&
     n10Gatt.Contains("[LibraryImport(HostLibrary, EntryPoint = \"ohos_host_bluetooth_gatt_register_result\")]") &&
-    n10Gatt.Contains("private static partial void BluetoothGattRegisterResult(IntPtr callback);") &&
+    n10Gatt.Contains("private static safe partial void BluetoothGattRegisterResult(IntPtr callback);") &&
     n10Gatt.Contains("[LibraryImport(HostLibrary, EntryPoint = \"ohos_host_bluetooth_gatt_register_event\")]") &&
-    n10Gatt.Contains("private static partial void BluetoothGattRegisterEvent(IntPtr callback);") &&
+    n10Gatt.Contains("private static safe partial void BluetoothGattRegisterEvent(IntPtr callback);") &&
     n10Gatt.Contains("private delegate void GattResultCallback(int requestId, int code, IntPtr payloadUtf8);") &&
     n10Gatt.Contains("private delegate void GattEventCallback(IntPtr payloadUtf8);") &&
     n10Gatt.Contains("OpenHarmonyBridge.CheckSelfPermission(\"ohos.permission.ACCESS_BLUETOOTH\")");
@@ -11493,7 +11493,7 @@ bool n13NotificationsOk = n13Essentials.Contains("internal static partial class 
     n13Essentials.Contains("internal const int QueryOp = 0;") &&
     n13Essentials.Contains("internal const int RequestOp = 1;") &&
     n13Essentials.Contains("[LibraryImport(HostLibrary, EntryPoint = \"ohos_host_notification_permission_request\")]") &&
-    n13Essentials.Contains("private static partial void RequestNative(int op, int requestId);") &&
+    n13Essentials.Contains("private static safe partial void RequestNative(int op, int requestId);") &&
     n13Essentials.Contains("typeof(TPermission) == typeof(Permissions.PostNotifications)") &&
     hSource?.Contains("void ohos_host_notification_permission_set_listener(void (*listener)(int op, int request_id));") == true &&
     hSource.Contains("void ohos_host_notification_permission_request(int op, int request_id);") &&
@@ -11963,9 +11963,9 @@ string n15SafeArea = n15SafeAreaPath is null ? string.Empty : File.ReadAllText(n
 string? n15ExtrasPath = FindHostSource("OpenHarmonyEssentialsExtras.cs");
 string n15Extras = n15ExtrasPath is null ? string.Empty : File.ReadAllText(n15ExtrasPath);
 bool n15SoftInputOk = n15SafeArea.Contains("[LibraryImport(HostLibrary, EntryPoint = \"ohos_host_get_soft_input_area\")]") &&
-    n15SafeArea.Contains("private static partial int GetSoftInputAreaNative(out int bottom);") &&
+    n15SafeArea.Contains("private static safe partial int GetSoftInputAreaNative(out int bottom);") &&
     n15SafeArea.Contains("[LibraryImport(HostLibrary, EntryPoint = \"ohos_host_register_soft_input_change\")]") &&
-    n15SafeArea.Contains("private static partial void RegisterSoftInputChangeNative(IntPtr callback);") &&
+    n15SafeArea.Contains("private static safe partial void RegisterSoftInputChangeNative(IntPtr callback);") &&
     n15SafeArea.Contains("private delegate void SoftInputChanged(int bottom);") &&
     n15SafeArea.Contains("OpenHarmonyBridge.RequestRedraw();") &&
     hSource?.Contains("void ohos_host_set_soft_input_area(int bottom);") == true &&
@@ -11978,7 +11978,7 @@ bool n15SoftInputOk = n15SafeArea.Contains("[LibraryImport(HostLibrary, EntryPoi
     s2Napi.Contains("napi_value NotifySoftInputArea(napi_env env, napi_callback_info info) {") &&
     s2Napi.Contains("\"notifySoftInputArea\"");
 bool n15ProfilesOk = n15Extras.Contains("[LibraryImport(HostLibrary, EntryPoint = \"ohos_host_network_capabilities\")]") &&
-    n15Extras.Contains("private static partial int NetworkCapabilitiesNative();") &&
+    n15Extras.Contains("private static safe partial int NetworkCapabilitiesNative();") &&
     n15Extras.Contains("public IEnumerable<ConnectionProfile> ConnectionProfiles") &&
     n15Extras.Contains("profiles.Add(ConnectionProfile.WiFi);") &&
     n15Extras.Contains("profiles.Add(ConnectionProfile.Cellular);") &&
@@ -13116,7 +13116,7 @@ Audit3ExpectGuarded("webview", () =>
     }
     finally
     {
-        Marshal.FreeCoTaskMem(n30Payload);
+        unsafe { Marshal.FreeCoTaskMem(n30Payload); }
     }
 });
 OpenHarmonyWebViewHandler.JsMessage -= n30JsThrower;
@@ -13135,7 +13135,7 @@ Audit3ExpectGuarded("gatt", () =>
     }
     finally
     {
-        Marshal.FreeCoTaskMem(n30Payload);
+        unsafe { Marshal.FreeCoTaskMem(n30Payload); }
     }
 });
 OpenHarmonyBluetoothGatt.ValueChanged -= n30GattThrower;
@@ -13174,8 +13174,8 @@ Audit3ExpectGuarded("hybrid", () =>
     }
     finally
     {
-        Marshal.FreeCoTaskMem(n30Method);
-        Marshal.FreeCoTaskMem(n30Arguments);
+        unsafe { Marshal.FreeCoTaskMem(n30Method); }
+        unsafe { Marshal.FreeCoTaskMem(n30Arguments); }
     }
 });
 
@@ -14881,7 +14881,7 @@ try
 }
 finally
 {
-    Marshal.FreeCoTaskMem(p2cThunkPayload);
+    unsafe { Marshal.FreeCoTaskMem(p2cThunkPayload); }
 }
 bool p2cThunkOk = p2cActivations.Count == p2cMalformedEvents + 1 && p2cActivations[^1].Uri == "app://p2c/thunk" && p2cActivations[^1].Sequence == 901;
 Console.WriteLine($"[verify] p2c activation thunk registered={p2cActivationThunk != IntPtr.Zero} events={p2cActivations.Count} last='{p2cActivations[^1].Uri}' assert={p2cThunkOk}");
@@ -16476,7 +16476,7 @@ void M2Surface(string id, Microsoft.OpenHarmony.Hosting.OpenHarmonySurfaceState 
     }
     finally
     {
-        Marshal.FreeCoTaskMem(m2IdUtf8);
+        unsafe { Marshal.FreeCoTaskMem(m2IdUtf8); }
     }
 }
 void M2Touch(string id, Microsoft.OpenHarmony.Hosting.OpenHarmonyTouchAction action, float x, float y)
@@ -16488,7 +16488,7 @@ void M2Touch(string id, Microsoft.OpenHarmony.Hosting.OpenHarmonyTouchAction act
     }
     finally
     {
-        Marshal.FreeCoTaskMem(m2IdUtf8);
+        unsafe { Marshal.FreeCoTaskMem(m2IdUtf8); }
     }
 }
 void M2FrameEvent(string id)
@@ -16500,7 +16500,7 @@ void M2FrameEvent(string id)
     }
     finally
     {
-        Marshal.FreeCoTaskMem(m2IdUtf8);
+        unsafe { Marshal.FreeCoTaskMem(m2IdUtf8); }
     }
 }
 int m2EmptyIdEvents = 0;
@@ -16513,7 +16513,7 @@ try
 }
 finally
 {
-    Marshal.FreeCoTaskMem(m2EmptyIdUtf8);
+    unsafe { Marshal.FreeCoTaskMem(m2EmptyIdUtf8); }
 }
 Microsoft.OpenHarmony.Hosting.OpenHarmonyBridge.WindowSurfaceChanged -= m2EmptyIdProbe;
 
@@ -16901,7 +16901,7 @@ try
 }
 finally
 {
-    Marshal.FreeCoTaskMem(m4GlobalTextUtf8);
+    unsafe { Marshal.FreeCoTaskMem(m4GlobalTextUtf8); }
 }
 M4Check("input main->child isolation", m4Input.Entry.Text == m4ChildTextBeforeGlobal);
 
@@ -16943,7 +16943,7 @@ void M4Pinch(string id, int phase, double scale, float x, float y)
     }
     finally
     {
-        Marshal.FreeCoTaskMem(m4IdUtf8);
+        unsafe { Marshal.FreeCoTaskMem(m4IdUtf8); }
     }
 }
 float m4Px = (float)(m4Input.PinchLabel.Frame.X + m4Input.PinchLabel.Frame.Width / 2);
@@ -17088,7 +17088,7 @@ try
 }
 finally
 {
-    Marshal.FreeCoTaskMem(l2SubIdUtf8);
+    unsafe { Marshal.FreeCoTaskMem(l2SubIdUtf8); }
 }
 bool l2ThunkRouted = m4Input.Clicks == l2ThunkClicks + 1;
 l2WindowActionThunk(IntPtr.Zero, l2SubButton.Id, (int)OpenHarmonyAccessibilityAction.Click);

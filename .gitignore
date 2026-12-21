@@ -17,6 +17,7 @@ dist/
 # Blazor WASM smoke output (test/hello-blazorwasm): the staged host project and hap
 test/hello-blazorwasm/out/
 test/hello-web/out/
+test/hostapp-api26/out/
 test/hello-blazorwasm/arkts-host/out/
 # WIP: managed pixel harness (needs the canvas backend getters, see docs)
 .arkts-build/

@@ -1,0 +1,281 @@
+#!/bin/sh
+# Build, sign, install, launch and validate the API 26 HostApp product smoke
+# (PlatformImage + Maps + BlazorWebView) on an OpenHarmony device.
+#
+# Usage:
+#   DOTNET=<dotnet-with-openharmony-12-workload> \
+#   DEVICE=<hdc-serial-or-empty> \
+#   ARKTS_ABC=<UI shell modules.abc for demo.example.com> \
+#   STATIC_OPENSSL_DIR=<dir with libssl.a/libcrypto.a/crypto archive> \
+#   SIGN_CONFIG=$HOME/.ohos/config OHOS_ENC_PWD=<studio-encrypted-p12-password> \
+#   sh test/hostapp-api26/run-device.sh
+#
+# Requirements / environment:
+#   DOTNET                  .NET 12 SDK with OpenHarmony workload 1.0.21 / Sdk 1.0.8
+#   HDC                     hdc binary (default: hdc on PATH)
+#   DEVICE                  optional hdc target serial (e.g. 127.0.0.1:44041)
+#   MAUI_REPO               maui-ohos checkout (default: sibling ../maui-ohos)
+#   BUNDLE                  HAP bundle name (default: demo.example.com)
+#   ARKTS_ABC               UI shell abc matching BUNDLE; when empty the script builds it via
+#                           scripts/build-arkts-shell.sh with Sdk template pack 1.0.8
+#   STATIC_OPENSSL_DIR      static OpenSSL 3.5.10 asset directory; its
+#                           libSystem.Security.Cryptography.Native.OpenSsl.a is passed as the
+#                           NativeAOT crypto archive so ILCompiler does not build OpenSSL from
+#                           source
+#   SIGN_MODE               huawei (default, profile-bound bundle) or device (SDK test
+#                           profile with UDID; rejected on API 26 by current images)
+#   SIGN_CONFIG             Huawei profile/config directory (default: $HOME/.ohos/config)
+#   OHOS_ENC_PWD            Studio-encrypted p12 password for SIGN_MODE=huawei
+#   UDID                    device UDID for SIGN_MODE=device
+#   OHOS_SDK_ROOT           OpenHarmony SDK root (default: ~/.harmonybrew/opt/ohos-sdk)
+#   OUT                     output directory (default: test/hostapp-api26/out)
+#   HOSTAPP_NO_RESTORE=1    pass --no-restore to dotnet publish (default restores first)
+#   WAIT_SECONDS            device wait budget (default 20)
+#   KEEP_APP=1              leave the app installed/stopped instead of uninstalling
+#
+# The Huawei signing profile must be bound to BUNDLE (the default demo.example.com is the
+# profile identity available in the validation environment); the SDK OpenHarmony test cert
+# chain is rejected by API 26 install (code 9568257).
+set -eu
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+W="$(cd "$HERE/../.." && pwd)"
+DOTNET="${DOTNET:-dotnet}"
+HDC="${HDC:-hdc}"
+DEVICE="${DEVICE:-}"
+BUNDLE="${BUNDLE:-demo.example.com}"
+MAUI_REPO="${MAUI_REPO:-$(cd "$W/../maui-ohos" 2>/dev/null && pwd || true)}"
+ARKTS_ABC="${ARKTS_ABC:-${OPENHARMONY_ARKTS_MODULES_ABC:-}}"
+STATIC_OPENSSL_DIR="${STATIC_OPENSSL_DIR:-${OPENHARMONY_AOT_STATIC_OPENSSL_DIR:-}}"
+SIGN_MODE="${SIGN_MODE:-huawei}"
+SIGN_CONFIG="${SIGN_CONFIG:-${HOME}/.ohos/config}"
+UDID="${UDID:-}"
+OHOS_SDK_ROOT="${OHOS_SDK_ROOT:-${HOME}/.harmonybrew/opt/ohos-sdk}"
+OUT="${OUT:-$HERE/out}"
+TFM="${HOSTAPP_TFM:-net12.0-openharmony26.0}"
+WAIT_SECONDS="${WAIT_SECONDS:-20}"
+HOSTAPP_NO_RESTORE="${HOSTAPP_NO_RESTORE:-0}"
+KEEP_APP="${KEEP_APP:-0}"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --device) DEVICE="$2"; shift 2 ;;
+        --bundle) BUNDLE="$2"; shift 2 ;;
+        --out) OUT="$2"; shift 2 ;;
+        --sign-mode) SIGN_MODE="$2"; shift 2 ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+
+case "$TFM" in
+    net*-openharmony26.0) ;;
+    *) echo "ERROR: hostapp-api26 requires an API 26 TFM (got $TFM)" >&2; exit 2 ;;
+esac
+case "$SIGN_MODE" in
+    huawei|device) ;;
+    *) echo "ERROR: SIGN_MODE must be huawei or device" >&2; exit 2 ;;
+esac
+[ -n "$MAUI_REPO" ] && [ -f "$MAUI_REPO/src/Controls/tests/TestCases.HostApp/Controls.TestCases.HostApp.csproj" ] || {
+    echo "ERROR: maui-ohos checkout not found at MAUI_REPO='$MAUI_REPO' (set MAUI_REPO)" >&2
+    exit 1
+}
+[ -x "$OHOS_SDK_ROOT/toolchains/lib/hap-sign-tool" ] || {
+    echo "ERROR: bad OHOS_SDK_ROOT='$OHOS_SDK_ROOT' (hap-sign-tool missing)" >&2
+    exit 1
+}
+[ -n "$STATIC_OPENSSL_DIR" ] && [ -f "$STATIC_OPENSSL_DIR/libSystem.Security.Cryptography.Native.OpenSsl.a" ] || {
+    echo "ERROR: STATIC_OPENSSL_DIR must contain libSystem.Security.Cryptography.Native.OpenSsl.a" >&2
+    exit 2
+}
+if [ "$SIGN_MODE" = huawei ]; then
+    [ -n "${OHOS_ENC_PWD:-}" ] || { echo "ERROR: OHOS_ENC_PWD is required for SIGN_MODE=huawei" >&2; exit 2; }
+    [ -d "$SIGN_CONFIG" ] || { echo "ERROR: SIGN_CONFIG not found: $SIGN_CONFIG" >&2; exit 2; }
+else
+    [ -n "$UDID" ] || { echo "ERROR: UDID is required for SIGN_MODE=device" >&2; exit 2; }
+fi
+mkdir -p "$OUT"
+
+HDC_BASE="$HDC"
+if [ -n "$DEVICE" ]; then
+    HDC_BASE="$HDC -t $DEVICE"
+fi
+
+CLEANUP_APP=0
+cleanup() {
+    if [ "$CLEANUP_APP" = 1 ] && [ "$KEEP_APP" != 1 ]; then
+        $HDC_BASE shell aa force-stop "$BUNDLE" >/dev/null 2>&1 || true
+        $HDC_BASE uninstall "$BUNDLE" >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup 0 1 2 3 15
+
+if [ -z "$ARKTS_ABC" ]; then
+    mkdir -p "$OUT/shell"
+    echo "==> building UI shell abc for $BUNDLE (Sdk template pack 1.0.8)"
+    ( cd "$W" && OHOS_SDK_ROOT="$OHOS_SDK_ROOT" \
+        ARKTS_TEMPLATE_PACK_VERSION=1.0.8 \
+        ARKTS_SHELL_BUNDLE_NAME="$BUNDLE" \
+        ARKTS_SHELL_VARIANT=ui \
+        OUT_DIR="$OUT/shell/ets" \
+        sh scripts/build-arkts-shell.sh ) > "$OUT/build-shell.log" 2>&1 || {
+        tail -30 "$OUT/build-shell.log" >&2
+        echo "ERROR: build-arkts-shell failed (set ARKTS_ABC to reuse a prebuilt shell)" >&2
+        exit 1
+    }
+    ARKTS_ABC="$OUT/shell/ets/modules.abc"
+fi
+[ -f "$ARKTS_ABC" ] || { echo "ERROR: ARKTS_ABC not found: $ARKTS_ABC" >&2; exit 1; }
+
+echo "==> publishing HostApp $TFM ($BUNDLE, NativeAOT, static OpenSSL)"
+HOSTAPP="$MAUI_REPO/src/Controls/tests/TestCases.HostApp/Controls.TestCases.HostApp.csproj"
+set -- publish "$HOSTAPP" -c Release -f "$TFM" -r openharmony-arm64 \
+    -p:MauiSamplePlatforms="$TFM" \
+    -p:OpenHarmonyTargetFrameworkVersion=26.0 \
+    -p:IncludeOpenHarmonyTargetFrameworks=true \
+    -p:IncludeAndroidTargetFrameworks=false \
+    -p:IncludeIosTargetFrameworks=false \
+    -p:IncludeMacCatalystTargetFrameworks=false \
+    -p:IncludeWindowsTargetFrameworks=false \
+    -p:IncludeMacOSTargetFrameworks=false \
+    -p:_UseNativeAot=true \
+    -p:NativeAotSupported=true \
+    -p:OpenHarmonyStaticOpenSsl=true \
+    -p:OpenHarmonyStaticOpenSslDir="$STATIC_OPENSSL_DIR" \
+    -p:OpenHarmonyStaticCryptoArchive="$STATIC_OPENSSL_DIR/libSystem.Security.Cryptography.Native.OpenSsl.a" \
+    -p:OpenHarmonyHapPackage=true \
+    -p:OpenHarmonyRuntimeMode=aot \
+    -p:OpenHarmonyUIPage=pages/Index \
+    -p:OpenHarmonyArktsModulesAbc="$ARKTS_ABC" \
+    -p:OpenHarmonyBundleName="$BUNDLE" \
+    -p:OpenHarmonySdkRoot="$OHOS_SDK_ROOT" \
+    -p:OpenHarmonyHapSigning=false \
+    -p:CopyOutputSymbolsToPublishDirectory=false \
+    -v:m
+if [ "$HOSTAPP_NO_RESTORE" = 1 ]; then
+    set -- "$@" --no-restore
+fi
+"$DOTNET" "$@" > "$OUT/publish.log" 2>&1 || {
+    tail -50 "$OUT/publish.log" >&2
+    echo "ERROR: HostApp publish failed" >&2
+    exit 1
+}
+UNSIGNED="$(find "$MAUI_REPO/artifacts/bin/Controls.TestCases.HostApp/Release/$TFM/openharmony-arm64" -maxdepth 1 -name 'Controls.TestCases.HostApp-unsigned.hap' 2>/dev/null | head -1)"
+[ -n "$UNSIGNED" ] || { echo "ERROR: no unsigned HostApp hap under artifacts/bin" >&2; exit 1; }
+cp "$UNSIGNED" "$OUT/hostapp-unsigned.hap"
+SIGNED="$OUT/hostapp-signed.hap"
+
+echo "==> signing ($SIGN_MODE)"
+if [ "$SIGN_MODE" = huawei ]; then
+    ( cd "$W" && OHOS_SDK_ROOT="$OHOS_SDK_ROOT" OHOS_ENC_PWD="$OHOS_ENC_PWD" \
+        sh scripts/sign-for-device.sh --huawei "$SIGN_CONFIG" \
+            --unsigned "$OUT/hostapp-unsigned.hap" --out "$SIGNED" ) > "$OUT/sign.log" 2>&1 || {
+        tail -30 "$OUT/sign.log" >&2
+        echo "ERROR: Huawei signing failed" >&2
+        exit 1
+    }
+else
+    ( cd "$W" && OHOS_SDK_ROOT="$OHOS_SDK_ROOT" \
+        sh scripts/sign-for-device.sh "$UDID" --bundle "$BUNDLE" \
+            --unsigned "$OUT/hostapp-unsigned.hap" --out "$SIGNED" ) > "$OUT/sign.log" 2>&1 || {
+        tail -30 "$OUT/sign.log" >&2
+        echo "ERROR: device signing failed" >&2
+        exit 1
+    }
+fi
+[ -f "$SIGNED" ] || { echo "ERROR: signed HAP not produced: $SIGNED" >&2; exit 1; }
+if [ "$(unzip -p "$SIGNED" libs/arm64-v8a/runtime-mode.txt 2>/dev/null | tr -d '\r\n')" != "aot" ]; then
+    echo "ERROR: signed HAP is not runtime-mode=aot" >&2
+    exit 1
+fi
+unzip -l "$SIGNED" libs/arm64-v8a/libControls.TestCases.HostApp.so >/dev/null 2>&1 || {
+    echo "ERROR: signed HAP lacks the NativeAOT app library" >&2
+    exit 1
+}
+
+echo "==> installing and launching product smoke on device"
+CLEANUP_APP=1
+$HDC_BASE shell aa force-stop "$BUNDLE" >/dev/null 2>&1 || true
+$HDC_BASE uninstall "$BUNDLE" >/dev/null 2>&1 || true
+$HDC_BASE install -r "$SIGNED" > "$OUT/install.log" 2>&1 || {
+    cat "$OUT/install.log" >&2
+    echo "ERROR: HAP install failed" >&2
+    exit 1
+}
+$HDC_BASE shell power-shell wakeup >/dev/null 2>&1 || true
+# Keep the screen on for the validation window (the device's default auto-lock can
+# lock the screen while the AOT HAP is being built/signed and reject aa start with
+# 10106102). The timeout is an override only; restore it is not required.
+$HDC_BASE shell power-shell timeout -o 21600000 >/dev/null 2>&1 || true
+$HDC_BASE shell hilog -r >/dev/null 2>&1 || true
+$HDC_BASE shell aa start -a EntryAbility -b "$BUNDLE" --ps mauiProductSmoke 1 > "$OUT/start.log" 2>&1 || true
+cat "$OUT/start.log"
+case "$(cat "$OUT/start.log")" in
+    *10106102*|*"screen is locked"*)
+        echo "ERROR: device screen is locked (aa start 10106102); unlock the device and retry" >&2
+        exit 1 ;;
+esac
+grep -q 'start ability successfully' "$OUT/start.log" || {
+    echo "ERROR: aa start failed (see $OUT/start.log)" >&2
+    exit 1
+}
+
+HILOG="$OUT/device-hilog.txt"
+i=0
+while [ "$i" -lt "$WAIT_SECONDS" ]; do
+    $HDC_BASE shell hilog -x > "$HILOG" 2>/dev/null || true
+    if grep -aq '\[PRODUCTSMOKE\] summary image=True maps=True blazor=True draw=True' "$HILOG"; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+if ! grep -aq '\[PRODUCTSMOKE\] summary image=True maps=True blazor=True draw=True' "$HILOG"; then
+    echo "ERROR: product smoke did not report success within ${WAIT_SECONDS}s" >&2
+    grep -aE 'PRODUCTSMOKE|platformimage|maps fail|blazor fail|Unhandled|Exception' "$HILOG" | tail -60 >&2 || true
+    exit 1
+fi
+
+python3 - "$HILOG" "$BUNDLE" <<'PY'
+import sys
+path, bundle = sys.argv[1:3]
+lines = open(path, errors='replace').read().splitlines()
+app_lines = [line for line in lines if bundle in line]
+
+def require(needle, label):
+    if not any(needle in line for line in app_lines):
+        raise SystemExit(f"FAIL: missing [{label}] ({needle}) in {path}")
+
+def forbid(needle, label):
+    bad = [line for line in app_lines if needle in line]
+    if bad:
+        raise SystemExit(f"FAIL: forbidden [{label}] ({needle}) in {path}:\n" + "\n".join(bad[:5]))
+
+require('[PRODUCTSMOKE] summary image=True maps=True blazor=True draw=True', 'product smoke summary')
+require('mapHandler=MapHandler', 'MapHandler attached')
+require('blazorHandler=OpenHarmonyBlazorWebViewHandler', 'OpenHarmonyBlazorWebViewHandler attached')
+require('component=initialized', 'Blazor component initialized')
+require('image[source=2x3 identity=ok down=1x2 noUpscale=2x3 fit=4x4 bleed=4x4 stretch=4x4', 'PlatformImage smoke cases')
+require('maps[handler=MapHandler pin=1 region=10km]', 'Maps pin/region case')
+require('blazor[handler=OpenHarmonyBlazorWebViewHandler hostPage=OpenHarmonyBlazorSmoke/index.html component=initialized]', 'Blazor mount case')
+require('BlazorWebHost: marker: BLZ_DIAG start hostPage=OpenHarmonyBlazorSmoke/index.html', 'BlazorWebView manager started')
+require('BlazorWebHost: marker: BLZ_DIAG page-attached=True', 'Blazor page attached')
+if not any('BlazorWebHost: marker: BLZ_DIAG eval out' in line and '["RenderBatch"' in line and 'result="ok"' in line for line in app_lines):
+    raise SystemExit(f"FAIL: missing Blazor RenderBatch delivery to ArkWeb in {path}")
+for needle, label in (
+    ('platformimage fail', 'PlatformImage failure'),
+    ('maps fail', 'Maps failure'),
+    ('maps move fail', 'Maps MoveToRegion failure'),
+    ('blazor fail', 'Blazor failure'),
+    ('Unhandled exception', 'unhandled exception'),
+):
+    forbid(needle, label)
+print('hostapp product smoke assertions: OK')
+PY
+
+$HDC_BASE shell snapshot_display -f /data/local/tmp/hostapp-products.jpeg >/dev/null 2>&1 || true
+$HDC_BASE file recv /data/local/tmp/hostapp-products.jpeg "$OUT/device-screenshot.jpeg" >/dev/null 2>&1 || true
+if [ -s "$OUT/device-screenshot.jpeg" ]; then
+    echo "==> screenshot: $OUT/device-screenshot.jpeg"
+fi
+echo "==> hostapp product smoke logs: $OUT"
+echo "hostapp api26 product smoke: OK"

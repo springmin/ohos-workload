@@ -52,6 +52,11 @@ dotnet build -v:q
 dotnet bin/Debug/net11.0/verify.dll | grep -c '\[verify\]'   # expect 826 (current anchor; declared total 829, floor 809)
 ```
 
+The slice now uses C# memory-safety v2 (`MemorySafetyRulesVersion=2`, `safe partial`
+LibraryImport declarations). `verify.csproj` enables `LangVersion=preview` and the legacy
+`updated-memory-safety-rules` feature flag on .NET 11 (the .NET 12 SDK consumes the property
+natively), and the harness wraps its pointer `Marshal` calls in `unsafe` contexts.
+
 The suite is split-aware: the OpenHarmony slice compiles part of its platform code into
 `Microsoft.Maui.Core` and the Controls-bound rest into `Microsoft.Maui.Controls`, so the contract
 checks read both `src/Core/src/PublicAPI/net-openharmony` and
