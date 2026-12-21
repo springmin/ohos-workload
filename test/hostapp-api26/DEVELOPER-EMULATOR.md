@@ -1,9 +1,27 @@
 # DevEco Studio local emulator validation runbook (API 20/23)
 
 Use this on a Windows/macOS/Linux machine with a full DevEco Studio installation when physical API 20
-or API 23 devices are unavailable. The OpenHarmony build host used for the in-tree validation has
-only the `hmos-clt` CLI tools (`hvigor`/`ohpm`/`codelinter`/SDK), no full DevEco Studio GUI and no
-`emulator` binary/image store, so this runbook must be executed on a desktop DevEco host.
+or API 23 devices are unavailable. The in-tree validation host is a HarmonyOS PC with the
+HarmonyOS-native DevEco Studio Beta (`26.0.1.222`) installed and running; its device selector offers
+only `此电脑`, `多设备预览器` and `无线连接`, and its HNP package/SDK set (`hmos-clt` SDK
+`26.0.0.105`) has no emulator binary or image store. Therefore this local-emulator runbook must run
+on a Windows/macOS/Linux desktop DevEco host.
+
+### Connecting physical devices to the HarmonyOS-native Beta
+
+On the HarmonyOS-native host, enable Developer options + wireless debugging on an API 20/23
+device on the same network, then use `DevEco Studio > device dropdown > 无线连接` or:
+
+```sh
+hdc tconn <device-ip>:<port>
+hdc list targets
+```
+
+Run the smoke against that serial with `DEVICE=<serial> HOSTAPP_API=20|23` as in section 4; the
+existing signed HAPs can also be installed manually with `hdc install` and started with
+`aa start -a EntryAbility -b demo.example.com --ps mauiProductSmoke 1 --ps mauiProductBench 1`.
+Static ArkTS API checks can be run from the IDE's DevEco Code/CLI (`devecocli check compat
+versions`), but they do not execute the .NET NativeAOT payload and do not replace runtime tests.
 
 The emulator is an additional runtime check; final release approval still requires physical API 20/23
 device validation.

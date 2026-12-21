@@ -158,12 +158,15 @@ SDK + `OpenHarmony-v6.1-Release` ICU data).
   App Analyzer performs additional static compatibility checks.
 - **Previewer**: aimed at ArkUI/ArkTS page preview; it does not execute the .NET
   NativeAOT payload, so it cannot replace HAP runtime validation for this HostApp.
-- **This OpenHarmony host**: only the `hmos-clt` command-line tools (`hvigor`, `ohpm`,
-  `codelinter`, `ace-server`, SDK) and the .NET OpenHarmony SDK are installed. There is
-  no full DevEco Studio GUI, `emulator` binary/image store, or `devecocli` on this host,
-  so local-emulator API 20/23 validation must run on a Windows/macOS/Linux DevEco Studio
-  machine (or use physical devices). Our API-band builds already exercise
-  `net12.0-openharmony20.0`, `23.0`, `26.0` HAP generation/signing locally.
+- **This HarmonyOS host**: HarmonyOS-native DevEco Studio Beta `26.0.1.222` is installed
+  and running (bundle `com.huawei.devecostudio`), with bundled `hmos-clt` SDK `26.0.0.105`
+  (`/data/service/hnp/hmos-clt.org/hmos-clt_1.0.0`) and DevEco Code/ACP processes. Its
+  device selector exposes only `此电脑`, `多设备预览器` and `无线连接`; the HNP package list
+  has no emulator package and the SDK has no emulator binary/image store, so this native
+  Beta cannot run a local API 20/23 emulator. Use it to connect physical API 20/23 devices
+  via `无线连接`/HDC, or use a Windows/macOS/Linux desktop DevEco Studio with local emulator
+  images. Our API-band builds already exercise `net12.0-openharmony20.0`, `23.0`, `26.0`
+  HAP generation/signing locally.
 
 See [DEVELOPER-EMULATOR.md](DEVELOPER-EMULATOR.md) for the step-by-step DevEco Studio local
 emulator runbook for API 20/23 (image creation, hdc serial, `run-device.sh` invocation, cleanup).
