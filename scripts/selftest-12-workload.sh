@@ -14,6 +14,8 @@
 #                an OpenHarmony build host.
 #   T4 reporting generated BundledVersions.targets and the 12.0 TestHost tool match the manifest.
 #   T5 plumbing  prepare-packs/pack-workload-bundle carry the parameterized 12.0 build path.
+#   T6 tzdata    the active 1.0.7 Sdk pack stages OpenHarmonyTzDataDir as tzdata.zip and the
+#                rebuilt ArkTS shells extract it; provenance matches the template sources.
 #
 # This suite is offline and needs no SDK, device or materialized ICU/ELF binaries. Env:
 #   SDK_BAND=<band>          workload band (default 12.0.100)
@@ -60,6 +62,7 @@ log "repo: $W"
 log "band: $BAND"
 
 python3 - "$W" "$BAND" > "$WORK/checks.txt" <<'PY'
+import hashlib
 import json
 import pathlib
 import re
@@ -242,6 +245,31 @@ check(prepare.count('-p:OpenHarmonyTargetFramework="$TFM"') >= 2 and 'PREPARE_PA
 packer = (w / 'scripts' / 'pack-workload-bundle.sh').read_text(encoding='utf-8')
 check('rm -f "$W/.feed"/*.nupkg' in packer,
       'T5 pack-workload-bundle clears stale feed nupkgs before assembling a bundle')
+
+# T6 time-zone data bundle (TZDIR) contract.
+hap_targets = (sdk_root / 'targets' / 'OpenHarmony.Hap.targets').read_text(encoding='utf-8')
+check('OpenHarmonyTzDataDir' in hap_targets and '_OpenHarmonyStageTzData' in hap_targets
+      and 'resources/rawfile/tzdata.zip' in hap_targets,
+      'T6 Sdk pack stages OpenHarmonyTzDataDir into resources/rawfile/tzdata.zip')
+ets_root = sdk_root / 'templates' / 'ets'
+for source_name in ('entryability/EntryAbility.ets', 'entryability/EntryAbility.ui.ets'):
+    source_text = (ets_root / source_name).read_text(encoding='utf-8')
+    check('prepareTzData' in source_text and 'TZDATA_RAWFILE' in source_text
+          and 'tzdata.marker' in source_text,
+          f'T6 {source_name} extracts tzdata.zip into filesDir/tzdata')
+provenance = json.loads((ets_root / 'abc-provenance.json').read_text(encoding='utf-8'))
+def sha256_file(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+for variant, abc_name, source_name in (
+    ('headless', 'modules.abc', 'entryability/EntryAbility.ets'),
+    ('ui', 'modules.ui.abc', 'entryability/EntryAbility.ui.ets'),
+):
+    raw_abc = (ets_root / abc_name).read_bytes()
+    source_sha = sha256_file(ets_root / source_name)
+    check(provenance.get('variants', {}).get(variant, {}).get('sources', {}).get(source_name) == source_sha,
+          f'T6 {abc_name} provenance matches {source_name}')
+    check(b'tzdata.zip' in raw_abc and b'tzdata.marker' in raw_abc,
+          f'T6 {abc_name} carries the tzdata extraction literals')
 
 for status, message in results:
     print(f'{status}|{message}')

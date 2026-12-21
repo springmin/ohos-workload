@@ -24,4 +24,9 @@ int OhosHostApplyEnvironmentPolicyFromEnv(const char* caller, char* status_line,
 // icudt*.dat file. Returns 1 and fills out (with a trailing '/') when found, 0 otherwise.
 int OhosHostResolveIcuDataDir(const char* context_json, char* out, size_t out_size);
 
+// Resolves the extracted sandbox time-zone directory (<filesDir>/tzdata) when it contains
+// at least one readable TZif zone (UTC or Etc/UTC). Returns 1 and fills out without a trailing
+// slash when found, 0 otherwise.
+int OhosHostResolveTzDataDir(const char* context_json, char* out, size_t out_size);
+
 #endif

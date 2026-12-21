@@ -140,6 +140,12 @@
     <OpenHarmonyTrustMode Condition=" '$(OpenHarmonyTrustMode)' == '' ">both</OpenHarmonyTrustMode>
     <OpenHarmonyCaBundle Condition=" '$(OpenHarmonyCaBundle)' == '' "></OpenHarmonyCaBundle>
     <OpenHarmonySystemCaDir Condition=" '$(OpenHarmonySystemCaDir)' == '' ">/system/etc/security/certificates</OpenHarmonySystemCaDir>
+    <!-- Time-zone data (TZDIR): OpenHarmonyTzDataDir points at a zoneinfo directory
+         (containing UTC or Etc/UTC). Packaging writes a deterministic resources/rawfile/tzdata.zip;
+         the ArkTS shell extracts it to filesDir/tzdata and the native host exports TZDIR before
+         the runtime starts. Empty keeps the bundle absent (TimeZoneInfo stays on the system /
+         UTC fallback). -->
+    <OpenHarmonyTzDataDir Condition=" '$(OpenHarmonyTzDataDir)' == '' "></OpenHarmonyTzDataDir>
     <!-- NativeAOT static OpenSSL (see docs/openharmony-hap-packaging.md "NativeAOT
          static OpenSSL"): OpenHarmony 12+ runtime packs ship the static crypto archive
          built with FEATURE_DISTRO_AGNOSTIC_SSL=0 (direct OpenSSL calls), so the
@@ -343,6 +349,32 @@
           SourceFiles="$(_OpenHarmonyTrustCaSource)"
           DestinationFiles="$(_OpenHarmonyTrustPublishDir)trust-ca.pem" />
     <Message Importance="high" Text="OpenHarmony: staged trust.json (mode=$(OpenHarmonyTrustMode), ca=$(OpenHarmonyCaBundle), system=$(OpenHarmonySystemCaDir)) into $(_OpenHarmonyTrustPublishDir)" />
+  </Target>
+
+  <!-- Time-zone data bundle staging: a zoneinfo directory becomes the deterministic
+       resources/rawfile/tzdata.zip. The ArkTS shell copies e.g. the rawfile zip out of the HAP
+       descriptor, inflates it into filesDir/tzdata and records filesDir/tzdata.marker; the
+       native host then exports TZDIR=<filesDir>/tzdata. Unlike resource files, a zip keeps the
+       directory compact and avoids extension-less libs/<abi>/ files that the HAP installer's
+       per-file signature rules reject on enforcing images. -->
+  <Target Name="_OpenHarmonyStageTzData"
+          DependsOnTargets="_OpenHarmonyResolveHapStageDir"
+          Condition=" '$(OpenHarmonyHapPackage)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(OpenHarmonyTzDataDir)' != '' ">
+    <PropertyGroup>
+      <_OpenHarmonyTzDataSource>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OpenHarmonyTzDataDir)'))</_OpenHarmonyTzDataSource>
+      <_OpenHarmonyTzDataHasZone Condition=" Exists('$(_OpenHarmonyTzDataSource)UTC') or Exists('$(_OpenHarmonyTzDataSource)Etc/UTC') ">true</_OpenHarmonyTzDataHasZone>
+    </PropertyGroup>
+    <Error Condition=" !Exists('$(_OpenHarmonyTzDataSource)') "
+           Text="OpenHarmonyTzDataDir does not exist: $(_OpenHarmonyTzDataSource)" />
+    <Error Condition=" '$(_OpenHarmonyTzDataHasZone)' != 'true' "
+           Text="OpenHarmonyTzDataDir '$(_OpenHarmonyTzDataSource)' does not look like a zoneinfo directory (missing UTC and Etc/UTC)." />
+    <MakeDir Directories="$(_OpenHarmonyHapStageDir)resources/rawfile" />
+    <Delete Files="$(_OpenHarmonyHapStageDir)resources/rawfile/tzdata.zip" />
+    <OpenHarmonyDeterministicZip SourceDirectory="$(_OpenHarmonyTzDataSource)"
+                                 DestinationFile="$(_OpenHarmonyHapStageDir)resources/rawfile/tzdata.zip">
+      <Output TaskParameter="IncludedCount" PropertyName="_OpenHarmonyTzDataIncluded" />
+    </OpenHarmonyDeterministicZip>
+    <Message Importance="high" Text="OpenHarmony: staged time-zone data from $(_OpenHarmonyTzDataSource) into resources/rawfile/tzdata.zip ($(_OpenHarmonyTzDataIncluded) files)" />
   </Target>
 
   <!-- Deterministic payload zip: ordinal entry sort and a fixed entry timestamp, so identical
@@ -961,6 +993,10 @@
          data file into resources/rawfile/icu before the codesign pass below. Skipped only by the
          explicit InvariantGlobalization=true / OpenHarmonyIcuEnabled=false opt-out. -->
     <CallTarget Targets="_OpenHarmonyStageIcu" />
+
+    <!-- Optional time-zone bundle: resources/rawfile/tzdata.zip, extracted by the shell into
+         filesDir/tzdata and exported by the native host as TZDIR. -->
+    <CallTarget Targets="_OpenHarmonyStageTzData" Condition=" '$(OpenHarmonyTzDataDir)' != '' " />
 
     <!-- The copied lib may carry a vendor .codesign that is not the ElfSigner format the device
          loader requires (the HarmonyOS SDK's libc++_shared.so ships a PKCS#7 Huawei DevID blob

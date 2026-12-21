@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "host_environment.h"
@@ -106,6 +107,67 @@ int main(void) {
               Eq(getenv("LANG"), "zh-Hans-CN"),
           "env: OHOS_HOST_APP_CONTEXT applies the sandbox environment");
     UnsetEnv("OHOS_HOST_APP_CONTEXT");
+
+    // Time-zone directory contract: <filesDir>/tzdata is exported as TZDIR only when a
+    // readable TZif zone is present; otherwise the resolver leaves the environment alone.
+    const char* tmp_base = getenv("TMPDIR");
+    if (tmp_base == NULL || tmp_base[0] == '\0') {
+        tmp_base = "/tmp";
+    }
+    char tz_root[512];
+    char tz_dir[600];
+    char tz_utc[700];
+    char tz_etc_dir[700];
+    char tz_etc_utc[800];
+    char tz_context[1024];
+    snprintf(tz_root, sizeof(tz_root), "%s/host-env-tz-%lu", tmp_base,
+             (unsigned long)getpid());
+    snprintf(tz_dir, sizeof(tz_dir), "%s/tzdata", tz_root);
+    snprintf(tz_utc, sizeof(tz_utc), "%s/UTC", tz_dir);
+    snprintf(tz_etc_dir, sizeof(tz_etc_dir), "%s/Etc", tz_dir);
+    snprintf(tz_etc_utc, sizeof(tz_etc_utc), "%s/UTC", tz_etc_dir);
+    snprintf(tz_context, sizeof(tz_context),
+             "{\"filesDir\":\"%s\",\"cacheDir\":\"/c\",\"tempDir\":\"/t\",\"locale\":\"en-US\"}",
+             tz_root);
+
+    Check(mkdir(tz_root, 0700) == 0 && mkdir(tz_dir, 0700) == 0,
+          "tzdata: temporary filesDir and tzdata directories created");
+    Check(!OhosHostResolveTzDataDir(tz_context, out, sizeof(out)) && out[0] == '\0',
+          "tzdata: empty tzdata directory is not exported");
+    Check(!OhosHostResolveTzDataDir(NULL, out, sizeof(out)) &&
+              !OhosHostResolveTzDataDir("{\"filesDir\":\"relative\"}", out, sizeof(out)),
+          "tzdata: NULL or relative filesDir rejected");
+    Check(!OhosHostResolveTzDataDir(tz_context, out, 2) && out[0] == '\0',
+          "tzdata: too-small output buffer rejected");
+
+    FILE* tz_file = fopen(tz_utc, "wb");
+    if (tz_file != NULL) {
+        fwrite("TZif", 1, 4, tz_file);
+        fclose(tz_file);
+    }
+    Check(OhosHostResolveTzDataDir(tz_context, out, sizeof(out)) == 1 && Eq(out, tz_dir),
+          "tzdata: UTC probes <filesDir>/tzdata");
+    UnsetEnv("TZDIR");
+    Check(OhosHostApplyEnvironmentPolicy("start_app", tz_context, status, sizeof(status)) == 0 &&
+              Eq(getenv("TZDIR"), tz_dir) && strstr(status, "TZDIR=") != NULL &&
+              strstr(status, tz_dir) != NULL,
+          "tzdata: environment policy exports TZDIR=<filesDir>/tzdata");
+    Check(OhosHostApplyEnvironmentPolicy("start_app", tz_context, status, sizeof(status)) == 0 &&
+              Eq(getenv("TZDIR"), tz_dir),
+          "tzdata: TZDIR has no trailing slash");
+    Check(unlink(tz_utc) == 0 && mkdir(tz_etc_dir, 0700) == 0,
+          "tzdata: UTC probe removed and Etc directory created");
+    tz_file = fopen(tz_etc_utc, "wb");
+    if (tz_file != NULL) {
+        fwrite("TZif", 1, 4, tz_file);
+        fclose(tz_file);
+    }
+    Check(OhosHostResolveTzDataDir(tz_context, out, sizeof(out)) == 1 && Eq(out, tz_dir),
+          "tzdata: Etc/UTC alternative probes <filesDir>/tzdata");
+    unlink(tz_etc_utc);
+    rmdir(tz_etc_dir);
+    rmdir(tz_dir);
+    rmdir(tz_root);
 
     printf("host-environment: %d checks, %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

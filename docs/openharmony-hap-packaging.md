@@ -718,6 +718,11 @@ runtime-ohos plan `docs/plans/2026-09-30-ohos-jit-payload-install-policy.md`.
 - `app` mode sets `SSL_CERT_DIR=""` deliberately. The .NET root-store provider and OpenSSL then
   do not fall back to the system directory. A self-signed/untrusted test endpoint must fail in
   this mode; that is the negative control for the trust boundary.
+- **Bundle strategy:** use `both` when the app needs public CAs plus an optional private/
+  enterprise CA, or `app` with an audited `OpenHarmonyCaBundle` PEM when the app must trust only
+  its own CA set (controlled update/review in the HAP). The CA bundle is a payload file covered
+  by HAP signing and deterministic-zip rules; `OpenHarmonySystemCaDir` only overrides the device
+  system directory path. No new runtime ABI is added for CA/trust policy.
 
 Device evidence (HAD-W24, OpenSSL 3.5.9, 2026-11-04): `both` produced
 `trust: mode=both ... dir=/system/etc/security/certificates app=1 system=1` with
@@ -1814,6 +1819,8 @@ hostfxr/coreclr or a NativeAOT library starts, the host validates the context an
 - `XDG_DATA_HOME=<filesDir>/.local/share`, `XDG_CONFIG_HOME=<filesDir>/.config`
 - `XDG_CACHE_HOME=<cacheDir>`
 - `LANG=<locale>`
+- `TZDIR=<filesDir>/tzdata` when the extracted time-zone bundle contains a readable `UTC` or
+  `Etc/UTC` zone (otherwise `TZDIR` is left unset)
 
 A missing or relative required field fails the launch with an `environment: error=...` status
 line instead of falling back to `/tmp` or `/system/bin`. The published context is also read by the
@@ -1822,6 +1829,27 @@ generated `OpenHarmonyAppContextInitializer` module initializer, which sets
 `PLATFORM_RESOURCE_ROOTS` for the NativeAOT route through the same contract as the hostfxr route.
 The unit/selftest gates are `src/OpenHarmonyHost/host_environment_test.c` and
 `scripts/selftest-host-environment.sh`.
+
+## Time zone data (TZDIR)
+
+The OpenHarmony images/sandboxes do not expose a reliably readable `/usr/share/zoneinfo` to an
+application. The workload supports an optional, app-bundled zoneinfo tree at any API level
+(API 20/23/26 have no TZDIR platform API difference; `TimeZoneInfo.Unix.NonAndroid` in .NET reads
+`TZDIR` itself):
+
+- Set `OpenHarmonyTzDataDir` to a zoneinfo directory containing `UTC` or `Etc/UTC` (for example
+  the IANA `zoneinfo/` directory). The HAP target validates the directory and writes it as the
+  deterministic `resources/rawfile/tzdata.zip` (sorted entries, fixed 1980 timestamp).
+- The ArkTS shell (headless and UI variants) copies `tzdata.zip` out of the signed HAP descriptor
+  and inflates it to `filesDir/tzdata`. `filesDir/tzdata.marker` records the rawfile length so
+  later launches skip the copy/inflate when the bundle and extraction are unchanged; a missing
+  or mismatched marker forces a clean re-extract.
+- The native host exports `TZDIR=<filesDir>/tzdata` before hostfxr/coreclr or a NativeAOT library
+  starts, so `TimeZoneInfo.FindSystemTimeZoneById` / `GetSystemTimeZones` use the app bundle.
+- Leaving `OpenHarmonyTzDataDir` empty omits `tzdata.zip`; the host leaves `TZDIR` unset and the
+  runtime keeps its normal system/UTC fallback (`TimeZoneNotFoundException` for IDs when no
+  readable store is present). The archive is not placed under `libs/<abi>/` because its
+  extension-less zone names would be rewritten by the enforcing-image device-compat pass.
 
 ## Full globalization (ICU)
 

@@ -2,8 +2,8 @@
 //
 // The HAP sandbox gives the shell the app's writable directories and the system locale. Set
 // them in the process environment before hostfxr/coreclr or a NativeAOT shared library starts:
-// CoreLib/host contracts (Path.GetTempPath, Environment.GetFolderPath, culture) must observe
-// the sandbox directories and locale instead of /tmp, /system/bin or an empty culture.
+// CoreLib/host contracts (Path.GetTempPath, Environment.GetFolderPath, culture, TZDIR) must
+// observe the sandbox directories and locale instead of /tmp, /system/bin or an empty culture.
 #define _POSIX_C_SOURCE 200809L
 
 #include "host_environment.h"
@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static void SetStatus(char* status_line, size_t status_size, const char* format, ...) {
     if (status_line == NULL || status_size == 0) {
@@ -136,11 +137,17 @@ int OhosHostApplyEnvironmentPolicy(const char* caller, const char* context_json,
         return -1;
     }
 
+    char tzdata_dir[2200];
+    int have_tzdata = OhosHostResolveTzDataDir(context_json, tzdata_dir, sizeof(tzdata_dir));
+    if (have_tzdata && SetEnvValue("TZDIR", tzdata_dir, status_line, status_size) != 0) {
+        return -1;
+    }
+
     SetStatus(status_line, status_size,
               "environment: applied caller=%s HOME=%s TMPDIR=%s XDG_DATA_HOME=%s "
-              "XDG_CONFIG_HOME=%s XDG_CACHE_HOME=%s LANG=%s",
+              "XDG_CONFIG_HOME=%s XDG_CACHE_HOME=%s LANG=%s TZDIR=%s",
               caller != NULL ? caller : "(null)", files_dir, temp_dir, xdg_data_home,
-              xdg_config_home, cache_dir, locale);
+              xdg_config_home, cache_dir, locale, have_tzdata ? tzdata_dir : "(unset)");
     return 0;
 }
 
@@ -152,6 +159,48 @@ int OhosHostApplyEnvironmentPolicyFromEnv(const char* caller, char* status_line,
         return -1;
     }
     return OhosHostApplyEnvironmentPolicy(caller, context, status_line, status_size);
+}
+
+static int HasTzDataFile(const char* dir) {
+    static const char* const probes[] = { "UTC", "Etc/UTC" };
+    char path[2300];
+    for (size_t i = 0; i < sizeof(probes) / sizeof(probes[0]); i++) {
+        int written = snprintf(path, sizeof(path), "%s/%s", dir, probes[i]);
+        if (written <= 0 || (size_t)written >= sizeof(path)) {
+            continue;
+        }
+        struct stat info;
+        if (stat(path, &info) == 0 && S_ISREG(info.st_mode) && access(path, R_OK) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int OhosHostResolveTzDataDir(const char* context_json, char* out, size_t out_size) {
+    if (out != NULL && out_size > 0) {
+        out[0] = '\0';
+    }
+    if (context_json == NULL || out == NULL || out_size < 2) {
+        return 0;
+    }
+    char files_dir[2048];
+    if (!OhosHostJsonString(context_json, "filesDir", files_dir, sizeof(files_dir)) ||
+        files_dir[0] != '/') {
+        return 0;
+    }
+    char path[2200];
+    int written = snprintf(path, sizeof(path), "%s/tzdata", files_dir);
+    if (written <= 0 || (size_t)written >= sizeof(path) ||
+        !HasTzDataFile(path)) {
+        return 0;
+    }
+    written = snprintf(out, out_size, "%s", path);
+    if (written <= 0 || (size_t)written >= out_size) {
+        out[0] = '\0';
+        return 0;
+    }
+    return 1;
 }
 
 static int HasIcuDataFile(const char* dir) {

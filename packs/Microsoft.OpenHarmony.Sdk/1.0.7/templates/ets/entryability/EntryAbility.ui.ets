@@ -13,6 +13,7 @@ import { window } from '@kit.ArkUI';
 import { zlib } from '@kit.BasicServicesKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
+import { resourceManager } from '@kit.LocalizationKit';
 import host from 'libopenharmonyhost.so';
 
 const DOMAIN = 0x0002;
@@ -45,6 +46,11 @@ interface UnpackMarker {
   fileCount: number;
 }
 
+// Time-zone bundle marker: the rawfile length of tzdata.zip whose extraction is complete.
+interface TzDataMarker {
+  rawSize: number;
+}
+
 // Payload-in-libs: the packaging stages the whole managed payload into the hap's signed
 // libs/<abi>/ directory and writes the .dotnet-payload.json marker there. That bundle
 // directory is the only one the device namespace policy allows the runtime to dlopen from, so
@@ -62,6 +68,7 @@ interface PayloadMarker {
 const LIBS_ABI_DIRS = ['arm64', 'arm', 'x86_64'];
 const PAYLOAD_MARKER_NAME = '.dotnet-payload.json';
 const ICU_RAWFILE_DIR = 'icu';
+const TZDATA_RAWFILE = 'tzdata.zip';
 
 // NativeAOT payloads compile the managed entry into lib<stem>.so (the host's lib<assembly
 // stem>.so launch-image rule) and ship no <assembly>; the marker still names the assembly, so
@@ -232,8 +239,9 @@ function copyZipRange(zipFd: number, zipOffset: number, zipSize: number, cached:
 }
 
 // Copies a rawfile member [fileOffset, fileOffset + size) out of the HAP descriptor into
-// destination. Used for the extracted ICU data file; the source is the signed HAP descriptor.
-function copyRawfileRange(fd: number, fileOffset: number, size: number, destination: string): void {
+// destination. Used for the extracted ICU data file and the time-zone zip; the source is the
+// signed HAP descriptor.
+function copyRawfileRange(fd: number, fileOffset: number, size: number, destination: string, label: string): void {
   const target = fs.openSync(destination, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
   try {
     const buffer = new ArrayBuffer(ZIP_COPY_CHUNK);
@@ -243,11 +251,11 @@ function copyRawfileRange(fd: number, fileOffset: number, size: number, destinat
       const wanted = Math.min(remaining, buffer.byteLength);
       const readLength = fs.readSync(fd, buffer, { length: wanted, offset: position });
       if (readLength !== wanted) {
-        throw new Error(`rawfile copy of ICU data stopped at ${position - fileOffset}/${size} bytes (read ${readLength} of ${wanted})`);
+        throw new Error(`rawfile copy of ${label} stopped at ${position - fileOffset}/${size} bytes (read ${readLength} of ${wanted})`);
       }
       const written = fs.writeSync(target.fd, buffer, { length: readLength });
       if (written !== readLength) {
-        throw new Error(`rawfile copy of ICU data wrote ${written} of ${readLength} bytes (${position - fileOffset}/${size})`);
+        throw new Error(`rawfile copy of ${label} wrote ${written} of ${readLength} bytes (${position - fileOffset}/${size})`);
       }
       remaining -= readLength;
       position += readLength;
@@ -503,7 +511,7 @@ export default class EntryAbility extends UIAbility {
             continue;
           }
           const tempPath = `${destination}.tmp`;
-          copyRawfileRange(raw.fd, raw.offset, raw.length, tempPath);
+          copyRawfileRange(raw.fd, raw.offset, raw.length, tempPath, 'ICU data');
           if (fs.accessSync(destination)) {
             fs.unlinkSync(destination);
           }
@@ -523,8 +531,73 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
+  private async prepareTzData(): Promise<void> {
+    let raw: resourceManager.RawFileDescriptor;
+    try {
+      raw = await this.context.resourceManager.getRawFd(TZDATA_RAWFILE);
+    } catch (missingError) {
+      // Packages without OpenHarmonyTzDataDir carry no tzdata.zip.
+      return;
+    }
+    const tzDir = `${this.context.filesDir}/tzdata`;
+    const markerPath = `${this.context.filesDir}/tzdata.marker`;
+    const cached = `${this.context.cacheDir}/tzdata.zip`;
+    try {
+      let existingSize = -1;
+      try {
+        const marker = JSON.parse(fs.readTextSync(markerPath)) as TzDataMarker;
+        existingSize = marker.rawSize;
+      } catch (markerError) {
+        existingSize = -1;
+      }
+      let hasZone = false;
+      try {
+        hasZone = fs.accessSync(`${tzDir}/UTC`) || fs.accessSync(`${tzDir}/Etc/UTC`);
+      } catch (probeError) {
+        hasZone = false;
+      }
+      if (existingSize === raw.length && hasZone) {
+        return;
+      }
+      if (fs.accessSync(tzDir)) {
+        deleteTree(tzDir);
+      }
+      fs.mkdirSync(tzDir, true);
+      try {
+        copyRawfileRange(raw.fd, raw.offset, raw.length, cached, 'tzdata.zip');
+        await zlib.decompressFile(cached, tzDir);
+      } finally {
+        try {
+          if (fs.accessSync(cached)) {
+            fs.unlinkSync(cached);
+          }
+        } catch (cacheError) {
+          // Best effort; cacheDir is app-private.
+        }
+      }
+      const markerFile = fs.openSync(markerPath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      try {
+        const marker: TzDataMarker = { rawSize: raw.length };
+        fs.writeSync(markerFile.fd, JSON.stringify(marker));
+        fs.fsyncSync(markerFile.fd);
+      } finally {
+        fs.closeSync(markerFile);
+      }
+      hilog.info(DOMAIN, TAG, 'time-zone data ready in %{public}s', tzDir);
+    } catch (tzError) {
+      hilog.warn(DOMAIN, TAG, 'time-zone data extraction failed: %{public}s', (tzError as Error).message);
+    } finally {
+      try {
+        this.context.resourceManager.closeRawFdSync(TZDATA_RAWFILE);
+      } catch (closeError) {
+        // The descriptor closes with the HAP process; nothing else to do here.
+      }
+    }
+  }
+
   private async bootstrap(): Promise<void> {
     await this.prepareIcuData();
+    await this.prepareTzData();
     const raw = await this.context.resourceManager.getRawFileContent('app.json');
     const config = JSON.parse(decodeUtf8(raw)) as AppConfig;
     this.linkHosts = Array.isArray(config.linkHosts) ? config.linkHosts : [];

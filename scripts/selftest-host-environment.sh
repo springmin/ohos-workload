@@ -2,12 +2,13 @@
 # selftest-host-environment.sh - off-device tests for the host environment contract (P0-1).
 #
 # host_environment.c is pure POSIX C; no NAPI, OpenHarmony headers, SDK or device. The cases pin
-# the context JSON extraction, HOME/TMPDIR/XDG_*/LANG application, and the strict validation that
-# rejects missing paths, relative paths or a missing locale before the runtime starts.
+# the context JSON extraction, HOME/TMPDIR/XDG_*/LANG application, the TZDIR export from the
+# extracted <filesDir>/tzdata bundle, and the strict validation that rejects missing paths,
+# relative paths or a missing locale before the runtime starts.
 set -u
 
-SELFTEST_VERSION="1 (2026-12-17)"
-HOST_ENV_FLOOR=20
+SELFTEST_VERSION="2 (2026-12-21)"
+HOST_ENV_FLOOR=29
 
 log()     { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 section() { printf '\n=== %s ===\n' "$*"; }
@@ -128,6 +129,12 @@ if grep -q 'OhosHostApplyEnvironmentPolicy' "$HOST/openharmony_host.c" &&
     pass_ "T4 openharmony_host.c applies the host environment policy on both launch paths and context refresh"
 else
     fail_ "T4 openharmony_host.c does not apply the host environment policy to all runtime entry paths"
+fi
+if grep -q 'OhosHostResolveTzDataDir' "$ENV_C" &&
+    grep -q 'SetEnvValue("TZDIR"' "$ENV_C"; then
+    pass_ "T4 host_environment.c exports TZDIR from <filesDir>/tzdata"
+else
+    fail_ "T4 host_environment.c does not export TZDIR from the sandbox tzdata bundle"
 fi
 if grep -q 'setenv("OHOS_HOST_APP_CONTEXT", env_context, 1)' "$HOST/openharmony_host.c"; then
     pass_ "T4 start_app publishes the context before the NativeAOT dlopen"
