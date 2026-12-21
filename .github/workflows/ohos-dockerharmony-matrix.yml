@@ -1,0 +1,202 @@
+name: ohos-dockerharmony-matrix
+
+# API 20/23/26 DockerHarmony userland matrix (arm64 hosted runner):
+#   * native ICU loader probe (direct + preload) against the band-matched ICU assets
+#   * managed CLI smoke (globalization + TZDIR) using the self-contained 12.0 runtime pack
+# The container runs on the Linux kernel and cannot cover HAP/ArkUI/Ability/kernel/seccomp.
+on:
+  workflow_dispatch:
+    inputs:
+      workload_version:
+        description: "Workload bundle version"
+        required: true
+        default: "1.0.20"
+      workload_tag:
+        description: "Fork release tag hosting the workload bundle"
+        required: true
+        default: "ci-openharmony-workload-12-r6"
+      workload_sha256:
+        description: "Pinned workload bundle SHA-256"
+        required: true
+        default: "5ee48d00a85711d82e3490c186761bc49f1f97e39af2cf2eee14292759e53f2c"
+      minimal_sdk_url:
+        description: "Minimal 12.0 SDK tarball (provides the dotnet muxer and hostfxr)"
+        required: true
+        default: "https://github.com/springmin/runtime-ohos/releases/download/ci-minimal-sdk-12/dotnet-sdk-12.0.100-openharmony-arm64.tar.gz"
+      minimal_sdk_sha256:
+        description: "Optional minimal SDK tarball SHA-256"
+        required: false
+        default: ""
+  push:
+    paths:
+      - '.github/workflows/ohos-dockerharmony-matrix.yml'
+      - 'scripts/dockerharmony/**'
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Check out ohos-workload
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 11 SDK for the probe assembly
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Install native build tools and tzdata
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools unzip tar curl
+          [ -f /usr/share/zoneinfo/Europe/Berlin ] || sudo apt-get install -y tzdata
+
+      - name: Download workload bundle and minimal SDK
+        env:
+          WORKLOAD_VERSION: ${{ inputs.workload_version }}
+          WORKLOAD_TAG: ${{ inputs.workload_tag }}
+          WORKLOAD_SHA256: ${{ inputs.workload_sha256 }}
+          MINIMAL_SDK_URL: ${{ inputs.minimal_sdk_url }}
+          MINIMAL_SDK_SHA256: ${{ inputs.minimal_sdk_sha256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WORKLOAD_TAG:-}" ]; then WORKLOAD_TAG=ci-openharmony-workload-12-r6; fi
+          if [ -z "${WORKLOAD_VERSION:-}" ]; then WORKLOAD_VERSION=1.0.20; fi
+          if [ -z "${WORKLOAD_SHA256:-}" ]; then WORKLOAD_SHA256=5ee48d00a85711d82e3490c186761bc49f1f97e39af2cf2eee14292759e53f2c; fi
+          base="${RUNNER_TEMP:-/tmp}/ohos-dockerharmony"
+          mkdir -p "$base"
+          curl -fsSL --retry 3 --connect-timeout 20 -o "$base/workload.tar.gz" \
+            "https://github.com/springmin/ohos-workload/releases/download/${WORKLOAD_TAG}/openharmony-workload-${WORKLOAD_VERSION}.tar.gz"
+          echo "${WORKLOAD_SHA256}  $base/workload.tar.gz" | sha256sum -c -
+          tar -xzf "$base/workload.tar.gz" -C "$base"
+          if [ -z "${MINIMAL_SDK_URL:-}" ]; then
+            MINIMAL_SDK_URL="https://github.com/springmin/runtime-ohos/releases/download/ci-minimal-sdk-12/dotnet-sdk-12.0.100-openharmony-arm64.tar.gz"
+          fi
+          curl -fsSL --retry 3 --connect-timeout 20 -o "$base/minimal-sdk.tar.gz" "$MINIMAL_SDK_URL"
+          if [ -n "${MINIMAL_SDK_SHA256:-}" ]; then
+            echo "${MINIMAL_SDK_SHA256}  $base/minimal-sdk.tar.gz" | sha256sum -c -
+          fi
+          echo "WORK_DIR=$base" >> "$GITHUB_ENV"
+          echo "WORKLOAD_DIR=$base/openharmony-workload-${WORKLOAD_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build probe assembly and native loader probe
+        run: |
+          set -euo pipefail
+          work="$WORK_DIR/runtime"
+          mkdir -p "$work" "$WORK_DIR/muxroot" "$WORK_DIR/loader"
+          dotnet publish scripts/dockerharmony/probe/Probe.csproj -c Release -o "$WORK_DIR/probe-out" --nologo
+          cp "$WORK_DIR/probe-out/globprobe.dll" "$work/globprobe.dll"
+          cat > "$work/globprobe.runtimeconfig.json" <<'JSON'
+          {
+            "runtimeOptions": {
+              "tfm": "net12.0",
+              "includedFrameworks": [
+                { "name": "Microsoft.NETCore.App", "version": "12.0.0-dev" },
+                { "name": "Microsoft.OpenHarmony", "version": "1.0.2" }
+              ],
+              "configProperties": {
+                "System.GC.Concurrent": false,
+                "System.GC.Server": false,
+                "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+                "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+              }
+            }
+          }
+          JSON
+          python3 - "$WORKLOAD_DIR" "$WORK_DIR" "$work" <<'PY'
+          import pathlib, shutil, sys, zipfile
+          bundle, base, work = map(pathlib.Path, sys.argv[1:4])
+          feed = bundle / 'feed'
+          def one(pat):
+              matches = [p for p in feed.glob(pat) if not p.name.endswith('.symbols.nupkg')]
+              assert len(matches) == 1, f'{pat}: {matches}'
+              return matches[0]
+          sdk = one('Microsoft.OpenHarmony.Sdk.*.nupkg')
+          with zipfile.ZipFile(sdk) as z:
+              names = z.namelist()
+              for release, dest in [('OpenHarmony-v6.0.0.1-Release', 'icu72'), ('OpenHarmony-v6.1-Release', 'icu74')]:
+                  out = base / dest
+                  out.mkdir(parents=True, exist_ok=True)
+                  members = [n for n in names if n.startswith(f'icu/{release}/') and not n.endswith('/')]
+                  assert members, f'no ICU assets for {release}'
+                  for n in members:
+                      (out / pathlib.Path(n).name).write_bytes(z.read(n))
+          def extract_runtime(nupkg, pattern_lib, pattern_native=None):
+              with zipfile.ZipFile(nupkg) as z:
+                  for n in z.namelist():
+                      if n.endswith('/'):
+                          continue
+                      if pattern_lib and n.startswith(pattern_lib):
+                          target = work / pathlib.Path(n).name
+                          target.write_bytes(z.read(n))
+                      elif pattern_native and n.startswith(pattern_native):
+                          target = work / pathlib.Path(n).name
+                          target.write_bytes(z.read(n))
+          extract_runtime(one('Microsoft.NETCore.App.Runtime.openharmony-arm64.*.nupkg'),
+                          'runtimes/openharmony-arm64/lib/net12.0/',
+                          'runtimes/openharmony-arm64/native/')
+          extract_runtime(one('Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64.*.nupkg'),
+                          'runtimes/openharmony-arm64/lib/net12.0/')
+          print('extracted workload bundle assets into', base)
+          PY
+          # Extract only the OpenHarmony muxer + hostfxr from the minimal SDK.
+          tar -xzf "$WORK_DIR/minimal-sdk.tar.gz" -C "$WORK_DIR/muxroot"
+          muxer="$(find "$WORK_DIR/muxroot" -maxdepth 3 -type f -name dotnet | head -1)"
+          fxr="$(find "$WORK_DIR/muxroot" -type f -path '*/host/fxr/*/libhostfxr.so' | head -1)"
+          [ -n "$muxer" ] && [ -n "$fxr" ]
+          mkdir -p "$WORK_DIR/muxroot-clean/host/fxr/12.0.0-dev"
+          cp "$muxer" "$WORK_DIR/muxroot-clean/dotnet"
+          cp "$fxr" "$WORK_DIR/muxroot-clean/host/fxr/12.0.0-dev/libhostfxr.so"
+          chmod +x "$WORK_DIR/muxroot-clean/dotnet"
+          musl-gcc -static -O2 -o "$WORK_DIR/loader/loader-probe" scripts/dockerharmony/loader-probe.c
+          ls -lh "$work/globprobe.dll" "$WORK_DIR/loader/loader-probe" "$WORK_DIR/muxroot-clean/dotnet"
+
+      - name: Run API 20/23/26 DockerHarmony matrix
+        run: |
+          set -euo pipefail
+          run_loader() {
+            local tag="$1" icu="$2" mode="$3"
+            docker run --rm --network host --platform linux/arm64 \
+              -v "$WORK_DIR/runtime:/work:ro" \
+              -v "$WORK_DIR/$icu:/icu:ro" \
+              -v "$WORK_DIR/loader:/probe:ro" \
+              "ghcr.io/hqzing/dockerharmony:${tag}" \
+              sh -c "mkdir -p /lib64; cp /icu/libhmi*.z.so /lib64/; ICU_DATA=/icu LD_LIBRARY_PATH=/lib64 /probe/loader-probe ${mode} /work/libSystem.Globalization.Native.so /lib64 libhmicuuc.z.so"
+          }
+          run_cli() {
+            local tag="$1" icu="$2"
+            docker run --rm --network host --platform linux/arm64 \
+              -v "$WORK_DIR/runtime:/work:ro" \
+              -v "$WORK_DIR/$icu:/icu:ro" \
+              -v "$WORK_DIR/muxroot-clean:/muxroot:ro" \
+              -v "/usr/share/zoneinfo:/tz:ro" \
+              "ghcr.io/hqzing/dockerharmony:${tag}" \
+              sh -c 'mkdir -p /lib64; cp /icu/libhmi*.z.so /lib64/ 2>/dev/null || true; LANG=en_US.UTF-8 ICU_DATA=/icu TZDIR=/tz DOTNET_ROOT=/work LD_LIBRARY_PATH=/work /muxroot/dotnet /work/globprobe.dll'
+          }
+          while read -r api tag icu icu_version cultures; do
+            [ -n "$api" ] || continue
+            echo "=== API $api (image $tag, $icu, ICU $icu_version)"
+            docker pull "ghcr.io/hqzing/dockerharmony:${tag}"
+            for mode in direct preload; do
+              out="$(run_loader "$tag" "$icu" "$mode")"
+              echo "$out"
+              echo "$out" | grep -F "RESULT mode=${mode} LoadICU=1 ICUVersion=${icu_version} "
+              echo "$out" | grep -F "u_strlen=2 ucol_clone=1"
+            done
+            out="$(run_cli "$tag" "$icu")"
+            echo "$out"
+            echo "$out" | grep -F "GLOBPROBE " | grep -F "invariant=False cultures=${cultures} "
+            echo "$out" | grep -F "svCmp=1 "
+            echo "$out" | grep -F "curEur=True "
+            echo "$out" | grep -F "tr=True norm=True idn=xn--mnchen-3ya.example icu_data=/icu"
+            echo "$out" | grep -F "TZPROBE tzdir=/tz tzid=Europe/Berlin tzoffset=02:00:00 tzdst=True "
+          done <<'ROWS'
+          20 6.0 icu72 72.1.0.0 819
+          23 6.1 icu74 74.2.0.0 860
+          26 7.0 icu74 74.2.0.0 860
+          ROWS
