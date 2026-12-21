@@ -1,6 +1,7 @@
 #!/bin/sh
-# Build, sign, install, launch and validate the API 26 HostApp product smoke
-# (PlatformImage + Maps + BlazorWebView) on an OpenHarmony device.
+# Build, sign, install, launch and validate the OpenHarmony HostApp product smoke
+# (PlatformImage + Maps + BlazorWebView) on an OpenHarmony device. Defaults to API 26;
+# select another API band with HOSTAPP_API (e.g. 20) or HOSTAPP_TFM.
 #
 # Usage:
 #   DOTNET=<dotnet-with-openharmony-12-workload> \
@@ -28,8 +29,13 @@
 #   OHOS_ENC_PWD            Studio-encrypted p12 password for SIGN_MODE=huawei
 #   UDID                    device UDID for SIGN_MODE=device
 #   OHOS_SDK_ROOT           OpenHarmony SDK root (default: ~/.harmonybrew/opt/ohos-sdk)
-#   OUT                     output directory (default: test/hostapp-api26/out)
+#   OUT                     output directory (default: test/hostapp-api26/out for API 26,
+#                           test/hostapp-api26/out/api<api> for other API bands)
 #   HOSTAPP_NO_RESTORE=1    pass --no-restore to dotnet publish (default restores first)
+#   HOSTAPP_API             target OpenHarmony API band (default 26; e.g. 20, 23)
+#   HOSTAPP_TFM             explicit TFM (default net12.0-openharmony$(HOSTAPP_API).0)
+#   BUILD_ONLY=1            publish and sign the HAP, then exit without installing
+#   RUN_BENCH=1             run the 12 MP decode/downsize/resize/4K-save benchmark in the smoke
 #   WAIT_SECONDS            device wait budget (default 20)
 #   KEEP_APP=1              leave the app installed/stopped instead of uninstalling
 #
@@ -51,8 +57,15 @@ SIGN_MODE="${SIGN_MODE:-huawei}"
 SIGN_CONFIG="${SIGN_CONFIG:-${HOME}/.ohos/config}"
 UDID="${UDID:-}"
 OHOS_SDK_ROOT="${OHOS_SDK_ROOT:-${HOME}/.harmonybrew/opt/ohos-sdk}"
-OUT="${OUT:-$HERE/out}"
-TFM="${HOSTAPP_TFM:-net12.0-openharmony26.0}"
+HOSTAPP_API="${HOSTAPP_API:-}"
+HOSTAPP_TFM="${HOSTAPP_TFM:-}"
+OUT="${OUT:-}"
+OUT_WAS_SET=0
+if [ -n "$OUT" ]; then
+    OUT_WAS_SET=1
+fi
+RUN_BENCH="${RUN_BENCH:-0}"
+BUILD_ONLY="${BUILD_ONLY:-0}"
 WAIT_SECONDS="${WAIT_SECONDS:-20}"
 HOSTAPP_NO_RESTORE="${HOSTAPP_NO_RESTORE:-0}"
 KEEP_APP="${KEEP_APP:-0}"
@@ -61,16 +74,45 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --device) DEVICE="$2"; shift 2 ;;
         --bundle) BUNDLE="$2"; shift 2 ;;
-        --out) OUT="$2"; shift 2 ;;
+        --out) OUT="$2"; OUT_WAS_SET=1; shift 2 ;;
+        --api) HOSTAPP_API="$2"; shift 2 ;;
+        --tfm) HOSTAPP_TFM="$2"; shift 2 ;;
         --sign-mode) SIGN_MODE="$2"; shift 2 ;;
+        --bench) RUN_BENCH=1; shift ;;
+        --build-only) BUILD_ONLY=1; shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 
-case "$TFM" in
-    net*-openharmony26.0) ;;
-    *) echo "ERROR: hostapp-api26 requires an API 26 TFM (got $TFM)" >&2; exit 2 ;;
-esac
+if [ -n "$HOSTAPP_API" ] && [ -n "$HOSTAPP_TFM" ]; then
+    derived="net12.0-openharmony${HOSTAPP_API}.0"
+    if [ "$HOSTAPP_TFM" != "$derived" ]; then
+        echo "ERROR: HOSTAPP_API=$HOSTAPP_API and HOSTAPP_TFM=$HOSTAPP_TFM disagree" >&2
+        exit 2
+    fi
+fi
+if [ -z "$HOSTAPP_TFM" ]; then
+    HOSTAPP_API="${HOSTAPP_API:-26}"
+    HOSTAPP_TFM="net12.0-openharmony${HOSTAPP_API}.0"
+fi
+TFM="$HOSTAPP_TFM"
+TFM_API="$(printf '%s' "$TFM" | sed -n 's/^net[0-9][0-9]*\.0-openharmony\([0-9][0-9]*\)\.0$/\1/p')"
+if [ -z "$TFM_API" ]; then
+    echo "ERROR: unsupported OpenHarmony TFM '$TFM' (expected net12.0-openharmony<api>.0)" >&2
+    exit 2
+fi
+if [ -n "$HOSTAPP_API" ] && [ "$HOSTAPP_API" != "$TFM_API" ]; then
+    echo "ERROR: HOSTAPP_API=$HOSTAPP_API disagrees with TFM '$TFM'" >&2
+    exit 2
+fi
+API="$TFM_API"
+if [ "$OUT_WAS_SET" = 0 ]; then
+    if [ "$API" = 26 ]; then
+        OUT="$HERE/out"
+    else
+        OUT="$HERE/out/api${API}"
+    fi
+fi
 case "$SIGN_MODE" in
     huawei|device) ;;
     *) echo "ERROR: SIGN_MODE must be huawei or device" >&2; exit 2 ;;
@@ -92,6 +134,23 @@ if [ "$SIGN_MODE" = huawei ]; then
     [ -d "$SIGN_CONFIG" ] || { echo "ERROR: SIGN_CONFIG not found: $SIGN_CONFIG" >&2; exit 2; }
 else
     [ -n "$UDID" ] || { echo "ERROR: UDID is required for SIGN_MODE=device" >&2; exit 2; }
+fi
+DOTNET_DIR="${DOTNET_ROOT:-}"
+if [ -z "$DOTNET_DIR" ]; then
+    DOTNET_BIN="$(command -v "$DOTNET" 2>/dev/null || true)"
+    if [ -n "$DOTNET_BIN" ]; then
+        DOTNET_DIR="$(dirname "$DOTNET_BIN")"
+    fi
+fi
+if [ -n "$DOTNET_DIR" ]; then
+    REF_PACK="$DOTNET_DIR/packs/Microsoft.OpenHarmony.Ref.${API}.0"
+    RUNTIME_PACK="$DOTNET_DIR/packs/Microsoft.OpenHarmony.Runtime.${API}.0.openharmony-arm64"
+    if [ ! -d "$REF_PACK" ] || [ ! -d "$RUNTIME_PACK" ]; then
+        echo "ERROR: OpenHarmony API ${API} packs are not installed under $DOTNET_DIR/packs" >&2
+        echo "       need Microsoft.OpenHarmony.Ref.${API}.0 and Microsoft.OpenHarmony.Runtime.${API}.0.openharmony-arm64 for $TFM" >&2
+        echo "       installed APIs: $(ls -d "$DOTNET_DIR"/packs/Microsoft.OpenHarmony.Runtime.*.0.openharmony-arm64 2>/dev/null | sed 's/.*Runtime\.\([0-9]*\)\.0\..*/\1/' | tr '\n' ' ')" >&2
+        exit 1
+    fi
 fi
 mkdir -p "$OUT"
 
@@ -126,11 +185,11 @@ if [ -z "$ARKTS_ABC" ]; then
 fi
 [ -f "$ARKTS_ABC" ] || { echo "ERROR: ARKTS_ABC not found: $ARKTS_ABC" >&2; exit 1; }
 
-echo "==> publishing HostApp $TFM ($BUNDLE, NativeAOT, static OpenSSL)"
+echo "==> publishing HostApp $TFM ($BUNDLE, NativeAOT, static OpenSSL, API $API)"
 HOSTAPP="$MAUI_REPO/src/Controls/tests/TestCases.HostApp/Controls.TestCases.HostApp.csproj"
 set -- publish "$HOSTAPP" -c Release -f "$TFM" -r openharmony-arm64 \
     -p:MauiSamplePlatforms="$TFM" \
-    -p:OpenHarmonyTargetFrameworkVersion=26.0 \
+    -p:OpenHarmonyTargetFrameworkVersion="${API}.0" \
     -p:IncludeOpenHarmonyTargetFrameworks=true \
     -p:IncludeAndroidTargetFrameworks=false \
     -p:IncludeIosTargetFrameworks=false \
@@ -191,6 +250,11 @@ unzip -l "$SIGNED" libs/arm64-v8a/libControls.TestCases.HostApp.so >/dev/null 2>
     echo "ERROR: signed HAP lacks the NativeAOT app library" >&2
     exit 1
 }
+if [ "$BUILD_ONLY" = 1 ]; then
+    echo "==> build-only: signed HAP at $SIGNED (API $API device launch skipped)"
+    echo "hostapp api${API} product smoke build: OK"
+    exit 0
+fi
 
 echo "==> installing and launching product smoke on device"
 CLEANUP_APP=1
@@ -204,10 +268,15 @@ $HDC_BASE install -r "$SIGNED" > "$OUT/install.log" 2>&1 || {
 $HDC_BASE shell power-shell wakeup >/dev/null 2>&1 || true
 # Keep the screen on for the validation window (the device's default auto-lock can
 # lock the screen while the AOT HAP is being built/signed and reject aa start with
-# 10106102). The timeout is an override only; restore it is not required.
+# 10106102). This is an override only; restore the device idle timeout afterwards with
+# `hdc shell power-shell timeout -r`.
 $HDC_BASE shell power-shell timeout -o 21600000 >/dev/null 2>&1 || true
 $HDC_BASE shell hilog -r >/dev/null 2>&1 || true
-$HDC_BASE shell aa start -a EntryAbility -b "$BUNDLE" --ps mauiProductSmoke 1 > "$OUT/start.log" 2>&1 || true
+if [ "$RUN_BENCH" = 1 ]; then
+    $HDC_BASE shell aa start -a EntryAbility -b "$BUNDLE" --ps mauiProductSmoke 1 --ps mauiProductBench 1 > "$OUT/start.log" 2>&1 || true
+else
+    $HDC_BASE shell aa start -a EntryAbility -b "$BUNDLE" --ps mauiProductSmoke 1 > "$OUT/start.log" 2>&1 || true
+fi
 cat "$OUT/start.log"
 case "$(cat "$OUT/start.log")" in
     *10106102*|*"screen is locked"*)
@@ -220,11 +289,16 @@ grep -q 'start ability successfully' "$OUT/start.log" || {
 }
 
 HILOG="$OUT/device-hilog.txt"
+if [ "$RUN_BENCH" = 1 ] && [ "$WAIT_SECONDS" = 20 ]; then
+    WAIT_SECONDS=90
+fi
 i=0
 while [ "$i" -lt "$WAIT_SECONDS" ]; do
     $HDC_BASE shell hilog -x > "$HILOG" 2>/dev/null || true
     if grep -aq '\[PRODUCTSMOKE\] summary image=True maps=True blazor=True draw=True' "$HILOG"; then
-        break
+        if [ "$RUN_BENCH" != 1 ] || grep -aq '\[PRODUCTBENCH\]' "$HILOG"; then
+            break
+        fi
     fi
     i=$((i + 1))
     sleep 1
@@ -234,10 +308,17 @@ if ! grep -aq '\[PRODUCTSMOKE\] summary image=True maps=True blazor=True draw=Tr
     grep -aE 'PRODUCTSMOKE|platformimage|maps fail|blazor fail|Unhandled|Exception' "$HILOG" | tail -60 >&2 || true
     exit 1
 fi
+if [ "$RUN_BENCH" = 1 ]; then
+    grep -aq '\[PRODUCTBENCH\]' "$HILOG" || {
+        echo "ERROR: product benchmark did not report within ${WAIT_SECONDS}s" >&2
+        grep -aE 'PRODUCTBENCH|PRODUCTSMOKE|Unhandled|Exception' "$HILOG" | tail -40 >&2 || true
+        exit 1
+    }
+fi
 
-python3 - "$HILOG" "$BUNDLE" <<'PY'
+python3 - "$HILOG" "$BUNDLE" "$RUN_BENCH" <<'PY'
 import sys
-path, bundle = sys.argv[1:3]
+path, bundle, run_bench = sys.argv[1:4]
 lines = open(path, errors='replace').read().splitlines()
 app_lines = [line for line in lines if bundle in line]
 
@@ -255,7 +336,7 @@ require('mapHandler=MapHandler', 'MapHandler attached')
 require('blazorHandler=OpenHarmonyBlazorWebViewHandler', 'OpenHarmonyBlazorWebViewHandler attached')
 require('component=initialized', 'Blazor component initialized')
 require('image[source=2x3 identity=ok down=1x2 noUpscale=2x3 fit=4x4 bleed=4x4 stretch=4x4', 'PlatformImage smoke cases')
-require('pixels=ok validation=ok', 'PlatformImage pixel and validation checks')
+require('pixels=ok validation=ok metadata=ok', 'PlatformImage pixel, validation, and EXIF metadata checks')
 require('maps[handler=MapHandler pin=1 region=10km]', 'Maps pin/region case')
 require('blazor[handler=OpenHarmonyBlazorWebViewHandler hostPage=OpenHarmonyBlazorSmoke/index.html component=initialized]', 'Blazor mount case')
 require('BlazorWebHost: marker: BLZ_DIAG start hostPage=OpenHarmonyBlazorSmoke/index.html', 'BlazorWebView manager started')
@@ -270,6 +351,13 @@ for needle, label in (
     ('Unhandled exception', 'unhandled exception'),
 ):
     forbid(needle, label)
+if run_bench == '1':
+    require('[PRODUCTBENCH] source=4000x3000', 'benchmark summary')
+    require('downsize=', 'benchmark downsize')
+    require('resize=', 'benchmark resize')
+    require('saveJpeg=', 'benchmark jpeg save')
+    require('overall=ok', 'benchmark ok')
+    forbid('[PRODUCTBENCH] fail', 'benchmark failure')
 print('hostapp product smoke assertions: OK')
 PY
 
@@ -279,4 +367,4 @@ if [ -s "$OUT/device-screenshot.jpeg" ]; then
     echo "==> screenshot: $OUT/device-screenshot.jpeg"
 fi
 echo "==> hostapp product smoke logs: $OUT"
-echo "hostapp api26 product smoke: OK"
+echo "hostapp api${API} product smoke: OK"
