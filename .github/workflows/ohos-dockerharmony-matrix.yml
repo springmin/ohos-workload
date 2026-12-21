@@ -153,7 +153,9 @@ jobs:
           cp "$muxer" "$WORK_DIR/muxroot-clean/dotnet"
           cp "$fxr" "$WORK_DIR/muxroot-clean/host/fxr/12.0.0-dev/libhostfxr.so"
           chmod +x "$WORK_DIR/muxroot-clean/dotnet"
-          musl-gcc -static -O2 -o "$WORK_DIR/loader/loader-probe" scripts/dockerharmony/loader-probe.c
+          # Dynamic musl: static musl has no dlopen support, while DockerHarmony ships
+          # the musl loader these probe binaries need.
+          musl-gcc -O2 -o "$WORK_DIR/loader/loader-probe" scripts/dockerharmony/loader-probe.c
           ls -lh "$work/globprobe.dll" "$WORK_DIR/loader/loader-probe" "$WORK_DIR/muxroot-clean/dotnet"
 
       - name: Run API 20/23/26 DockerHarmony matrix
