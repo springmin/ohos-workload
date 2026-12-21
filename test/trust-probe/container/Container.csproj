@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>trustprobe</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Program.cs" Link="Program.cs" />
+    <EmbeddedResource Include="..\certs\*.pem" LogicalName="trustprobe.%(Filename).pem" />
+    <EmbeddedResource Include="..\certs\*.key" LogicalName="trustprobe.%(Filename).key" />
+  </ItemGroup>
+</Project>

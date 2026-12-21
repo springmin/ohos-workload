@@ -62,3 +62,5 @@ API 23 (ghcr.io/hqzing/dockerharmony:6.1): app PASS, both PASS
 accepted; self/expired rejected. The container run uses `TRUSTPROBE_CHAIN_ONLY=1`
 because minimal container userlands do not provide the HAP host/TLS network
 path; `selftest-host-trust.sh` covers the host policy translation itself.
+The hosted `ohos-dockerharmony-matrix` workflow runs this matrix for API 20/23/26
+on `ubuntu-24.04-arm` using `test/trust-probe/container/Container.csproj`.

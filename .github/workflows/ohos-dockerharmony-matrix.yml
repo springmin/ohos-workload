@@ -33,6 +33,7 @@ on:
     paths:
       - '.github/workflows/ohos-dockerharmony-matrix.yml'
       - 'scripts/dockerharmony/**'
+      - 'test/trust-probe/**'
 
 permissions:
   contents: read
@@ -90,9 +91,33 @@ jobs:
         run: |
           set -euo pipefail
           work="$WORK_DIR/runtime"
-          mkdir -p "$work" "$WORK_DIR/muxroot" "$WORK_DIR/loader"
+          mkdir -p "$work" "$WORK_DIR/muxroot" "$WORK_DIR/loader" "$WORK_DIR/trust-probe/work" "$WORK_DIR/trust-probe/certs" "$WORK_DIR/trust-probe/systemdir" "$WORK_DIR/trust-probe/script"
           dotnet publish scripts/dockerharmony/probe/Probe.csproj -c Release -o "$WORK_DIR/probe-out" --nologo
           cp "$WORK_DIR/probe-out/globprobe.dll" "$work/globprobe.dll"
+          dotnet publish test/trust-probe/container/Container.csproj -c Release -o "$WORK_DIR/trustprobe-out" --nologo
+          cp "$WORK_DIR/trustprobe-out/trustprobe.dll" "$WORK_DIR/trust-probe/work/trustprobe.dll"
+          cat > "$WORK_DIR/trust-probe/work/trustprobe.runtimeconfig.json" <<'JSON'
+          {
+            "runtimeOptions": {
+              "tfm": "net12.0",
+              "includedFrameworks": [
+                { "name": "Microsoft.NETCore.App", "version": "12.0.0-dev" },
+                { "name": "Microsoft.OpenHarmony", "version": "1.0.2" }
+              ],
+              "configProperties": {
+                "System.GC.Concurrent": false,
+                "System.GC.Server": false,
+                "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+                "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+              }
+            }
+          }
+          JSON
+          cp test/trust-probe/certs/custom-root.pem "$WORK_DIR/trust-probe/certs/custom-root.pem"
+          cp test/trust-probe/certs/system-root.pem "$WORK_DIR/trust-probe/systemdir/system-root.pem"
+          hash="$(openssl x509 -in "$WORK_DIR/trust-probe/systemdir/system-root.pem" -hash -noout)"
+          ln -s system-root.pem "$WORK_DIR/trust-probe/systemdir/$hash.0"
+          cp test/trust-probe/run-container-cases.sh "$WORK_DIR/trust-probe/script/run-cases.sh"
           cat > "$work/globprobe.runtimeconfig.json" <<'JSON'
           {
             "runtimeOptions": {
@@ -199,6 +224,14 @@ jobs:
             echo "$out" | grep -F "curEur=True "
             echo "$out" | grep -F "tr=True norm=True idn=xn--mnchen-3ya.example icu_data=/icu"
             echo "$out" | grep -F "TZPROBE tzdir=/tz tzid=Europe/Berlin tzoffset=02:00:00 tzdst=True "
+            echo "--- trust matrix app/both (API $api)"
+            docker run --rm --network host --platform linux/arm64 \
+              -v "$WORK_DIR/runtime:/work:ro" \
+              -v "$WORK_DIR/$icu:/icu:ro" \
+              -v "$WORK_DIR/muxroot-clean:/muxroot:ro" \
+              -v "$WORK_DIR/trust-probe:/probe:ro" \
+              "ghcr.io/hqzing/dockerharmony:${tag}" \
+              sh /probe/script/run-cases.sh
           done <<'ROWS'
           20 6.0 icu72 72.1.0.0 819
           23 6.1 icu74 74.2.0.0 860
