@@ -6,11 +6,14 @@ cold-start want parameter `mauiProductSmoke=1`, waits for the smoke summary and
 asserts the product paths on device. The default root page stays the Controls
 TestCases gallery; the product smoke page is opt-in through that want parameter.
 
-The smoke page builds its controls before the page handler connects and checks:
+The smoke page builds its controls before the page handler connects and checks the
+following (the pixel probe decodes the PNGs produced by `PlatformImage.Save` with
+a managed PNG reader, so red/blue channel order and alpha values are asserted
+directly):
 
 | Area | Cases / assertions |
 | --- | --- |
-| `PlatformImage` | PNG/JPEG decode, PNG header dimensions, same-format byte identity, `Downsize` (no upscale, aspect ratio), `Resize` Fit/Bleed/Stretch, PNG→JPEG sync and async save, JPEG→PNG conversion, transparent-alpha resize, `Draw` through a `GraphicsView` |
+| `PlatformImage` | PNG/JPEG decode, PNG header dimensions, same-format byte identity, `Downsize` (no upscale, aspect ratio), `Resize` Fit/Bleed/Stretch, sync/async PNG↔JPEG conversion, transparent-alpha exact-pixel check, PNG pixel probe for Fit transparency/Bleed/Stretch/JPEG round-trip, `Draw` through a `GraphicsView`, constructor/parameter/quality/unsupported-format validation, `ImageSaveOptions` pass-through and null metadata contract |
 | Maps | `UseMauiMaps()` registration, `MapHandler` platform view connected, `Pin` collection, `MoveToRegion` command on the live handler (non-throwing placeholder handlers on the stock shell) |
 | BlazorWebView | `AddMauiBlazorWebView()` registration, `OpenHarmonyBlazorWebViewHandler` connected, shell `blazor` command serves the staged `OpenHarmonyBlazorSmoke/index.html` + canonical `blazor.webview.js`, ArkWeb `AttachPage`, Blazor component `OnInitialized` + `RenderBatch` delivered back with `"ok"` |
 
@@ -98,20 +101,34 @@ success (or failure) the app is force-stopped and uninstalled unless
 
 ## Validated environment
 
-On 2026-12-21 the HostApp product smoke passed on the HAD-W32 API 26 /
+On 2026-12-21 `run-device.sh` passed end-to-end against the HAD-W32 API 26 /
 HarmonyOS 7.0.0.130 device (`demo.example.com`, Huawei device-profile signing,
-Sdk pack 1.0.8 shell abc `c34932b4...`, static OpenSSL 3.5.10 PIC asset) in a
-pre-lock run of the same sources (before the final `SaveAsync`/redraw tweak).
-The log reported `source=2x3 identity=ok down=1x2 noUpscale=2x3 fit=4x4
-bleed=4x4 stretch=4x4 jpeg=760 png=108 alpha=4x4`,
-`maps[handler=MapHandler pin=1 region=10km]`, and
-`blazor[handler=OpenHarmonyBlazorWebViewHandler
-hostPage=OpenHarmonyBlazorSmoke/index.html component=initialized]`; the
-screenshot showed the drawn orange PlatformImage, the Blazor component text
+Sdk pack 1.0.8 shell abc `c34932b4...`, static OpenSSL 3.5.10 PIC asset):
+
+```text
+[PRODUCTSMOKE] summary image=True maps=True blazor=True draw=True
+  image[source=2x3 identity=ok down=1x2 noUpscale=2x3 fit=4x4 bleed=4x4 stretch=4x4
+        jpeg=762 asyncJpeg=761 png=108 alpha=2x2 pixels=ok validation=ok]
+  maps[handler=MapHandler pin=1 region=10km]
+  blazor[handler=OpenHarmonyBlazorWebViewHandler
+         hostPage=OpenHarmonyBlazorSmoke/index.html component=initialized]
+```
+
+The screenshot showed the drawn orange PlatformImage, the Blazor component text
 ("OpenHarmony BlazorWebView smoke component") and the green smoke summary.
-`run-device.sh` then completed the full restore → NativeAOT publish → Huawei
-sign → install path with the final sources, but the device had auto-locked
-before `aa start` (error `10106102`: `The device screen is locked during the
-application launch`). Unlock the device with its password and re-run the
-script to capture the final end-to-end output; the script now sets a six-hour
-screen-off override and fails fast with the unlock hint if `10106102` recurs.
+Final artifacts from that run: unsigned HAP 85,900,426 B SHA-256
+`b8cabcf5b03ae0c2419d755fd0495ef47aa6565dff22a470682b36788b45417f`;
+Huawei-signed HAP 86,545,759 B SHA-256
+`058a619a5518d2c0fdde815bc1640975a723b99d94eec0e02c7767070246e317`;
+screenshot 289,958 B SHA-256
+`e038bdcd1abe375f4723e2b9019eff3397e6eddf770bfa3c2ed03a7cadcb3e63`.
+
+The pixel checks caught and fixed an ImageKit encoder detail: `OH_PixelmapNative_CreatePixelmap`
+expects its input buffer in BGRA_8888 order, so `PlatformImage` now converts straight
+RGBA to BGRA before packing. Pixel checks cover exact transparent red `(255,0,0,128)`,
+transparent/opaque alpha values, Fit transparent borders and orange center, Bleed
+and Stretch full coverage, and JPEG round-trip color within tolerance. Validation
+checks cover null/empty/bad headers, unsupported Gif/Tiff/Bmp formats, null streams,
+out-of-range quality, non-finite resize/downsize arguments, `ImageSaveOptions`
+same-format bytes, and the documented null `Metadata` (PreserveMetadata is a no-op
+without an ImageKit `PictureNative` metadata integration).
