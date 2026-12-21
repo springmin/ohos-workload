@@ -16,10 +16,10 @@ directly):
 
 | Area | Cases / assertions |
 | --- | --- |
-| `PlatformImage` | PNG/JPEG decode, PNG header dimensions, same-format byte identity, `Downsize` (no upscale, aspect ratio), `Resize` Fit/Bleed/Stretch, sync/async PNG↔JPEG conversion, transparent-alpha exact-pixel check, PNG pixel probe for Fit transparency/Bleed/Stretch/JPEG round-trip, `Draw` through a `GraphicsView`, constructor/parameter/quality/unsupported-format validation, `ImageSaveOptions` pass-through; EXIF orientation normalization and `DisableRotationNormalization`, JPEG EXIF capture via `ImageLoadOptions.PreserveMetadata`, metadata round-trip across `Resize`, metadata embed on save and stripping with `PreserveMetadata=false`, plain vs options `PlatformImageLoadingService` loading, and loading options validation |
+| `PlatformImage` | PNG/JPEG decode, PNG header dimensions, same-format byte identity, `Downsize` (no upscale, aspect ratio), `Resize` Fit/Bleed/Stretch, sync/async PNG↔JPEG conversion, transparent-alpha exact-pixel check, PNG pixel probe for Fit transparency/Bleed/Stretch/JPEG round-trip, `Draw` through a `GraphicsView`, constructor/parameter/quality/unsupported-format validation, `ImageSaveOptions` pass-through; EXIF orientation normalization and `DisableRotationNormalization` with all 8 orientations built from a distinct-color 2×3-block fixture (pixel probe checks block colors and swapped dimensions), JPEG EXIF capture via `ImageLoadOptions.PreserveMetadata`, metadata round-trip across `Resize`, sync/async metadata embed on save and stripping with `PreserveMetadata=false`, plain vs options `PlatformImageLoadingService` loading, and loading options validation |
 | Maps | `UseMauiMaps()` registration, `MapHandler` platform view connected, `Pin` collection, `MoveToRegion` command on the live handler (non-throwing placeholder handlers on the stock shell) |
 | BlazorWebView | `AddMauiBlazorWebView()` registration, `OpenHarmonyBlazorWebViewHandler` connected, shell `blazor` command serves the staged `OpenHarmonyBlazorSmoke/index.html` + canonical `blazor.webview.js`, ArkWeb `AttachPage`, Blazor component `OnInitialized` + `RenderBatch` delivered back with `"ok"` |
-| Benchmark (`RUN_BENCH=1`) | Generates a 4000×3000 (12 MP) PNG, then times/measures managed allocations for `Downsize(1024,1024)`, `Resize(1920,1080, Stretch)` (4K-scale output) and a JPEG save |
+| Benchmark (`RUN_BENCH=1`) | Generates a 4000×3000 (12 MP) PNG and JPEG, then times/measures managed allocations for PNG `Downsize(1024,1024)`, `Resize(1920,1080, Stretch)` (4K-scale output), PNG→JPEG save, JPEG `Downsize(1024,1024)`, and full 12 MP JPEG→PNG conversion |
 
 The HostApp build stages the minimal host page from
 `Controls.TestCases.HostApp/Resources/Raw/OpenHarmonyBlazorSmoke/index.html`
@@ -35,10 +35,11 @@ OpenHarmony AOT, matching the documented `hello-maui-app` Blazor AOT setup.
   and `PlatformImageLoadingService` now normalize JPEG EXIF orientation by default
   (decode → orientation mapping → PNG re-encode) unless `DisableRotationNormalization`
   is set. `PreserveMetadata` captures the JPEG EXIF APP1 payload; `Resize`/`Downsize`
-  carry it forward (`Orientation=1` once normalized), and `Save` with
+  carry it forward (`Orientation=1` once normalized), and `Save`/`SaveAsync` with
   `ImageSaveOptions.PreserveMetadata=true` embeds it in JPEG output while
-  `PreserveMetadata=false` strips it. The path is managed and API-version independent
-  so it runs on API 20/23/26.
+  `PreserveMetadata=false` strips it. All 8 EXIF orientations and the sync/async
+  metadata paths are covered on device with real ImageKit decode/encode; the managed
+  EXIF/orientation code is API-version independent so it runs on API 20/23/26.
 - A probe of the API 26 ImageKit metadata APIs found that while
   `OH_PictureMetadata_GetBlobDataSize/GetBlobData` extract the EXIF blob (162 B for
   the test fixture), attaching it with `OH_PictureMetadata_SetBlobData` +
@@ -52,19 +53,25 @@ OpenHarmony AOT, matching the documented `hello-maui-app` Blazor AOT setup.
   `OH_DecodingOptions_SetDesiredSize` so ImageKit decodes at the resized dimensions
   (`PlatformImage.ComputeDecodeSize` keeps full decode for upscales/near-1:1).
   Tight RGBA decodes read directly into the final buffer and unpremultiply in place;
-  encoding swaps RGBA→BGRA in place and starts with a smaller packer output buffer
-  that grows on failure. Measured on device for the 12 MP benchmark: downsize
-  3,489,136 B / 49 ms (earlier double-buffer path 13,647,248 B), resize 8,982,848 B /
-  97 ms (earlier 34,265,184 B), JPEG save 169 ms.
+  encoding from managed pixels swaps RGBA→BGRA in place and starts with a smaller
+  packer output buffer that grows on failure. Format-conversion saves encode directly
+  from an ImageSource-owned PixelMap (`ImagePacker` unpremultiplies its alpha itself,
+  verified with a transparent-PNG probe), avoiding the managed `ReadPixels` copy
+  entirely. Measured on device for the 12 MP benchmark: downsize 3,489,136 B / 55 ms
+  (earlier double-buffer path 13,647,248 B), resize 8,982,848 B / 108 ms (earlier
+  34,265,184 B), PNG→JPEG save 3,273,864 B / 110 ms (earlier full managed decode
+  51,273,920 B / 169 ms), 12 MP JPEG→PNG conversion 3,565,520 B / 393 ms.
 
 ## Prerequisites
 
 - A `.NET 12` SDK with the OpenHarmony workload `1.0.21` / Sdk pack `1.0.8`
   (the r7 bundle); `DOTNET` points at that SDK's `dotnet`.
-- Matching OpenHarmony `Microsoft.OpenHarmony.Ref.<api>.0` and
-  `Microsoft.OpenHarmony.Runtime.<api>.0.openharmony-arm64` packs under
-  `$DOTNET_ROOT/packs`. The validation SDK has API 20 and API 26; API 23 packs are
-  not installed, and the script fails fast with the installed API list.
+- Matching OpenHarmony `Ref`/`Runtime` packs under `$DOTNET_ROOT/packs`. The
+  workload bands this: API 20–22 resolve `Microsoft.OpenHarmony.Ref.20.0` /
+  `Runtime.20.0.openharmony-arm64`, and API 23–26 resolve `Ref.26.0` /
+  `Runtime.26.0.openharmony-arm64`. The validation SDK has both bands, so API 20,
+  23, and 26 HAPs build; the script fails fast with the installed band list if a
+  required band is absent.
 - A device reachable through `HDC` for launch validation (set `DEVICE` to the
   `hdc -t` serial). The default `net12.0-openharmony26.0` HAP needs an API 26
   device; only an API 26 serial was attached during validation, so physical API
@@ -155,7 +162,7 @@ uninstalled unless `KEEP_APP=1`.
 
 ## Validated environment
 
-On 2026-12-21 `run-device.sh` passed end-to-end against the HAD-W32 API 26 /
+On 2026-12-22 `run-device.sh` passed end-to-end against the HAD-W32 API 26 /
 HarmonyOS 7.0.0.130 device (`demo.example.com`, Huawei device-profile signing,
 Sdk pack 1.0.8 shell abc `c34932b4...`, static OpenSSL 3.5.10 PIC asset), with
 `RUN_BENCH=1`:
@@ -167,39 +174,41 @@ Sdk pack 1.0.8 shell abc `c34932b4...`, static OpenSSL 3.5.10 PIC asset), with
   maps[handler=MapHandler pin=1 region=10km]
   blazor[handler=OpenHarmonyBlazorWebViewHandler
          hostPage=OpenHarmonyBlazorSmoke/index.html component=initialized]
-[PRODUCTBENCH] source=4000x3000 png=216647 downsize=49ms alloc=3489136 dims=1024x768
-  resize=97ms alloc=8982848 dims=1920x1080 saveJpeg=169ms alloc=51273920 bytes=71262
-  wsDelta=9736192 overall=ok
+[PRODUCTBENCH] source=4000x3000 png=216647 downsize=55ms alloc=3489136 dims=1024x768
+  resize=108ms alloc=8982848 dims=1920x1080 saveJpeg=110ms alloc=3273864 bytes=71262
+  jpeg=71262 jpegDownsize=39ms jpegAlloc=3490024 jpegDims=1024x768 jpegPng=393ms
+  jpegPngAlloc=3565520 jpegPngBytes=216647 wsDelta=12185600 overall=ok
 ```
 
 The screenshot showed the drawn orange PlatformImage, the Blazor component text
 ("OpenHarmony BlazorWebView smoke component") and the green smoke summary.
 Final API 26 artifacts from that run (under `test/hostapp-api26/out`):
 
-- unsigned HAP 85,939,755 B SHA-256
-  `6f882ecb425c5220f74056dc2a71ad9e279e971aeabc0b07ce59cec48c02d43e`
-- Huawei-signed HAP 86,586,311 B SHA-256
-  `d7d94b10f6e4a60b7b64d0b1893368b038046fd8da65174f2ea999bbae91c3ee`
-- screenshot 325,546 B SHA-256
-  `375eff18578da577c865019f39f0f1006f058e47f8adc76d9d0fb6e1d302d393`
+- unsigned HAP 85,956,657 B SHA-256
+  `b3831b699b696337bb621d2bfebb3cbfb9b0d1ce6ff5e8b0e2eb835d21b55f87`
+- Huawei-signed HAP 86,602,306 B SHA-256
+  `208cec89e5fbfc43eb89e62011e5a67e1b954edf1b883e2551ce8018478d9b3d`
+- screenshot 287,336 B SHA-256
+  `4f44993e94e6d07b1494b6ba8881f5ca3422122bd04b549b98df8ac9820d0af0`
 
-API 20 build-only validation on the same day succeeded end-to-end through publish,
+API 20 and API 23 build-only validation succeeded end-to-end through publish,
 NativeAOT, signing and AOT HAP checks (`hostapp api20 product smoke build: OK`,
-artifacts under `test/hostapp-api26/out/api20`):
+`hostapp api23 product smoke build: OK`):
 
-- unsigned HAP 88,783,169 B SHA-256
-  `875df4166383416b94c32f5c37805dd9457b7f8a426c3d4f43b9a9bb13365f6b`
-- Huawei-signed HAP 89,434,690 B SHA-256
-  `9ddb1da6f0cb06304166e6e0e102729db4709a0d62aa235ca7ec630cc4e39d29`
+- API 20 unsigned HAP 88,800,078 B SHA-256
+  `d6a2eebc273f902a79d2149abae7f285a203256adc2e3e860db7245c30722581`
+- API 20 Huawei-signed HAP 89,454,763 B SHA-256
+  `e9083dc15ac7b24e8995e04994af56352877b6a4e50abe7d18bc1ea8639c88fc`
+- API 23 unsigned HAP 85,955,774 B SHA-256
+  `b952fe40d7b8c1bffb24fde1e9a9be6017c555a70ee4c28d46c03c75110aa9cd`
+- API 23 Huawei-signed HAP 86,594,852 B SHA-256
+  `9b4987bbccc640af36d2e111a9db7b26629312be0ca761234ef2201fcf0f1579`
 
-API 23 build failed fast as expected because the validation SDK has only API 20
-and 26 packs:
-
-```text
-ERROR: OpenHarmony API 23 packs are not installed under /tmp/opencode/sdk12-r7-clean/packs
-       need Microsoft.OpenHarmony.Ref.23.0 and Microsoft.OpenHarmony.Runtime.23.0.openharmony-arm64 for net12.0-openharmony23.0
-       installed APIs: 20 26
-```
+API 20 module metadata keeps `minAPIVersion=60000020` /
+`targetAPIVersion=60000020`; API 23 and API 26 target `60101024` with
+`compileSdkType=HarmonyOS`, `compileSdkVersion=6.0.2.130`. Only an API 26 HDC
+serial is attached, so physical API 20/23 device validation remains a release
+gate.
 
 Host-side `Graphics.Tests` (non-OpenHarmony net12 build):
 
@@ -210,7 +219,8 @@ Host-side `Graphics.Tests` (non-OpenHarmony net12 build):
 - The unfiltered 519-test run had 79 environment failures (77 Skia native tests
   because the bundled `libSkiaSharp.so` needs `libstdc++.so.6`, absent on the
   host, and 2 `fr-FR` parse tests under `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`);
-  none are in the PlatformImage/helper paths.
+  none are in the PlatformImage/helper paths. The non-Skia 438/438 run above
+  passes with `ICU_DATA` set and invariant globalization unset.
 
 The pixel checks on device also caught and fixed an ImageKit encoder detail:
 `OH_PixelmapNative_CreatePixelmap` expects its input buffer in BGRA_8888 order, so

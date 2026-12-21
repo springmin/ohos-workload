@@ -143,12 +143,19 @@ if [ -z "$DOTNET_DIR" ]; then
     fi
 fi
 if [ -n "$DOTNET_DIR" ]; then
-    REF_PACK="$DOTNET_DIR/packs/Microsoft.OpenHarmony.Ref.${API}.0"
-    RUNTIME_PACK="$DOTNET_DIR/packs/Microsoft.OpenHarmony.Runtime.${API}.0.openharmony-arm64"
+    # The workload packs are banded: API 20-22 resolve the 20.0 Ref/Runtime packs and
+    # API 23-26 resolve the 26.0 packs (OpenHarmony.PlatformItems.targets).
+    if [ "$API" -lt 23 ]; then
+        PACK_BAND="20.0"
+    else
+        PACK_BAND="26.0"
+    fi
+    REF_PACK="$DOTNET_DIR/packs/Microsoft.OpenHarmony.Ref.${PACK_BAND}"
+    RUNTIME_PACK="$DOTNET_DIR/packs/Microsoft.OpenHarmony.Runtime.${PACK_BAND}.openharmony-arm64"
     if [ ! -d "$REF_PACK" ] || [ ! -d "$RUNTIME_PACK" ]; then
-        echo "ERROR: OpenHarmony API ${API} packs are not installed under $DOTNET_DIR/packs" >&2
-        echo "       need Microsoft.OpenHarmony.Ref.${API}.0 and Microsoft.OpenHarmony.Runtime.${API}.0.openharmony-arm64 for $TFM" >&2
-        echo "       installed APIs: $(ls -d "$DOTNET_DIR"/packs/Microsoft.OpenHarmony.Runtime.*.0.openharmony-arm64 2>/dev/null | sed 's/.*Runtime\.\([0-9]*\)\.0\..*/\1/' | tr '\n' ' ')" >&2
+        echo "ERROR: OpenHarmony API ${API} requires pack band ${PACK_BAND} under $DOTNET_DIR/packs" >&2
+        echo "       need Microsoft.OpenHarmony.Ref.${PACK_BAND} and Microsoft.OpenHarmony.Runtime.${PACK_BAND}.openharmony-arm64 for $TFM" >&2
+        echo "       installed pack bands: $(ls -d "$DOTNET_DIR"/packs/Microsoft.OpenHarmony.Runtime.*.openharmony-arm64 2>/dev/null | sed 's/.*Runtime\.\([0-9]*\.[0-9]*\)\..*/\1/' | tr '\n' ' ')" >&2
         exit 1
     fi
 fi
@@ -356,6 +363,8 @@ if run_bench == '1':
     require('downsize=', 'benchmark downsize')
     require('resize=', 'benchmark resize')
     require('saveJpeg=', 'benchmark jpeg save')
+    require('jpegDownsize=', 'benchmark JPEG downsize')
+    require('jpegPng=', 'benchmark JPEG to PNG conversion')
     require('overall=ok', 'benchmark ok')
     forbid('[PRODUCTBENCH] fail', 'benchmark failure')
 print('hostapp product smoke assertions: OK')
