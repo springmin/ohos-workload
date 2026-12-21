@@ -165,6 +165,9 @@ SDK + `OpenHarmony-v6.1-Release` ICU data).
   machine (or use physical devices). Our API-band builds already exercise
   `net12.0-openharmony20.0`, `23.0`, `26.0` HAP generation/signing locally.
 
+See [DEVELOPER-EMULATOR.md](DEVELOPER-EMULATOR.md) for the step-by-step DevEco Studio local
+emulator runbook for API 20/23 (image creation, hdc serial, `run-device.sh` invocation, cleanup).
+
 ## Outputs and assertions
 
 The script writes `publish.log`, `sign.log`, `install.log`, `start.log`,
