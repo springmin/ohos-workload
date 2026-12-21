@@ -90,7 +90,10 @@ case "$SDK_FLAVOR" in
     openharmony|harmony) ;;
     *) printf "ERROR: ARKTS_SDK_FLAVOR must be 'openharmony' or 'harmony' (got '%s')\n" "$SDK_FLAVOR" >&2; exit 1 ;;
 esac
-VER=1.0.0-preview.24
+# Template pack version. The legacy default stays 1.0.0-preview.24 for the
+# pack-abc provenance selftests; pass ARKTS_TEMPLATE_PACK_VERSION=1.0.8 to
+# build a shell from the active 12.0 Sdk pack (TZDIR-aware EntryAbility).
+VER="${ARKTS_TEMPLATE_PACK_VERSION:-1.0.0-preview.24}"
 TPL="$W/packs/Microsoft.OpenHarmony.Sdk/$VER/templates"
 BUILD="${ARKTS_BUILD_DIR:-$W/.arkts-build}"
 HVIGOR_DIR="${HVIGOR_DIR:-$BUILD/hvigor}"

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net12.0-openharmony26.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>trustprobe</AssemblyName>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyHapSigning>false</OpenHarmonyHapSigning>
+    <OpenHarmonyBundleName>mauidemo.dotnet.springmin.com</OpenHarmonyBundleName>
+    <OpenHarmonyRuntimeMode>jit</OpenHarmonyRuntimeMode>
+    <OpenHarmonyFeatures>network</OpenHarmonyFeatures>
+    <OpenHarmonyTrustMode>both</OpenHarmonyTrustMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="certs\*.pem" LogicalName="trustprobe.%(Filename).pem" />
+    <EmbeddedResource Include="certs\*.key" LogicalName="trustprobe.%(Filename).key" />
+  </ItemGroup>
+</Project>

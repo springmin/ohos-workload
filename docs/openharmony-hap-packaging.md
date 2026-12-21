@@ -730,6 +730,16 @@ Device evidence (HAD-W24, OpenSSL 3.5.9, 2026-11-04): `both` produced
 produced `app=1 system=0` and the public HTTPS probe failed as expected, proving the system store
 was suppressed.
 
+API 26 / Sdk pack 1.0.8 revalidation (HAD-W32, HarmonyOS 7.0.0.130, 2026-12-21, bundle
+`demo.example.com` with a custom shell abc built from 1.0.8 templates and a custom-root
+`trust-ca.pem`): `test/trust-probe` showed `trust: mode=app ca=.../trust-ca.pem app=1 system=0`,
+`SSL_CERT_DIR=<empty>`, custom-root leaf accepted, public/system/self-signed/expired/wrong-host
+rejected; `both` showed `trust: mode=both ... app=1 system=1`,
+`SSL_CERT_DIR=/system/etc/security/certificates`, custom-root and public leaves accepted,
+self-signed/expired/wrong-host rejected. The same probe's chain mode (`TRUSTPROBE_CHAIN_ONLY=1`)
+passed in DockerHarmony API 20 `6.0` and API 23 `6.1` containers for `app` (`SSL_CERT_DIR=`)
+and `both` (`SSL_CERT_DIR=<hashed test root>`); see `test/trust-probe/README.md`.
+
 The same probe validates the negative cases with local certificates: a self-signed server is
 rejected, a custom-root chain is accepted, an expired certificate is rejected, and a certificate
 with the wrong host name is rejected. The device also exposes `/etc/ssl/certs` as a single
