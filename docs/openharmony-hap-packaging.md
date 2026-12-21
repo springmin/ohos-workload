@@ -739,6 +739,8 @@ rejected; `both` showed `trust: mode=both ... app=1 system=1`,
 self-signed/expired/wrong-host rejected. The same probe's chain mode (`TRUSTPROBE_CHAIN_ONLY=1`)
 passed in DockerHarmony API 20 `6.0` and API 23 `6.1` containers for `app` (`SSL_CERT_DIR=`)
 and `both` (`SSL_CERT_DIR=<hashed test root>`); see `test/trust-probe/README.md`.
+The hosted DockerHarmony matrix workflow run `50788219650` passed the same
+app/both chain matrix for API 20, 23 and 26 on 2026-12-21.
 
 The same probe validates the negative cases with local certificates: a self-signed server is
 rejected, a custom-root chain is accepted, an expired certificate is rejected, and a certificate

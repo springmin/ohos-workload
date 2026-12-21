@@ -64,3 +64,5 @@ because minimal container userlands do not provide the HAP host/TLS network
 path; `selftest-host-trust.sh` covers the host policy translation itself.
 The hosted `ohos-dockerharmony-matrix` workflow runs this matrix for API 20/23/26
 on `ubuntu-24.04-arm` using `test/trust-probe/container/Container.csproj`.
+Run `50788219650` (commit `45a9cfd`, 2026-12-21) completed **success** with the
+ICU/loader, TZDIR and trust `app`/`both` chain checks across all three API bands.
