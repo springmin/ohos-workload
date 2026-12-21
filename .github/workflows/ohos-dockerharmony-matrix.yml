@@ -10,15 +10,15 @@ on:
       workload_version:
         description: "Workload bundle version"
         required: true
-        default: "1.0.20"
+        default: "1.0.21"
       workload_tag:
         description: "Fork release tag hosting the workload bundle"
         required: true
-        default: "ci-openharmony-workload-12-r6"
+        default: "ci-openharmony-workload-12-r7"
       workload_sha256:
         description: "Pinned workload bundle SHA-256"
         required: true
-        default: "5ee48d00a85711d82e3490c186761bc49f1f97e39af2cf2eee14292759e53f2c"
+        default: "ebe45649905ff23240d157f0c763c5ab6ae483233523bd849eec4d6ed7334e06"
       minimal_sdk_url:
         description: "Minimal 12.0 SDK tarball (provides the dotnet muxer and hostfxr)"
         required: true
@@ -67,9 +67,9 @@ jobs:
           MINIMAL_SDK_SHA256: ${{ inputs.minimal_sdk_sha256 }}
         run: |
           set -euo pipefail
-          if [ -z "${WORKLOAD_TAG:-}" ]; then WORKLOAD_TAG=ci-openharmony-workload-12-r6; fi
-          if [ -z "${WORKLOAD_VERSION:-}" ]; then WORKLOAD_VERSION=1.0.20; fi
-          if [ -z "${WORKLOAD_SHA256:-}" ]; then WORKLOAD_SHA256=5ee48d00a85711d82e3490c186761bc49f1f97e39af2cf2eee14292759e53f2c; fi
+          if [ -z "${WORKLOAD_TAG:-}" ]; then WORKLOAD_TAG=ci-openharmony-workload-12-r7; fi
+          if [ -z "${WORKLOAD_VERSION:-}" ]; then WORKLOAD_VERSION=1.0.21; fi
+          if [ -z "${WORKLOAD_SHA256:-}" ]; then WORKLOAD_SHA256=ebe45649905ff23240d157f0c763c5ab6ae483233523bd849eec4d6ed7334e06; fi
           base="${RUNNER_TEMP:-/tmp}/ohos-dockerharmony"
           mkdir -p "$base"
           curl -fsSL --retry 3 --connect-timeout 20 -o "$base/workload.tar.gz" \
