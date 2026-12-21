@@ -28,6 +28,8 @@ on:
         required: false
         default: ""
   push:
+    branches:
+      - feature/openharmony-12
     paths:
       - '.github/workflows/ohos-dockerharmony-matrix.yml'
       - 'scripts/dockerharmony/**'
