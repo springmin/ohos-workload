@@ -3,16 +3,17 @@
 # API 26 device for the app and both trust modes.
 #
 # Usage:
-#   DOTNET=<dotnet> UDID=<udid|for SIGN_MODE=device> \
+#   DOTNET=<dotnet> UDID=<udid|for SIGN_MODE=device/external> \
 #   OHOS_ENC_PWD=<studio-encrypted-p12-password for SIGN_MODE=huawei> \
 #   ARKTS_ABC=<per-bundle modules.abc> \
 #   sh test/trust-probe/run-device.sh [--mode app|both|all] [--bundle demo.example.com]
+#      [--tfm <tfm>] [--device <serial>]
 #
 # The bundle must match the ArkTS shell abc and the signing profile. The
 # default demo.example.com bundle is the Huawei-device-profile identity used
 # for physical device validation; a custom bundle needs its own shell
 # (scripts/build-arkts-shell.sh ARKTS_SHELL_BUNDLE_NAME=<bundle>
-# ARKTS_TEMPLATE_PACK_VERSION=1.0.8) and matching signing material.
+# ARKTS_TEMPLATE_PACK_VERSION=1.0.9) and matching signing material.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,6 +26,13 @@ BUNDLE="${BUNDLE:-demo.example.com}"
 ARKTS_ABC="${ARKTS_ABC:-${OPENHARMONY_ARKTS_MODULES_ABC:-}}"
 SIGN_MODE="${SIGN_MODE:-device}"
 SIGN_CONFIG="${SIGN_CONFIG:-${HOME}/.ohos/config}"
+SIGN_PROFILE="${SIGN_PROFILE:-}"
+SIGN_KEY="${SIGN_KEY:-}"
+SIGN_CERT="${SIGN_CERT:-}"
+SIGN_KEY_ALIAS="${SIGN_KEY_ALIAS:-releasekey}"
+SIGN_KEY_PWD_FILE="${SIGN_KEY_PWD_FILE:-}"
+COMPILE_SDK_TYPE="${COMPILE_SDK_TYPE:-}"
+COMPILE_SDK_VERSION="${COMPILE_SDK_VERSION:-}"
 OUT="${OUT:-$HERE/out}"
 OHOS_SDK_ROOT="${OHOS_SDK_ROOT:-${HOME}/.harmonybrew/opt/ohos-sdk}"
 TFM="${TRUST_PROBE_TFM:-net12.0-openharmony26.0}"
@@ -35,11 +43,20 @@ while [ $# -gt 0 ]; do
         --bundle) BUNDLE="$2"; shift 2 ;;
         --device) DEVICE="$2"; shift 2 ;;
         --out) OUT="$2"; shift 2 ;;
+        --tfm) TFM="$2"; shift 2 ;;
+        --sign-mode) SIGN_MODE="$2"; shift 2 ;;
+        --sign-profile) SIGN_PROFILE="$2"; shift 2 ;;
+        --sign-key) SIGN_KEY="$2"; shift 2 ;;
+        --sign-cert) SIGN_CERT="$2"; shift 2 ;;
+        --sign-key-alias) SIGN_KEY_ALIAS="$2"; shift 2 ;;
+        --sign-key-pwd-file) SIGN_KEY_PWD_FILE="$2"; shift 2 ;;
+        --compile-sdk-type) COMPILE_SDK_TYPE="$2"; shift 2 ;;
+        --compile-sdk-version) COMPILE_SDK_VERSION="$2"; shift 2 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 case "$MODE" in app|both|all) ;; *) echo "ERROR: --mode must be app, both or all" >&2; exit 2 ;; esac
-case "$SIGN_MODE" in device|huawei) ;; *) echo "ERROR: SIGN_MODE must be device or huawei" >&2; exit 2 ;; esac
+case "$SIGN_MODE" in device|huawei|external) ;; *) echo "ERROR: SIGN_MODE must be device, huawei or external" >&2; exit 2 ;; esac
 [ -f "$HERE/trustprobe.csproj" ] || { echo "ERROR: run from the ohos-workload checkout" >&2; exit 1; }
 [ -x "$OHOS_SDK_ROOT/toolchains/lib/hap-sign-tool" ] || { echo "ERROR: bad OHOS_SDK_ROOT=$OHOS_SDK_ROOT" >&2; exit 1; }
 mkdir -p "$OUT"
@@ -52,16 +69,30 @@ fi
 if [ "$SIGN_MODE" = huawei ]; then
     [ -n "${OHOS_ENC_PWD:-}" ] || { echo "ERROR: OHOS_ENC_PWD is required for SIGN_MODE=huawei" >&2; exit 2; }
     [ -d "$SIGN_CONFIG" ] || { echo "ERROR: SIGN_CONFIG not found: $SIGN_CONFIG" >&2; exit 2; }
+elif [ "$SIGN_MODE" = external ]; then
+    [ -n "$UDID" ] || { echo "ERROR: UDID is required for SIGN_MODE=external" >&2; exit 2; }
+    [ -n "$SIGN_PROFILE" ] && [ -f "$SIGN_PROFILE" ] || { echo "ERROR: SIGN_PROFILE (.p7b) not found: $SIGN_PROFILE" >&2; exit 2; }
+    [ -n "$SIGN_KEY" ] && [ -f "$SIGN_KEY" ] || { echo "ERROR: SIGN_KEY (.p12) not found: $SIGN_KEY" >&2; exit 2; }
+    [ -n "$SIGN_CERT" ] && [ -f "$SIGN_CERT" ] || { echo "ERROR: SIGN_CERT (.cer) not found: $SIGN_CERT" >&2; exit 2; }
+    [ -n "$SIGN_KEY_PWD_FILE" ] && [ -f "$SIGN_KEY_PWD_FILE" ] || { echo "ERROR: SIGN_KEY_PWD_FILE not found: $SIGN_KEY_PWD_FILE" >&2; exit 2; }
+    [ -n "$SIGN_KEY_ALIAS" ] || { echo "ERROR: SIGN_KEY_ALIAS is required for SIGN_MODE=external" >&2; exit 2; }
 else
     [ -n "$UDID" ] || { echo "ERROR: UDID is required for SIGN_MODE=device" >&2; exit 2; }
+fi
+if [ -n "$COMPILE_SDK_TYPE" ] || [ -n "$COMPILE_SDK_VERSION" ]; then
+    [ -n "$COMPILE_SDK_TYPE" ] && [ -n "$COMPILE_SDK_VERSION" ] || {
+        echo "ERROR: COMPILE_SDK_TYPE and COMPILE_SDK_VERSION must be set together" >&2
+        exit 2
+    }
 fi
 
 publish_mode() {
     mode="$1"
     out="$OUT/$mode"
     mkdir -p "$out"
-    rm -rf "$HERE/obj" "$HERE/bin"
-    set -- publish "$HERE/trustprobe.csproj" -c Release -f "$TFM" -r openharmony-arm64 \
+    rm -rf "$HERE/obj" "$HERE/bin" "$HERE/container/obj" "$HERE/container/bin"
+    set -- publish "$HERE/trustprobe.csproj" -c Release -r openharmony-arm64 \
+        -p:ProbeTargetFramework="$TFM" \
         -p:OpenHarmonyHapPackage=true \
         -p:OpenHarmonyHapSigning=false \
         -p:OpenHarmonyBundleName="$BUNDLE" \
@@ -71,6 +102,10 @@ publish_mode() {
         -p:OpenHarmonyCaBundle="$HERE/certs/custom-root.pem" \
         -p:OpenHarmonySdkRoot="$OHOS_SDK_ROOT" \
         -v:m
+    if [ -n "$COMPILE_SDK_TYPE" ]; then
+        set -- "$@" -p:OpenHarmonyCompileSdkType="$COMPILE_SDK_TYPE" \
+            -p:OpenHarmonyCompileSdkVersion="$COMPILE_SDK_VERSION"
+    fi
     if [ -n "$ARKTS_ABC" ]; then
         set -- "$@" -p:OpenHarmonyArktsModulesAbc="$ARKTS_ABC" -p:OpenHarmonyUIPage=pages/Index
     fi
@@ -90,6 +125,12 @@ sign_mode() {
     if [ "$SIGN_MODE" = huawei ]; then
         ( cd "$W" && OHOS_SDK_ROOT="$OHOS_SDK_ROOT" sh scripts/sign-for-device.sh --huawei \
             "$SIGN_CONFIG" "$OHOS_ENC_PWD" \
+            --unsigned "$out/trustprobe-$mode-unsigned.hap" \
+            --out "$out/trustprobe-$mode-signed.hap" ) > "$out/sign.log" 2>&1
+    elif [ "$SIGN_MODE" = external ]; then
+        ( cd "$W" && OHOS_SDK_ROOT="$OHOS_SDK_ROOT" sh scripts/sign-for-device.sh --external \
+            --profile "$SIGN_PROFILE" --key "$SIGN_KEY" --key-alias "$SIGN_KEY_ALIAS" \
+            --expect-udid "$UDID" --cert "$SIGN_CERT" --key-pwd-file "$SIGN_KEY_PWD_FILE" \
             --unsigned "$out/trustprobe-$mode-unsigned.hap" \
             --out "$out/trustprobe-$mode-signed.hap" ) > "$out/sign.log" 2>&1
     else

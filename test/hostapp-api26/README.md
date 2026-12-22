@@ -67,7 +67,7 @@ OpenHarmony AOT, matching the documented `hello-maui-app` Blazor AOT setup.
 
 ## Prerequisites
 
-- A `.NET 12` SDK with the OpenHarmony workload `1.0.21` / Sdk pack `1.0.8`
+- A `.NET 12` SDK with the OpenHarmony workload `1.0.22` / Sdk pack `1.0.9`
   (the r7 bundle); `DOTNET` points at that SDK's `dotnet`.
 - Matching OpenHarmony `Ref`/`Runtime` packs under `$DOTNET_ROOT/packs`. The
   workload bands this: API 20–22 resolve `Microsoft.OpenHarmony.Ref.20.0` /
@@ -125,6 +125,28 @@ Useful optional variables/arguments: `HOSTAPP_API` (default 26), `HOSTAPP_TFM`,
 `demo.example.com`), `HOSTAPP_NO_RESTORE=1` (pass `--no-restore` to publish when
 restore is already up to date), `WAIT_SECONDS` (summary wait budget, default 20s,
 90s with `RUN_BENCH=1`), `KEEP_APP=1` (leave the app installed after validation).
+
+External profile signing and API 20-22 band compatibility overrides:
+
+```sh
+CERTDIR=/path/to/develop-cert
+SIGN_MODE=external \
+UDID=<device-udid> \
+SIGN_PROFILE="$CERTDIR/maui demo profDebug.p7b" \
+SIGN_KEY="$CERTDIR/flectar-debug.p12" SIGN_KEY_ALIAS=releasekey \
+SIGN_CERT="$CERTDIR/maui demo.cer" SIGN_KEY_PWD_FILE="$CERTDIR/flectar-debug.pwd" \
+COMPILE_SDK_TYPE=HarmonyOS COMPILE_SDK_VERSION=6.0.2.130 \
+BUNDLE=mauidemo.dotnet.springmin.com \
+ARKTS_ABC=packs/Microsoft.OpenHarmony.Sdk/1.0.9/templates/ets/modules.ui.abc \
+HOSTAPP_API=20 DEVICE=<serial> RUN_BENCH=1 sh test/hostapp-api26/run-device.sh
+```
+
+The same `SIGN_MODE=external` variables are accepted by `test/icu-probe/run-device.sh`
+(with `ICU_PROBE_TFM=net12.0-openharmony20.0 --api 20`) and
+`test/trust-probe/run-device.sh` (with `--tfm net12.0-openharmony20.0`). The compileSdk
+override is required for API 20-band HAP installs on HarmonyOS 6.0.2.130 retail
+images (otherwise code 9568297); the script restores the device screen timeout in its
+exit cleanup.
 
 The script wakes the screen and sets a 6-hour screen-off override before
 installing, because the device auto-lock rejects `aa start` with `10106102`

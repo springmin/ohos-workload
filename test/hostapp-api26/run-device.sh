@@ -12,7 +12,7 @@
 #   sh test/hostapp-api26/run-device.sh
 #
 # Requirements / environment:
-#   DOTNET                  .NET 12 SDK with OpenHarmony workload 1.0.21 / Sdk 1.0.8
+#   DOTNET                  .NET 12 SDK with OpenHarmony workload 1.0.22 / Sdk 1.0.9
 #   HDC                     hdc binary (default: hdc on PATH)
 #   DEVICE                  optional hdc target serial (e.g. 127.0.0.1:44041)
 #   MAUI_REPO               maui-ohos checkout (default: sibling ../maui-ohos)
@@ -23,11 +23,21 @@
 #                           libSystem.Security.Cryptography.Native.OpenSsl.a is passed as the
 #                           NativeAOT crypto archive so ILCompiler does not build OpenSSL from
 #                           source
-#   SIGN_MODE               huawei (default, profile-bound bundle) or device (SDK test
-#                           profile with UDID; rejected on API 26 by current images)
+#   SIGN_MODE               huawei (default, profile-bound bundle), device (SDK test
+#                           profile with UDID; rejected on API 26 by current images), or
+#                           external (Huawei-issued profile + own p12/cer via --external)
 #   SIGN_CONFIG             Huawei profile/config directory (default: $HOME/.ohos/config)
 #   OHOS_ENC_PWD            Studio-encrypted p12 password for SIGN_MODE=huawei
-#   UDID                    device UDID for SIGN_MODE=device
+#   UDID                    device UDID (required for device and external signing)
+#   SIGN_PROFILE            external debug .p7b profile (SIGN_MODE=external)
+#   SIGN_KEY                external .p12 keystore (SIGN_MODE=external)
+#   SIGN_CERT               external app certificate chain .cer (SIGN_MODE=external)
+#   SIGN_KEY_ALIAS          external p12 key alias (default: releasekey)
+#   SIGN_KEY_PWD_FILE       file containing the external p12 password
+#   COMPILE_SDK_TYPE        optional OpenHarmonyCompileSdkType override (e.g. HarmonyOS)
+#   COMPILE_SDK_VERSION     optional OpenHarmonyCompileSdkVersion override (e.g. 6.0.2.130);
+#                           both compileSdk values are required for API 20-band HAP installs
+#                           on HarmonyOS 6.0.2.130 retail images (otherwise 9568297)
 #   OHOS_SDK_ROOT           OpenHarmony SDK root (default: ~/.harmonybrew/opt/ohos-sdk)
 #   OUT                     output directory (default: test/hostapp-api26/out for API 26,
 #                           test/hostapp-api26/out/api<api> for other API bands)
@@ -56,6 +66,13 @@ STATIC_OPENSSL_DIR="${STATIC_OPENSSL_DIR:-${OPENHARMONY_AOT_STATIC_OPENSSL_DIR:-
 SIGN_MODE="${SIGN_MODE:-huawei}"
 SIGN_CONFIG="${SIGN_CONFIG:-${HOME}/.ohos/config}"
 UDID="${UDID:-}"
+SIGN_PROFILE="${SIGN_PROFILE:-}"
+SIGN_KEY="${SIGN_KEY:-}"
+SIGN_CERT="${SIGN_CERT:-}"
+SIGN_KEY_ALIAS="${SIGN_KEY_ALIAS:-releasekey}"
+SIGN_KEY_PWD_FILE="${SIGN_KEY_PWD_FILE:-}"
+COMPILE_SDK_TYPE="${COMPILE_SDK_TYPE:-}"
+COMPILE_SDK_VERSION="${COMPILE_SDK_VERSION:-}"
 OHOS_SDK_ROOT="${OHOS_SDK_ROOT:-${HOME}/.harmonybrew/opt/ohos-sdk}"
 HOSTAPP_API="${HOSTAPP_API:-}"
 HOSTAPP_TFM="${HOSTAPP_TFM:-}"
@@ -78,6 +95,14 @@ while [ $# -gt 0 ]; do
         --api) HOSTAPP_API="$2"; shift 2 ;;
         --tfm) HOSTAPP_TFM="$2"; shift 2 ;;
         --sign-mode) SIGN_MODE="$2"; shift 2 ;;
+        --udid) UDID="$2"; shift 2 ;;
+        --sign-profile) SIGN_PROFILE="$2"; shift 2 ;;
+        --sign-key) SIGN_KEY="$2"; shift 2 ;;
+        --sign-cert) SIGN_CERT="$2"; shift 2 ;;
+        --sign-key-alias) SIGN_KEY_ALIAS="$2"; shift 2 ;;
+        --sign-key-pwd-file) SIGN_KEY_PWD_FILE="$2"; shift 2 ;;
+        --compile-sdk-type) COMPILE_SDK_TYPE="$2"; shift 2 ;;
+        --compile-sdk-version) COMPILE_SDK_VERSION="$2"; shift 2 ;;
         --bench) RUN_BENCH=1; shift ;;
         --build-only) BUILD_ONLY=1; shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -114,8 +139,8 @@ if [ "$OUT_WAS_SET" = 0 ]; then
     fi
 fi
 case "$SIGN_MODE" in
-    huawei|device) ;;
-    *) echo "ERROR: SIGN_MODE must be huawei or device" >&2; exit 2 ;;
+    huawei|device|external) ;;
+    *) echo "ERROR: SIGN_MODE must be huawei, device or external" >&2; exit 2 ;;
 esac
 [ -n "$MAUI_REPO" ] && [ -f "$MAUI_REPO/src/Controls/tests/TestCases.HostApp/Controls.TestCases.HostApp.csproj" ] || {
     echo "ERROR: maui-ohos checkout not found at MAUI_REPO='$MAUI_REPO' (set MAUI_REPO)" >&2
@@ -132,8 +157,21 @@ esac
 if [ "$SIGN_MODE" = huawei ]; then
     [ -n "${OHOS_ENC_PWD:-}" ] || { echo "ERROR: OHOS_ENC_PWD is required for SIGN_MODE=huawei" >&2; exit 2; }
     [ -d "$SIGN_CONFIG" ] || { echo "ERROR: SIGN_CONFIG not found: $SIGN_CONFIG" >&2; exit 2; }
+elif [ "$SIGN_MODE" = external ]; then
+    [ -n "$UDID" ] || { echo "ERROR: UDID is required for SIGN_MODE=external" >&2; exit 2; }
+    [ -n "$SIGN_PROFILE" ] && [ -f "$SIGN_PROFILE" ] || { echo "ERROR: SIGN_PROFILE (.p7b) not found: $SIGN_PROFILE" >&2; exit 2; }
+    [ -n "$SIGN_KEY" ] && [ -f "$SIGN_KEY" ] || { echo "ERROR: SIGN_KEY (.p12) not found: $SIGN_KEY" >&2; exit 2; }
+    [ -n "$SIGN_CERT" ] && [ -f "$SIGN_CERT" ] || { echo "ERROR: SIGN_CERT (.cer) not found: $SIGN_CERT" >&2; exit 2; }
+    [ -n "$SIGN_KEY_PWD_FILE" ] && [ -f "$SIGN_KEY_PWD_FILE" ] || { echo "ERROR: SIGN_KEY_PWD_FILE not found: $SIGN_KEY_PWD_FILE" >&2; exit 2; }
+    [ -n "$SIGN_KEY_ALIAS" ] || { echo "ERROR: SIGN_KEY_ALIAS is required for SIGN_MODE=external" >&2; exit 2; }
 else
     [ -n "$UDID" ] || { echo "ERROR: UDID is required for SIGN_MODE=device" >&2; exit 2; }
+fi
+if [ -n "$COMPILE_SDK_TYPE" ] || [ -n "$COMPILE_SDK_VERSION" ]; then
+    [ -n "$COMPILE_SDK_TYPE" ] && [ -n "$COMPILE_SDK_VERSION" ] || {
+        echo "ERROR: COMPILE_SDK_TYPE and COMPILE_SDK_VERSION must be set together" >&2
+        exit 2
+    }
 fi
 DOTNET_DIR="${DOTNET_ROOT:-}"
 if [ -z "$DOTNET_DIR" ]; then
@@ -167,7 +205,12 @@ if [ -n "$DEVICE" ]; then
 fi
 
 CLEANUP_APP=0
+TIMEOUT_OVERRIDE=0
 cleanup() {
+    if [ "$TIMEOUT_OVERRIDE" = 1 ]; then
+        $HDC_BASE shell power-shell timeout -r >/dev/null 2>&1 || true
+        TIMEOUT_OVERRIDE=0
+    fi
     if [ "$CLEANUP_APP" = 1 ] && [ "$KEEP_APP" != 1 ]; then
         $HDC_BASE shell aa force-stop "$BUNDLE" >/dev/null 2>&1 || true
         $HDC_BASE uninstall "$BUNDLE" >/dev/null 2>&1 || true
@@ -217,6 +260,10 @@ set -- publish "$HOSTAPP" -c Release -f "$TFM" -r openharmony-arm64 \
     -p:OpenHarmonyHapSigning=false \
     -p:CopyOutputSymbolsToPublishDirectory=false \
     -v:m
+if [ -n "$COMPILE_SDK_TYPE" ]; then
+    set -- "$@" -p:OpenHarmonyCompileSdkType="$COMPILE_SDK_TYPE"
+    set -- "$@" -p:OpenHarmonyCompileSdkVersion="$COMPILE_SDK_VERSION"
+fi
 if [ "$HOSTAPP_NO_RESTORE" = 1 ]; then
     set -- "$@" --no-restore
 fi
@@ -237,6 +284,16 @@ if [ "$SIGN_MODE" = huawei ]; then
             --unsigned "$OUT/hostapp-unsigned.hap" --out "$SIGNED" ) > "$OUT/sign.log" 2>&1 || {
         tail -30 "$OUT/sign.log" >&2
         echo "ERROR: Huawei signing failed" >&2
+        exit 1
+    }
+elif [ "$SIGN_MODE" = external ]; then
+    ( cd "$W" && OHOS_SDK_ROOT="$OHOS_SDK_ROOT" \
+        sh scripts/sign-for-device.sh --external \
+            --profile "$SIGN_PROFILE" --key "$SIGN_KEY" --key-alias "$SIGN_KEY_ALIAS" \
+            --expect-udid "$UDID" --cert "$SIGN_CERT" --key-pwd-file "$SIGN_KEY_PWD_FILE" \
+            --unsigned "$OUT/hostapp-unsigned.hap" --out "$SIGNED" ) > "$OUT/sign.log" 2>&1 || {
+        tail -30 "$OUT/sign.log" >&2
+        echo "ERROR: external signing failed" >&2
         exit 1
     }
 else
@@ -278,6 +335,7 @@ $HDC_BASE shell power-shell wakeup >/dev/null 2>&1 || true
 # 10106102). This is an override only; restore the device idle timeout afterwards with
 # `hdc shell power-shell timeout -r`.
 $HDC_BASE shell power-shell timeout -o 21600000 >/dev/null 2>&1 || true
+TIMEOUT_OVERRIDE=1
 $HDC_BASE shell hilog -r >/dev/null 2>&1 || true
 if [ "$RUN_BENCH" = 1 ]; then
     $HDC_BASE shell aa start -a EntryAbility -b "$BUNDLE" --ps mauiProductSmoke 1 --ps mauiProductBench 1 > "$OUT/start.log" 2>&1 || true
