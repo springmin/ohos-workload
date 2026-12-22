@@ -247,9 +247,16 @@ NativeAOT, signing and AOT HAP checks (`hostapp api20 product smoke build: OK`,
 
 API 20 module metadata keeps `minAPIVersion=60000020` /
 `targetAPIVersion=60000020`; API 23 and API 26 target `60101024` with
-`compileSdkType=HarmonyOS`, `compileSdkVersion=6.0.2.130`. Only an API 26 HDC
-serial is attached, so physical API 20/23 device validation remains a release
-gate.
+`compileSdkType=HarmonyOS`, `compileSdkVersion=6.0.2.130`. On the API 22
+HarmonyOS 6.0.2.130 handset (`DEL-AL20`) the API 20-band smoke + benchmark also
+passed with bundle `mauidemo.dotnet.springmin.com` and the external
+`develop-cert/maui demo` debug profile, after passing
+`OpenHarmonyCompileSdkType=HarmonyOS` / `OpenHarmonyCompileSdkVersion=6.0.2.130`
+(the default empty API 20-band compileSdk fields fail install with `9568297`)
+and using the host library that resolves
+`OH_ArkUI_NativeModule_GetNativeAccessibilityProvider` via `dlsym` for API 22
+system libraries. That device is API 22, so physical API 20/23 validation remains
+the release gate.
 
 Host-side tests (non-OpenHarmony net12 build):
 
