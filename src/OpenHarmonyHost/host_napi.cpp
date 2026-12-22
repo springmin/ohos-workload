@@ -13,6 +13,7 @@
 #include <napi/native_api.h>
 #include <hilog/log.h>
 #include "host_optional_log.h"  // after hilog/log.h: routes OH_LOG_* through the optional shim
+#include <dlfcn.h>
 #include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -53,6 +54,20 @@ napi_value AccessibilityNodeCountFor(napi_env env, napi_callback_info info);
 namespace {
 
 OhosHostAppHandle* g_handle = nullptr;
+
+// OH_ArkUI_NativeModule_GetNativeAccessibilityProvider was added after API 22; the API 20-22
+// shell host must still load on those devices, so resolve it at runtime and disable only the
+// custom-node accessibility provider when the system library does not export it.
+using GetNativeAccessibilityProviderFn =
+    int32_t (*)(ArkUI_NodeHandle*, ArkUI_AccessibilityProvider**);
+
+GetNativeAccessibilityProviderFn GetNativeAccessibilityProviderFnPtr() {
+    static GetNativeAccessibilityProviderFn fn = []() -> GetNativeAccessibilityProviderFn {
+        void* symbol = dlsym(RTLD_DEFAULT, "OH_ArkUI_NativeModule_GetNativeAccessibilityProvider");
+        return reinterpret_cast<GetNativeAccessibilityProviderFn>(symbol);
+    }();
+    return fn;
+}
 
 // startApp re-entry guard. The C entry (ohos_host_start_app) has its own guard; this one
 // rejects a second JS call before it allocates a LaunchRequest or spawns a launch thread, so
@@ -5883,7 +5898,8 @@ static int AttachAccessibilityValue(napi_env env, napi_value value) {
         }
         g_a11y_status = 2;  // frame node received
         ArkUI_AccessibilityProvider* provider = nullptr;
-        if (OH_ArkUI_NativeModule_GetNativeAccessibilityProvider(&node, &provider) == 0 &&
+        GetNativeAccessibilityProviderFn getProvider = GetNativeAccessibilityProviderFnPtr();
+        if (getProvider != nullptr && getProvider(&node, &provider) == 0 &&
             provider != nullptr &&
             OH_ArkUI_AccessibilityProviderRegisterCallback(provider, &g_a11y_callbacks) == 0) {
             g_a11y_provider = provider;
@@ -5937,7 +5953,8 @@ static int AttachAccessibilityValue(napi_env env, napi_value value) {
     }
     ArkUI_NodeHandle custom = g_a11y_custom_node;
     ArkUI_AccessibilityProvider* provider = nullptr;
-    if (OH_ArkUI_NativeModule_GetNativeAccessibilityProvider(&custom, &provider) != 0 ||
+    GetNativeAccessibilityProviderFn getProvider = GetNativeAccessibilityProviderFnPtr();
+    if (getProvider == nullptr || getProvider(&custom, &provider) != 0 ||
         provider == nullptr) {
         OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: provider refused the CUSTOM node");
         return g_a11y_status;
@@ -6012,7 +6029,8 @@ static int AttachAccessibilityValueFor(napi_env env, const char* instance, napi_
     }
     ArkUI_NodeHandle custom = entry->customNode;
     ArkUI_AccessibilityProvider* provider = nullptr;
-    if (OH_ArkUI_NativeModule_GetNativeAccessibilityProvider(&custom, &provider) != 0 ||
+    GetNativeAccessibilityProviderFn getProvider = GetNativeAccessibilityProviderFnPtr();
+    if (getProvider == nullptr || getProvider(&custom, &provider) != 0 ||
         provider == nullptr) {
         OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: provider refused the instance CUSTOM node");
         return entry->status;
