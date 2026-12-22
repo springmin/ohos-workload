@@ -1,5 +1,13 @@
 # ohos-workload fork-only ledger (2026-12-17)
 
+**Updated 2026-12-22:** 本文件为 2026-12-17 的平台层账本；当前状态以
+`../12.0-openharmony-workload.md` 和 `runtime-ohos/docs/plans/2026-12-21-ohos-openbsd-model-reassessment-api20-23-26.md`
+为准：r7/1.0.21 (Sdk 1.0.8) 仍是已发布 pin，r8/1.0.22 (Sdk 1.0.9, API 22 host dlsym 修复)
+本地包已构建/API22+API26 验证、待 GitHub 凭据上传；API22 真机已通过 API20–22 band
+HostApp/ICU/trust；物理 API20/23 仍是发布门槛；PlatformImage P1、Maps/Blazor smoke、
+tzdata/TZDIR、trust/X.509 容器回归均已完成。旧账本中的“只有 API26 串口”“待产品实现/待验证”
+等表述按此更新视为历史。
+
 See runtime-ohos `docs/plans/2026-12-17-ohos-fork-only-ledger.md` for the consolidated table.
 All workload items are platform-layer capabilities (host contract, HAP packaging/signing, ICU
 transport/staging, templates, test host, SDK normalization targets) and stay out of upstream
