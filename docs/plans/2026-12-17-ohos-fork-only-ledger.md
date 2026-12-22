@@ -4,7 +4,7 @@
 `../12.0-openharmony-workload.md` 和 `runtime-ohos/docs/plans/2026-12-21-ohos-openbsd-model-reassessment-api20-23-26.md`
 为准：r8/1.0.22 (Sdk 1.0.9, API 22 host dlsym 修复) 已于 2026-12-22 发布为
 `springmin/ohos-workload@ci-openharmony-workload-12-r8`，API22+API26 验证通过，SDK 标准 workflow
-pin 已切到 1.0.22/r8 并触发 full build run `50960686167`；r7/1.0.21 为历史不可变 prerelease；
+pin 已切到 1.0.22/r8，full build run `50960686167` 于 2026-12-22 **success**（12m22s，SDK tarball SHA-256 `ce5187c5a856c575c7cba46e80596113b33d584c6d38057a3001f3ba03e370b6`）；r7/1.0.21 为历史不可变 prerelease；
 API22 真机已通过 API20–22 band
 HostApp/ICU/trust；物理 API20/23 仍是发布门槛；PlatformImage P1、Maps/Blazor smoke、
 tzdata/TZDIR、trust/X.509 容器回归均已完成。旧账本中的“只有 API26 串口”“待产品实现/待验证”
