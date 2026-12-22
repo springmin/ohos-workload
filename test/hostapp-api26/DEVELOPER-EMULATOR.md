@@ -127,3 +127,7 @@ Also remember to restore any screen-timeout override on physical devices with
 - `compatibleSdkVersion`/`targetSdkVersion` and C API weak-reference checks
   (`-DOHOS_COMPATIBLE_SDK_VERSION`) plus App Analyzer catch source/API-level compatibility statically.
 - The ArkUI Previewer does not execute the .NET NativeAOT payload and cannot replace HAP runtime tests.
+  On this HarmonyOS-native Beta, custom multi-device previewer profiles `API20` and `API23`
+  (Phone, 1280x2832, DPI 560) are available in `多设备预览器` and were verified to launch the demo
+  ArkUI page; they are screen profiles bound to the bundled API 26 previewer/SDK only and do not
+  switch the API runtime.

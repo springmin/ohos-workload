@@ -166,7 +166,12 @@ SDK + `OpenHarmony-v6.1-Release` ICU data).
   Beta cannot run a local API 20/23 emulator. Use it to connect physical API 20/23 devices
   via `无线连接`/HDC, or use a Windows/macOS/Linux desktop DevEco Studio with local emulator
   images. Our API-band builds already exercise `net12.0-openharmony20.0`, `23.0`, `26.0`
-  HAP generation/signing locally.
+  HAP generation/signing locally. The Beta's multi-device previewer now also has custom screen
+  profiles `API20` and `API23` (Phone, 1280x2832, DPI 560, saved in
+  `/storage/Users/currentUser/Documents/DevEcoStudioProjects/viewer_custom_product.json`);
+  both were selected and launched, rendering the demo ArkUI page. They are previewer screen
+  profiles only (bundled API 26 previewer/SDK), not API 20/23 runtimes, and cannot execute
+  the .NET NativeAOT HAP.
 
 See [DEVELOPER-EMULATOR.md](DEVELOPER-EMULATOR.md) for the step-by-step DevEco Studio local
 emulator runbook for API 20/23 (image creation, hdc serial, `run-device.sh` invocation, cleanup).
