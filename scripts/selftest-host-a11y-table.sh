@@ -231,6 +231,12 @@ if grep -q 'OH_ArkUI_AccessibilityProviderRegisterCallbackWithInstance' "$HOST/h
 else
     fail_ "T5 host_napi.cpp misses the per-instance provider wiring"
 fi
+if grep -q '^OH_ArkUI_NativeModule_GetNativeAccessibilityProvider$' "$HOST/host-deps.conf" &&
+    grep -q 'dlsym(RTLD_DEFAULT, "OH_ArkUI_NativeModule_GetNativeAccessibilityProvider")' "$HOST/host_napi.cpp"; then
+    pass_ "T5 host resolves the API-23+ accessibility provider with dlsym and the link policy blocks a direct reference"
+else
+    fail_ "T5 host misses the runtime accessibility-provider fallback or its host-deps policy entry"
+fi
 SHELL_OK=1
 for v in 1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24 1.0.0-preview.28; do
     page="$W/packs/Microsoft.OpenHarmony.Sdk/$v/templates/ets/pages/SubWindow.ets"
