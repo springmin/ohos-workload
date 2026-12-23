@@ -3,6 +3,12 @@
     <!-- The OpenHarmony slice compiles source-generated LibraryImport marshalling, which the
          generator emits as unsafe code; the slice sources are compiled into this project. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The slice uses C# memory-safety v2 (`safe` partial LibraryImport declarations); the
+         .NET 11 SDK needs the preview language version and the legacy feature flag, while
+         .NET 12+ consumes MemorySafetyRulesVersion natively. -->
+    <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
+    <LangVersion>preview</LangVersion>
+    <Features Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(NETCoreSdkVersion)', '^1[2-9]\.'))">$(Features);updated-memory-safety-rules</Features>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
