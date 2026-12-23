@@ -15364,9 +15364,18 @@ bool amediaSliceOk = amediaSurfaceSource.Contains("public sealed class OpenHarmo
     amediaSurfaceSource.Contains("internal const string MediaOrigin = \"https://media.local/\";") &&
     amediaSurfaceSource.Contains("internal static bool NormalizeSource") &&
     amediaSurfaceSource.Contains("internal static void OnJsMessage(string payload)") &&
-    amediaSurfaceSource.Contains("public void DetachOverlay()") &&
-    amediaSurfaceSource.Contains("public void AttachOverlay()") &&
-    amediaSurfaceSource.Contains("public void Arrange(Rect frame)") &&
+    amediaSurfaceSource.Contains("internal void DetachOverlay()") &&
+    amediaSurfaceSource.Contains("internal void AttachOverlay()") &&
+    amediaSurfaceSource.Contains("internal void Attach()") &&
+    amediaSurfaceSource.Contains("internal void Detach()") &&
+    amediaSurfaceSource.Contains("internal void Arrange(Rect frame)") &&
+    amediaSurfaceSource.Contains("internal void SetSource(OpenHarmonyMediaSource source)") &&
+    amediaSurfaceSource.Contains("internal void SetAspect(OpenHarmonyMediaAspect aspect)") &&
+    amediaSurfaceSource.Contains("internal void OnOverlaySlotPreempted(int slot)") &&
+    amediaSurfaceSource.Contains("internal bool IsOverlaySlotEngaged") &&
+    amediaSurfaceSource.Contains("internal OpenHarmonyMediaElementSurface(Func<string>? windowIdResolver = null)") &&
+    amediaSurfaceSource.Contains("void IOpenHarmonyOverlaySlotOwner.OnOverlaySlotPreempted(int slot) => OnOverlaySlotPreempted(slot);") &&
+    amediaSurfaceSource.Contains("bool IOpenHarmonyOverlaySlotOwner.IsOverlaySlotEngaged => IsOverlaySlotEngaged;") &&
     !amediaSurfaceSource.Contains("OpenHarmonyViewHandler<IOpenHarmonyMediaElementView>") &&
     amediaHandlerSource.Contains("OpenHarmonyViewHandler<IOpenHarmonyMediaElementView>") &&
     amediaHandlerSource.Contains("public static void MapSource") &&
