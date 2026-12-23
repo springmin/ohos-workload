@@ -9,11 +9,23 @@ on:
     paths:
       - 'scripts/**'
       - 'test/**'
+      - 'src/OpenHarmonyHost/**'
+      - 'src/selfsign/**'
+      - 'src/Microsoft.OpenHarmony.Hosting/**'
+      - 'packs/**'
+      - 'manifests/**'
+      - 'docs/openharmony-hap-packaging.md'
       - '.github/workflows/ohos-workload-selftest.yml'
   pull_request:
     paths:
       - 'scripts/**'
       - 'test/**'
+      - 'src/OpenHarmonyHost/**'
+      - 'src/selfsign/**'
+      - 'src/Microsoft.OpenHarmony.Hosting/**'
+      - 'packs/**'
+      - 'manifests/**'
+      - 'docs/openharmony-hap-packaging.md'
       - '.github/workflows/ohos-workload-selftest.yml'
   workflow_dispatch:
 

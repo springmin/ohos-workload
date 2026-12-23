@@ -66,6 +66,9 @@ AOT_PACKS_FEED=/tmp/ohos-aot-feed sh run-device.sh --mode aot --device <hdc-targ
 # the DiagClient status + dump on 127.0.0.1:5090 and writes a ~2 GB file to out/.
 sh run-device.sh --mode jit --device <hdc-target> --dump
 
+# AOT negative control: expect DiagClient to report createdump missing without crashing.
+sh run-device.sh --mode aot --device <hdc-target> --diag-status
+
 # auth + DataProtection gate: cookie login, protected key round-trip, then a
 # force-stop/start and a second unprotect to prove the key ring persisted.
 sh run-device.sh --mode jit --device <hdc-target> --auth

@@ -23,6 +23,8 @@ def parse_args():
     parser.add_argument("--bundle", default="demo.example.com")
     parser.add_argument("--no-start", action="store_true",
                         help="do not start the app; the caller starts it")
+    parser.add_argument("--expect-missing", action="store_true",
+                        help="accept a dump message reporting createdump unavailable (AOT negative control)")
     return parser.parse_args()
 
 
@@ -55,6 +57,7 @@ def main():
     connection.settimeout(args.timeout)
     reader = connection.makefile("rb")
     saw_dump = False
+    saw_missing_status = None
     try:
         while True:
             line = reader.readline()
@@ -71,6 +74,9 @@ def main():
                 continue
             saw_dump = True
             if not message.get("exists"):
+                if args.expect_missing:
+                    saw_missing_status = message.get("status", "")
+                    print("createdump unavailable:", saw_missing_status, flush=True)
                 break
             header = reader.readline().decode("utf-8", "replace").strip()
             print("dump header:", header, flush=True)
@@ -91,6 +97,14 @@ def main():
         connection.close()
         server.close()
 
+    if args.expect_missing:
+        if saw_missing_status is not None:
+            print("RESULT: createdump unavailable as expected: %s" % saw_missing_status,
+                  flush=True)
+            return 0
+        print("RESULT: expected createdump unavailable, but the app did not report it missing",
+              flush=True)
+        return 1
     if saw_dump and os.path.exists(args.out) and os.path.getsize(args.out) > 0:
         print("RESULT: dump file size %d" % os.path.getsize(args.out), flush=True)
         return 0

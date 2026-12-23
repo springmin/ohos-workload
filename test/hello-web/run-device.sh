@@ -7,6 +7,7 @@
 #   sh run-device.sh [--mode jit|aot] [--device <hdc target>] [--udid <udid>]
 #                    [--port 5080] [--keep-installed] [--uninstall] [--expect-quic]
 #                    [--dump]   (JIT only; createdump needs CoreCLR)
+#                    [--diag-status] (AOT only; verify DiagClient reports createdump unavailable)
 #                    [--auth]   (JIT only; cookie auth + DataProtection key persistence)
 #
 # Env: DOTNET, HDC, DEVICE, UDID, OUT, PORT, OHOS_WORKLOAD_DIR, BUNDLE,
@@ -37,6 +38,7 @@ KEEP=0
 UNINSTALL=0
 EXPECT_QUIC=0
 DUMP=0
+DIAG_STATUS=0
 AUTH=0
 DIAG_HOST="${DIAG_HOST:-127.0.0.1}"
 BUNDLE="${BUNDLE:-mauidemo.dotnet.springmin.com}"
@@ -60,6 +62,7 @@ while [ $# -gt 0 ]; do
         --uninstall) UNINSTALL=1 ;;
         --expect-quic) EXPECT_QUIC=1 ;;
         --dump) DUMP=1 ;;
+        --diag-status) DIAG_STATUS=1 ;;
         --auth) AUTH=1 ;;
         -h|--help) usage ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -214,12 +217,26 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+if [ "$DUMP" = 1 ] && [ "$DIAG_STATUS" = 1 ]; then
+    fail "--dump and --diag-status are mutually exclusive"
+fi
 if [ "$DUMP" = 1 ]; then
     [ "$MODE" = jit ] || fail "--dump requires --mode jit: createdump is a CoreCLR tool and the AOT HAP has no DAC"
     command -v python3 >/dev/null 2>&1 || fail "--dump needs python3 on the host"
+fi
+if [ "$DIAG_STATUS" = 1 ]; then
+    [ "$MODE" = aot ] || fail "--diag-status requires --mode aot (JIT has createdump and reports a dump)"
+fi
+if [ "$DUMP" = 1 ] || [ "$DIAG_STATUS" = 1 ]; then
+    command -v python3 >/dev/null 2>&1 || fail "--dump/--diag-status needs python3 on the host"
     rm -f "$OUT/hello-web.dmp" "$OUT/diag.log"
     # DiagClient connects at startup, so the listener must be up before aa start.
-    python3 "$HERE/diag-listen.py" --host "$DIAG_HOST" --out "$OUT/hello-web.dmp" --no-start \
+    expect_missing=""
+    if [ "$DIAG_STATUS" = 1 ]; then
+        expect_missing="--expect-missing"
+    fi
+    # shellcheck disable=SC2086
+    python3 "$HERE/diag-listen.py" --host "$DIAG_HOST" --out "$OUT/hello-web.dmp" --no-start $expect_missing \
         >"$OUT/diag.log" 2>&1 &
     DIAG_PID=$!
     sleep 1
@@ -362,6 +379,18 @@ if [ "$DUMP" = 1 ]; then
     cat "$OUT/diag.log" | tee -a "$LOG"
     [ -s "$OUT/hello-web.dmp" ] || fail "createdump produced an empty dump file"
     log "createdump dump: $(wc -c <"$OUT/hello-web.dmp") bytes at $OUT/hello-web.dmp"
+fi
+
+if [ "$DIAG_STATUS" = 1 ]; then
+    if ! wait "$DIAG_PID"; then
+        cat "$OUT/diag.log" | tee -a "$LOG"
+        fail "AOT createdump negative control failed (see $OUT/diag.log)"
+    fi
+    DIAG_PID=""
+    cat "$OUT/diag.log" | tee -a "$LOG"
+    grep -q 'RESULT: createdump unavailable as expected' "$OUT/diag.log" \
+        || fail "AOT DiagClient did not report createdump missing"
+    log "AOT negative control: createdump unavailable without crash"
 fi
 
 if [ "$AUTH" = 1 ]; then
