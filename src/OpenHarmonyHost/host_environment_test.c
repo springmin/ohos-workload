@@ -45,6 +45,17 @@ int main(void) {
               Eq(out, "x"),
           "json: whitespace before value is tolerated");
 
+    // Capture the caller's scratch TMPDIR before the environment-policy cases below overwrite
+    // it with the sandbox temp path; the tzdata fixture must live under the harness temp dir.
+    char tz_base_buf[500];
+    const char* tz_base = getenv("TMPDIR");
+    if (tz_base != NULL && tz_base[0] != '\0') {
+        snprintf(tz_base_buf, sizeof(tz_base_buf), "%s", tz_base);
+        tz_base = tz_base_buf;
+    } else {
+        tz_base = "/tmp";
+    }
+
     UnsetEnv("HOME");
     UnsetEnv("TMPDIR");
     UnsetEnv("XDG_DATA_HOME");
@@ -110,17 +121,13 @@ int main(void) {
 
     // Time-zone directory contract: <filesDir>/tzdata is exported as TZDIR only when a
     // readable TZif zone is present; otherwise the resolver leaves the environment alone.
-    const char* tmp_base = getenv("TMPDIR");
-    if (tmp_base == NULL || tmp_base[0] == '\0') {
-        tmp_base = "/tmp";
-    }
     char tz_root[512];
     char tz_dir[600];
     char tz_utc[700];
     char tz_etc_dir[700];
     char tz_etc_utc[800];
     char tz_context[1024];
-    snprintf(tz_root, sizeof(tz_root), "%s/host-env-tz-%lu", tmp_base,
+    snprintf(tz_root, sizeof(tz_root), "%s/host-env-tz-%lu", tz_base,
              (unsigned long)getpid());
     snprintf(tz_dir, sizeof(tz_dir), "%s/tzdata", tz_root);
     snprintf(tz_utc, sizeof(tz_utc), "%s/UTC", tz_dir);
