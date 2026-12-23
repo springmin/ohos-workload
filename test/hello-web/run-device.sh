@@ -136,6 +136,12 @@ if [ "$MODE" = "aot" ]; then
         publish_args="$publish_args -p:OpenHarmonyStaticOpenSsl=true"
         publish_args="$publish_args -p:OpenHarmonyStaticOpenSslDir=$AOT_STATIC_OPENSSL_DIR"
     fi
+    if [ "$DIAG_STATUS" = "1" ]; then
+        # The AOT negative control isolates createdump/DAC absence from ICU setup; the
+        # long-lived 11.0.101-r8 runner workload predates the host ICU preloader, so keep
+        # this diagnostic HAP invariant (full-globalization device rounds run separately).
+        publish_args="$publish_args -p:InvariantGlobalization=true"
+    fi
 else
     publish_args="$publish_args -p:OpenHarmonyRuntimeMode=jit"
 fi
