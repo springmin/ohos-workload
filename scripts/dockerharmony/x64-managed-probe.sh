@@ -200,41 +200,62 @@ docker run --rm --platform linux/amd64 "$IMAGE" sh -c 'uname -m' | grep -Fx 'x86
 
 run_loader() {
     mode="$1"
+    set +e
     output="$(docker run --rm --network host --platform linux/amd64 \
         -v "$X/runtime:/work:ro" \
         -v "$X/icu74:/icu:ro" \
         -v "$X/loader:/probe:ro" \
         "$IMAGE" \
-        sh -c "mkdir -p /lib64; cp -a /icu/*.so* /lib64/; ICU_DATA=/icu LD_LIBRARY_PATH=/lib64 /probe/loader-probe ${mode} /work/libSystem.Globalization.Native.so /lib64 libhmicuuc.z.so")"
+        sh -c "mkdir -p /lib64; cp -a /icu/*.so* /lib64/; ICU_DATA=/icu LD_LIBRARY_PATH=/lib64 /probe/loader-probe ${mode} /work/libSystem.Globalization.Native.so /lib64 libhmicuuc.z.so" 2>&1)"
+    rc=$?
+    set -e
     echo "$output"
+    if [ "$rc" -ne 0 ]; then
+        echo "x64-managed-probe: loader-probe mode=$mode exited $rc" >&2
+        exit "$rc"
+    fi
     echo "$output" | grep -F "RESULT mode=${mode} LoadICU=1 ICUVersion=74.2.0.0 "
     echo "$output" | grep -F "u_strlen=2 ucol_clone=1"
 }
 run_loader direct
 run_loader preload
 
+set +e
 CLI_OUT="$(docker run --rm --network host --platform linux/amd64 \
     -v "$X/runtime:/work:ro" \
     -v "$X/icu74:/icu:ro" \
     -v "$X/muxroot-clean:/muxroot:ro" \
     -v "/usr/share/zoneinfo:/tz:ro" \
     "$IMAGE" \
-    sh -c 'mkdir -p /lib64; cp -a /icu/*.so* /lib64/ 2>/dev/null || true; LANG=en_US.UTF-8 ICU_DATA=/icu TZDIR=/tz DOTNET_ROOT=/work LD_LIBRARY_PATH=/work:/lib64 /muxroot/dotnet /work/globprobe.dll')"
+    sh -c 'mkdir -p /lib64; cp -a /icu/*.so* /lib64/ 2>/dev/null || true; LANG=en_US.UTF-8 ICU_DATA=/icu TZDIR=/tz DOTNET_ROOT=/work LD_LIBRARY_PATH=/work:/lib64 /muxroot/dotnet /work/globprobe.dll' 2>&1)"
+CLI_RC=$?
+set -e
 echo "$CLI_OUT"
+if [ "$CLI_RC" -ne 0 ]; then
+    echo "x64-managed-probe: globprobe exited $CLI_RC" >&2
+    exit "$CLI_RC"
+fi
 echo "$CLI_OUT" | grep -F 'GLOBPROBE ' | grep -F 'invariant=False cultures=860 '
 echo "$CLI_OUT" | grep -F 'svCmp=1 '
 echo "$CLI_OUT" | grep -F 'curEur=True '
 echo "$CLI_OUT" | grep -F 'tr=True norm=True idn=xn--mnchen-3ya.example icu_data=/icu'
 echo "$CLI_OUT" | grep -F 'TZPROBE tzdir=/tz tzid=Europe/Berlin tzoffset=02:00:00 tzdst=True '
 
+set +e
 TRUST_OUT="$(docker run --rm --network host --platform linux/amd64 \
     -v "$X/runtime:/work:ro" \
     -v "$X/icu74:/icu:ro" \
     -v "$X/muxroot-clean:/muxroot:ro" \
     -v "$X/trust-probe:/probe:ro" \
     "$IMAGE" \
-    sh /probe/script/run-cases.sh)"
+    sh /probe/script/run-cases.sh 2>&1)"
+TRUST_RC=$?
+set -e
 echo "$TRUST_OUT"
+if [ "$TRUST_RC" -ne 0 ]; then
+    echo "x64-managed-probe: trust-probe exited $TRUST_RC" >&2
+    exit "$TRUST_RC"
+fi
 echo "$TRUST_OUT" | grep -F 'TRUST-CASE app passed'
 echo "$TRUST_OUT" | grep -F 'TRUST-CASE both passed'
 
