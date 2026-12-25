@@ -288,6 +288,13 @@ packer_local = (w / 'scripts' / 'pack-local-workload.sh').read_text(encoding='ut
 check('refusing to pack incomplete openharmony-x64 payload' in packer_local
       and 'hosts/x86_64/libopenharmonyhost.so' in packer_local,
       'T5 pack-local-workload fails closed on incomplete x64 payloads')
+fetch = w / 'scripts' / 'fetch-x64-workload-assets.sh'
+fetch_text = fetch.read_text(encoding='utf-8') if fetch.is_file() else ''
+check('ci-x64-workload-assets/ohos-x64-workload-assets-1.tar.gz' in fetch_text
+      and '317f33c464a629a3986a4ac332a496794277b228ba0ebcdee425058da3a6c503' in fetch_text
+      and '09ec86391c0207acf80445a22c116a29dbabe3f715cf431ddfc765d209d25bd0' in fetch_text
+      and '15dec18e79048858c1d0e6f65185b012a848b846ae931ab754caaabb8c8e523d' in fetch_text,
+      'T5 fetch-x64-workload-assets pins the published x64 host/BCL asset and payload hashes')
 
 # T6 time-zone data bundle (TZDIR) contract.
 hap_targets = (sdk_root / 'targets' / 'OpenHarmony.Hap.targets').read_text(encoding='utf-8')
