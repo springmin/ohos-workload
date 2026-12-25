@@ -1914,9 +1914,10 @@ a fresh minimal 12.0 SDK with the x64 workload packs installed publishes a
 into a signed HAP (221 entries, 208 `libs/x86_64/` files, 18 x86-64 ELFs with `.codesign`, plus
 the bundled ICU 74.2 libraries/data in `libs/x86_64/` + `resources/rawfile/icu/`). The HAP
 verifies with `hap-sign-tool verify-app`; `module.json` carries the unchanged API 20 minimum
-floor (`60000020`) and API 23 target (`60101024`). Installing/launching this HAP on a booted
-KaihongOS 6.1 x86 VM or physical target is still pending (no KVM x86 host here), so this remains
-a feasibility packaging/signing result and not a device-support claim.
+floor (`60000020`) and API 23 target (`60101024`). Installing/launching on unmodified
+stock-image KVM/physical x86_64 hardware is still pending; the emulated QEMU TCG VM
+install/launch result is recorded below, and this remains a feasibility track rather than a
+device-support claim.
 
 The staged HAP payload was additionally executed under `qemu-user` (`qemu-x86_64`) against the
 official KaihongOS 6.1.2.00 x86 system image's extracted musl loader
@@ -1925,9 +1926,22 @@ official KaihongOS 6.1.2.00 x86 system image's extracted musl loader
 with either the HAP-bundled `libc++_shared.so` or KaihongOS's own `libc++_shared.so`. Replacing
 the bundled ICU 74.2 libraries with KaihongOS's system ICU (`libhmicuuc.z.so` /
 `libhmicui18n.z.so`) reproduced the negative control abort:
-`Cannot get symbol ucol_closeElements_74 from libicui18n`. This validates the payload bits
-(runtime, bundled ICU data, signed ELFs, KaihongOS musl compatibility) outside a full VM boot;
-it is not an Ability/ArkUI/installed-HAP test. See
+`Cannot get symbol ucol_closeElements_74 from libicui18n`.
+
+On 2026-12-26 the signed x64 HAP was installed and launched on the official KaihongOS 6.1.2.00
+x86 image in a QEMU TCG VM (no KVM) with test-image-only timing accommodations (4 GiB data;
+root vendor test service; abilityms timeout ratio 9; app-freeze watchdog suppressed in the
+disposable system image because TCG's slow first-run ICU copy tripped
+`THREAD_BLOCK_3S/6S`). `bm dump`/`aa start` succeeded, the UI shell printed
+`ICU data ready` (bundled `icudt74l.dat` 31,981,568 B), `payload-in-libs: running from
+.../entry/libs/x86_64`, `managed app x64hap-vm2.dll started`, `globalization: invariant=0
+icu=1 data=app`, `trust: mode=both`, `runtime-mode=jit` and `run_app exited: 0`, and the
+managed probe wrote
+`X64_HAP_RESULT ok culture=zh-Hans-CN cultures=860 framework=.NET 12.0.0-dev os=Linux 6.6.101 ...`.
+This validates an installed Ability launch plus the bundled host/ICU/runtime payload in the
+emulated VM; physical/KVM stock-image validation, x64 NativeAOT/ASP.NET Core/TLS/TZDIR and
+MAUI/x64 graphics remain open. Full method/evidence is in
+`runtime-ohos/docs/plans/2026-12-26-ohos-x64-qemu-tcg-kaihongos-stage2.md`. See
 `docs/12.0-openharmony-workload.md` for the exact pack/host inputs and hashes; the x64 host and
 BCL payloads are git-ignored and can be materialized from
 `runtime-ohos` prerelease `ci-x64-workload-assets` asset
