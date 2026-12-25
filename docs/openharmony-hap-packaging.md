@@ -1916,10 +1916,25 @@ the bundled ICU 74.2 libraries/data in `libs/x86_64/` + `resources/rawfile/icu/`
 verifies with `hap-sign-tool verify-app`; `module.json` carries the unchanged API 20 minimum
 floor (`60000020`) and API 23 target (`60101024`). Installing/launching this HAP on a booted
 KaihongOS 6.1 x86 VM or physical target is still pending (no KVM x86 host here), so this remains
-a feasibility packaging/signing result and not a device-support claim. See
+a feasibility packaging/signing result and not a device-support claim.
+
+The staged HAP payload was additionally executed under `qemu-user` (`qemu-x86_64`) against the
+official KaihongOS 6.1.2.00 x86 system image's extracted musl loader
+(`/system/lib/ld-musl-x86_64.so.1`): using the HAP's `libs/x86_64/` files and
+`resources/rawfile/icu/icudt74l.dat`, the app printed `x64-hap-ok culture=en-US cultures=860`
+with either the HAP-bundled `libc++_shared.so` or KaihongOS's own `libc++_shared.so`. Replacing
+the bundled ICU 74.2 libraries with KaihongOS's system ICU (`libhmicuuc.z.so` /
+`libhmicui18n.z.so`) reproduced the negative control abort:
+`Cannot get symbol ucol_closeElements_74 from libicui18n`. This validates the payload bits
+(runtime, bundled ICU data, signed ELFs, KaihongOS musl compatibility) outside a full VM boot;
+it is not an Ability/ArkUI/installed-HAP test. See
 `docs/12.0-openharmony-workload.md` for the exact pack/host inputs and hashes; the x64 host and
-BCL payloads are git-ignored and must be materialized (build-host x64 + feasibility runtime
-nupkg) before packing a bundle.
+BCL payloads are git-ignored and can be materialized from
+`runtime-ohos` prerelease `ci-x64-workload-assets` asset
+`ohos-x64-workload-assets-1.tar.gz` (sha256
+`317f33c464a629a3986a4ac332a496794277b228ba0ebcdee425058da3a6c503`) or rebuilt with
+`scripts/build-host.sh --arch x64 --version 1.0.9` plus the feasibility runtime nupkg before
+packing a bundle.
 
 ## Minimum API and build contracts
 
