@@ -12,6 +12,7 @@ BASE=""
 WORKLOAD_DIR=""
 MINIMAL_SDK_URL=""
 MINIMAL_SDK_SHA256=""
+ICU_DIR=""
 IMAGE="${X64_IMAGE:-ghcr.io/hqzing/dockerharmony:main}"
 DOTNET="${DOTNET:-dotnet}"
 
@@ -21,6 +22,7 @@ while [ $# -gt 0 ]; do
         --workload-dir) shift; WORKLOAD_DIR="${1:-}" ;;
         --minimal-sdk-url) shift; MINIMAL_SDK_URL="${1:-}" ;;
         --minimal-sdk-sha256) shift; MINIMAL_SDK_SHA256="${1:-}" ;;
+        --icu-dir) shift; ICU_DIR="${1:-}" ;;
         --image) shift; IMAGE="${1:-}" ;;
         -h|--help)
             sed -n '1,12p' "$0" | sed 's/^# \{0,1\}//'
@@ -31,7 +33,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$BASE" ] || [ -z "$WORKLOAD_DIR" ]; then
-    echo "usage: $0 --base <work-dir> --workload-dir <bundle-dir> [--minimal-sdk-url URL] [--minimal-sdk-sha256 SHA] [--image IMAGE]" >&2
+    echo "usage: $0 --base <work-dir> --workload-dir <bundle-dir> [--minimal-sdk-url URL] [--minimal-sdk-sha256 SHA] [--icu-dir DIR] [--image IMAGE]" >&2
     exit 2
 fi
 if [ ! -d "$WORKLOAD_DIR/feed" ]; then
@@ -84,6 +86,24 @@ with zipfile.ZipFile(sdk[0]) as z:
 print('extracted ICU 74 assets into', dest)
 PY
 
+if [ -n "$ICU_DIR" ]; then
+    [ -d "$ICU_DIR" ] || { echo "x64-managed-probe: --icu-dir not found: $ICU_DIR" >&2; exit 2; }
+    # Replace the arm64 Sdk-pack libraries with the x86_64 OpenHarmony-style ICU
+    # build; keep the arch-neutral icudt74l.dat extracted above.
+    cp -a "$ICU_DIR"/*.so* "$X/icu74"/
+    python3 - "$X/icu74" <<'PY'
+import pathlib, struct, sys
+dest = pathlib.Path(sys.argv[1])
+for name in ('libhmicuuc.z.so', 'libhmicui18n.z.so'):
+    p = dest / name
+    data = p.read_bytes()
+    assert data[:4] == b'\x7fELF', p
+    machine = struct.unpack_from('<H', data, 18)[0]
+    assert machine == 62, f'{p}: ELF machine {machine} is not x86-64'
+    print(f'{p}: x86-64 ELF OK')
+PY
+fi
+
 python3 - "$CORE_PACK" "$OH_PACK" "$X/runtime" <<'PY'
 import pathlib, sys, zipfile
 core, oh, out = map(pathlib.Path, sys.argv[1:4])
@@ -98,6 +118,9 @@ extract(core, ['runtimes/openharmony-x64/lib/net12.0/', 'runtimes/openharmony-x6
 extract(oh, ['runtimes/openharmony-x64/lib/net12.0/'])
 print('extracted x64 runtime pack assets into', out)
 PY
+# Make the ICU libraries and their direct dependencies resolvable from the
+# self-contained runtime directory (CLI and trust-probe load from here).
+cp -a "$X/icu74"/*.so* "$X/runtime"/
 
 # Minimal x64 SDK: muxer + hostfxr only.
 if ! curl -fsSL --retry 3 --connect-timeout 20 -o "$X/minimal-sdk.tar.gz" "$MINIMAL_SDK_URL"; then
@@ -182,7 +205,7 @@ run_loader() {
         -v "$X/icu74:/icu:ro" \
         -v "$X/loader:/probe:ro" \
         "$IMAGE" \
-        sh -c "mkdir -p /lib64; cp /icu/libhmi*.z.so /lib64/; ICU_DATA=/icu LD_LIBRARY_PATH=/lib64 /probe/loader-probe ${mode} /work/libSystem.Globalization.Native.so /lib64 libhmicuuc.z.so")"
+        sh -c "mkdir -p /lib64; cp -a /icu/*.so* /lib64/; ICU_DATA=/icu LD_LIBRARY_PATH=/lib64 /probe/loader-probe ${mode} /work/libSystem.Globalization.Native.so /lib64 libhmicuuc.z.so")"
     echo "$output"
     echo "$output" | grep -F "RESULT mode=${mode} LoadICU=1 ICUVersion=74.2.0.0 "
     echo "$output" | grep -F "u_strlen=2 ucol_clone=1"
@@ -196,7 +219,7 @@ CLI_OUT="$(docker run --rm --network host --platform linux/amd64 \
     -v "$X/muxroot-clean:/muxroot:ro" \
     -v "/usr/share/zoneinfo:/tz:ro" \
     "$IMAGE" \
-    sh -c 'mkdir -p /lib64; cp /icu/libhmi*.z.so /lib64/ 2>/dev/null || true; LANG=en_US.UTF-8 ICU_DATA=/icu TZDIR=/tz DOTNET_ROOT=/work LD_LIBRARY_PATH=/work /muxroot/dotnet /work/globprobe.dll')"
+    sh -c 'mkdir -p /lib64; cp -a /icu/*.so* /lib64/ 2>/dev/null || true; LANG=en_US.UTF-8 ICU_DATA=/icu TZDIR=/tz DOTNET_ROOT=/work LD_LIBRARY_PATH=/work:/lib64 /muxroot/dotnet /work/globprobe.dll')"
 echo "$CLI_OUT"
 echo "$CLI_OUT" | grep -F 'GLOBPROBE ' | grep -F 'invariant=False cultures=860 '
 echo "$CLI_OUT" | grep -F 'svCmp=1 '
