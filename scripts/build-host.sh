@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds libopenharmonyhost.so (arm64-v8a) with the OpenHarmony NDK and places it
-# into the SDK pack. The library is signed with the OpenHarmony test material
+# Builds libopenharmonyhost.so for arm64-v8a (default) or x86_64 with the OpenHarmony
+# NDK and places it into the SDK pack. The library is signed with the OpenHarmony test material
 # because the device refuses to dlopen unsigned libraries (and refuses to exec
 # unsigned ELF files). Set SKIP_SIGN=1 to keep it unsigned.
 #
@@ -16,6 +16,23 @@
 set -e
 W="$(cd "$(dirname "$0")/.." && pwd)"
 VER="${HOST_PACK_VERSION:-1.0.0-preview.24}"
+ARCH="${HOST_ARCH:-arm64}"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --arch) shift; ARCH="${1:-}" ;;
+        --version) shift; VER="${1:-}" ;;
+        -h|--help)
+            sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0 ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+case "$ARCH" in
+    arm64|arm64-v8a) ABI=arm64-v8a; TARGET=aarch64-linux-ohos ;;
+    x64|x86_64) ABI=x86_64; TARGET=x86_64-linux-ohos ;;
+    *) echo "ERROR: --arch must be arm64 or x64 (got '$ARCH')" >&2; exit 2 ;;
+esac
 NATIVE="${OHOS_NDK:-}"
 if [ -z "$NATIVE" ]; then
     ROOT="${OHOS_SDK:-$HOME/.harmonybrew/opt/ohos-sdk}"
@@ -24,8 +41,11 @@ if [ -z "$NATIVE" ]; then
     else NATIVE="$ROOT/native"; fi
 fi
 LLD="${LLD:-$HOME/.harmonybrew/opt/llvm@21/bin/ld.lld}"
+if [ ! -x "$LLD" ] && [ -x "$NATIVE/llvm/bin/ld.lld" ]; then
+    LLD="$NATIVE/llvm/bin/ld.lld"
+fi
 SRC="$W/src/OpenHarmonyHost"
-OUT="$W/packs/Microsoft.OpenHarmony.Sdk/$VER/hosts/arm64-v8a"
+OUT="$W/packs/Microsoft.OpenHarmony.Sdk/$VER/hosts/$ABI"
 POLICY="$SRC/host-deps.conf"
 
 [ -f "$POLICY" ] || { echo "ERROR: missing link policy $POLICY" >&2; exit 1; }
@@ -35,13 +55,13 @@ undefined_deny="$(awk '/^\[undefined\]/{in_section=1; next} /^\[/{in_section=0} 
 [ -n "$needed_allow" ] || { echo "ERROR: $POLICY has no [needed] entries" >&2; exit 1; }
 [ -n "$undefined_deny" ] || { echo "ERROR: $POLICY has no [undefined] entries" >&2; exit 1; }
 
-echo "== building libopenharmonyhost.so =="
+echo "== building libopenharmonyhost.so ($ABI, $TARGET) =="
 mkdir -p "$OUT"
 # The link line carries only the guaranteed libraries (see host-deps.conf [needed]); every
 # optional system library is resolved at runtime in host_optional.c. -lhilog_ndk.z,
 # -lnative_window, -limage_source, -lpixelmap, -lohvibrator.z, -lnet_connection,
 # -lability_access_control, -llocation_ndk and -lohsensor must NOT come back here.
-"$NATIVE/llvm/bin/clang++" --target=aarch64-linux-ohos --sysroot="$NATIVE/sysroot" \
+"$NATIVE/llvm/bin/clang++" --target="$TARGET" --sysroot="$NATIVE/sysroot" \
     -fPIC -shared -O2 -std=c++17 -Wall \
     -I"$NATIVE/sysroot/usr/include" \
     --ld-path="$LLD" \

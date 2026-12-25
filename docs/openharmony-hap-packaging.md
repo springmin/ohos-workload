@@ -1907,6 +1907,20 @@ Asset materialization uses `scripts/sync-icu-assets.sh` with
 `icu_x64_asset_url`/`icu_x64_asset_sha256` inputs. The tracked x86_64 manifests are
 `packs/Microsoft.OpenHarmony.Sdk/{1.0.3,1.0.9}/icu/OpenHarmony-v6.1-Release/x86_64/manifest.txt`.
 
+The x86_64 workload path was validated end-to-end through HAP packaging/signing (2026-12-25):
+a fresh minimal 12.0 SDK with the x64 workload packs installed publishes a
+`net12.0-openharmony23.0` JIT project with `-r openharmony-x64 -p:OpenHarmonyAbi=x86_64
+-p:OpenHarmonyHapPackage=true -p:OpenHarmonyHapSigning=true -p:OpenHarmonySdkRoot=<SDK root>`
+into a signed HAP (221 entries, 208 `libs/x86_64/` files, 18 x86-64 ELFs with `.codesign`, plus
+the bundled ICU 74.2 libraries/data in `libs/x86_64/` + `resources/rawfile/icu/`). The HAP
+verifies with `hap-sign-tool verify-app`; `module.json` carries the unchanged API 20 minimum
+floor (`60000020`) and API 23 target (`60101024`). Installing/launching this HAP on a booted
+KaihongOS 6.1 x86 VM or physical target is still pending (no KVM x86 host here), so this remains
+a feasibility packaging/signing result and not a device-support claim. See
+`docs/12.0-openharmony-workload.md` for the exact pack/host inputs and hashes; the x64 host and
+BCL payloads are git-ignored and must be materialized (build-host x64 + feasibility runtime
+nupkg) before packing a bundle.
+
 ## Minimum API and build contracts
 
 - `OpenHarmony.MinApi.targets` normalizes `SupportedOSPlatformVersion` (`20` -> `20.0`), derives

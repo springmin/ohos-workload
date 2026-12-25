@@ -17,6 +17,42 @@ root, feed, manifest_path = sys.argv[1:4]
 manifest = json.load(open(manifest_path))
 packs = manifest["packs"]
 
+# Refuse to pack an incomplete x64 workload: the tracked pack skeletons carry only
+# metadata, while the host/runtime/BCL/AspNetCore payloads are git-ignored. A metadata-only
+# x64 pack would install cleanly and then fail at HAP/runtime load time.
+x64_ids = (
+    "Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64",
+    "Microsoft.NETCore.App.Runtime.openharmony-x64",
+    "Microsoft.AspNetCore.App.Runtime.openharmony-x64",
+)
+if any(pack_id in packs for pack_id in x64_ids):
+    missing = []
+    def require(pack_id, rel):
+        info = packs.get(pack_id)
+        if not info:
+            return
+        path = os.path.join(root, "packs", pack_id, info["version"], rel)
+        if not os.path.isfile(path):
+            missing.append(path)
+    require("Microsoft.OpenHarmony.Sdk", "hosts/x86_64/libopenharmonyhost.so")
+    require("Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64",
+            "runtimes/openharmony-x64/lib/net12.0/Microsoft.OpenHarmony.dll")
+    require("Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64",
+            "runtimes/openharmony-x64/lib/net12.0/Microsoft.OpenHarmony.Hosting.dll")
+    require("Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64",
+            "runtimes/openharmony-x64/lib/net12.0/Microsoft.OpenHarmony.Maui.Graphics.dll")
+    require("Microsoft.NETCore.App.Runtime.openharmony-x64",
+            "runtimes/openharmony-x64/native/libcoreclr.so")
+    require("Microsoft.AspNetCore.App.Runtime.openharmony-x64",
+            "runtimes/openharmony-x64/lib/net12.0/Microsoft.AspNetCore.Components.Web.dll")
+    if missing:
+        print("pack-local-workload: refusing to pack incomplete openharmony-x64 payload:", file=sys.stderr)
+        for path in missing:
+            print(f"  missing {path}", file=sys.stderr)
+        print("  materialize via scripts/prepare-packs.sh (OPENHARMONY_X64_RUNTIME_NUPKG=...) "
+              "and scripts/build-host.sh --arch x64 --version <sdk-pack-version>", file=sys.stderr)
+        raise SystemExit(1)
+
 for pack_id, info in packs.items():
     version = info["version"]
     src = os.path.join(root, "packs", pack_id, version)

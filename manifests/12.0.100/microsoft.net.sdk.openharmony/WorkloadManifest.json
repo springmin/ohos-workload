@@ -8,9 +8,12 @@
         "Microsoft.OpenHarmony.Ref.20.0",
         "Microsoft.OpenHarmony.Runtime.20.0.openharmony-arm64",
         "Microsoft.NETCore.App.Runtime.openharmony-arm64",
+        "Microsoft.NETCore.App.Runtime.openharmony-x64",
         "Microsoft.AspNetCore.App.Runtime.openharmony-arm64",
+        "Microsoft.AspNetCore.App.Runtime.openharmony-x64",
         "Microsoft.OpenHarmony.Ref.26.0",
         "Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64",
+        "Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64",
         "Microsoft.OpenHarmony.Templates"
       ],
       "platforms": [
@@ -18,7 +21,8 @@
         "linux-arm64",
         "osx-arm64",
         "win-x64",
-        "openharmony-arm64"
+        "openharmony-arm64",
+        "openharmony-x64"
       ]
     }
   },
@@ -39,7 +43,15 @@
       "kind": "framework",
       "version": "12.0.0-dev"
     },
+    "Microsoft.NETCore.App.Runtime.openharmony-x64": {
+      "kind": "framework",
+      "version": "12.0.0-dev"
+    },
     "Microsoft.AspNetCore.App.Runtime.openharmony-arm64": {
+      "kind": "framework",
+      "version": "12.0.0-dev"
+    },
+    "Microsoft.AspNetCore.App.Runtime.openharmony-x64": {
       "kind": "framework",
       "version": "12.0.0-dev"
     },
@@ -48,6 +60,10 @@
       "version": "1.0.2"
     },
     "Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64": {
+      "kind": "framework",
+      "version": "1.0.2"
+    },
+    "Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64": {
       "kind": "framework",
       "version": "1.0.2"
     },

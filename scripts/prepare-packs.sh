@@ -76,6 +76,7 @@ fi
 BCL="$W/packs/Microsoft.NETCore.App.Runtime.openharmony-arm64/$RTV"
 ref_pack_version() { manifest_pack_version "Microsoft.OpenHarmony.Ref.$1"; }
 runtime_pack_version() { manifest_pack_version "Microsoft.OpenHarmony.Runtime.$1.openharmony-arm64"; }
+runtime_pack_version_rid() { manifest_pack_version "Microsoft.OpenHarmony.Runtime.$1.$2"; }
 
 # Expected digest of whatever artifact gets unpacked. EXPECT_SHA_SRC records where it came
 # from: "explicit" (env or --sha256) always wins, "sidecar" only fills a gap.
@@ -224,6 +225,28 @@ XML
 done
 echo "   MauiGraphics backend placed into the two platform runtime packs"
 
+X64_RT_VER="$(runtime_pack_version_rid 26.0 openharmony-x64 || true)"
+if [ -n "$X64_RT_VER" ]; then
+  echo "== 1c-x64/2 mirrored OpenHarmony x86_64 managed runtime pack =="
+  RT_VER_26="$(runtime_pack_version 26.0)"
+  SRC_RT="$W/packs/Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64/$RT_VER_26/runtimes/openharmony-arm64/lib/$TFM"
+  for _x64rt_dll in Microsoft.OpenHarmony.dll Microsoft.OpenHarmony.Hosting.dll Microsoft.OpenHarmony.Maui.Graphics.dll; do
+    [ -f "$SRC_RT/$_x64rt_dll" ] || { echo "arm64 managed runtime pack payload is missing: $SRC_RT/$_x64rt_dll" >&2; exit 1; }
+  done
+  X64_RT="$W/packs/Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64/$X64_RT_VER"
+  mkdir -p "$X64_RT/runtimes/openharmony-x64/lib/$TFM" "$X64_RT/data"
+  cp -f "$SRC_RT/Microsoft.OpenHarmony.dll" "$SRC_RT/Microsoft.OpenHarmony.Hosting.dll" "$SRC_RT/Microsoft.OpenHarmony.Maui.Graphics.dll" \
+      "$X64_RT/runtimes/openharmony-x64/lib/$TFM/"
+  cat > "$X64_RT/data/RuntimeList.xml" <<XML
+<FileList TargetFrameworkIdentifier=".NETCoreApp" TargetFrameworkVersion="$TFMVER" FrameworkName="Microsoft.OpenHarmony" Name="Microsoft OpenHarmony">
+  <File Type="Managed" Path="runtimes/openharmony-x64/lib/$TFM/Microsoft.OpenHarmony.dll" AssemblyName="Microsoft.OpenHarmony" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  <File Type="Managed" Path="runtimes/openharmony-x64/lib/$TFM/Microsoft.OpenHarmony.Hosting.dll" AssemblyName="Microsoft.OpenHarmony.Hosting" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+  <File Type="Managed" Path="runtimes/openharmony-x64/lib/$TFM/Microsoft.OpenHarmony.Maui.Graphics.dll" AssemblyName="Microsoft.OpenHarmony.Maui.Graphics" PublicKeyToken="" AssemblyVersion="1.0.0.0" FileVersion="1.0.0.0" />
+</FileList>
+XML
+  echo "   placed x86_64 OpenHarmony.Runtime.26.0 managed assemblies into $X64_RT"
+fi
+
 echo "== 1d/2 packaging task assembly =="
 # The hap-packaging tasks are compiled once and shipped in every SDK pack's tools/ (the pack
 # targets load them with UsingTask AssemblyFile; scripts/selftest-tasks.sh asserts both the build
@@ -276,6 +299,50 @@ zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
 PY
   echo "   laid out $ASPNET"
 fi
+
+# Materialize the x86_64 packs before the arm64 "already laid out" shortcut, so a tree
+# carrying only tracked pack metadata still fails closed (or derives/extracts the payload)
+# instead of silently leaving stub x64 packs behind.
+X64_ASPNET_VER="$(manifest_pack_version "Microsoft.AspNetCore.App.Runtime.openharmony-x64" 2>/dev/null || true)"
+if [ -n "$X64_ASPNET_VER" ]; then
+  echo "== 2-x64a/2 derived OpenHarmony x86_64 ASP.NET Core runtime pack =="
+  X64_ASPNET="$W/packs/Microsoft.AspNetCore.App.Runtime.openharmony-x64/$X64_ASPNET_VER"
+  python3 "$W/scripts/mirror-aspnetcore-pack-x64.py" "$ASPNET" "$X64_ASPNET" \
+    || { echo "failed to derive $X64_ASPNET from $ASPNET" >&2; exit 1; }
+fi
+X64_RTV="$(manifest_pack_version "Microsoft.NETCore.App.Runtime.openharmony-x64" 2>/dev/null || true)"
+if [ -n "$X64_RTV" ]; then
+  echo "== 2-x64b/2 OpenHarmony x86_64 BCL runtime pack =="
+  X64_BCL="$W/packs/Microsoft.NETCore.App.Runtime.openharmony-x64/$X64_RTV"
+  if [ -f "$X64_BCL/runtimes/openharmony-x64/native/libcoreclr.so" ]; then
+    echo "   x86_64 BCL runtime pack already laid out"
+  else
+    [ -n "${OPENHARMONY_X64_RUNTIME_NUPKG:-}" ] || {
+      echo "x86_64 BCL runtime pack payload is missing under $X64_BCL" >&2
+      echo "  set OPENHARMONY_X64_RUNTIME_NUPKG=/path/to/Microsoft.NETCore.App.Runtime.openharmony-x64.$X64_RTV.nupkg" >&2
+      exit 1
+    }
+    [ -f "$OPENHARMONY_X64_RUNTIME_NUPKG" ] || { echo "OPENHARMONY_X64_RUNTIME_NUPKG not found: $OPENHARMONY_X64_RUNTIME_NUPKG" >&2; exit 1; }
+    if [ -n "${OPENHARMONY_X64_RUNTIME_SHA256:-}" ]; then
+      _x64_got="$(digest_artifact "$OPENHARMONY_X64_RUNTIME_NUPKG")"
+      [ "$_x64_got" = "$OPENHARMONY_X64_RUNTIME_SHA256" ] || {
+        echo "sha256 mismatch for $OPENHARMONY_X64_RUNTIME_NUPKG: expected $OPENHARMONY_X64_RUNTIME_SHA256, got $_x64_got" >&2
+        exit 1
+      }
+    fi
+    mkdir -p "$X64_BCL"
+    python3 - "$OPENHARMONY_X64_RUNTIME_NUPKG" "$X64_BCL" <<'PY'
+import sys, zipfile
+zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+PY
+    [ -f "$X64_BCL/runtimes/openharmony-x64/native/libcoreclr.so" ] || {
+      echo "$OPENHARMONY_X64_RUNTIME_NUPKG did not contain the openharmony-x64 native runtime payload" >&2
+      exit 1
+    }
+    echo "   laid out $X64_BCL"
+  fi
+fi
+
 if [ -f "$BCL/data/RuntimeList.xml" ]; then echo "   already laid out"; exit 0; fi
 if [ -z "$NPKG" ]; then
   NPKG="${RUNTIME_PACK_PATH:-/data/storage/el2/base/tmp/opencode/ohos-runtime-pack.nupkg}"
@@ -326,7 +393,6 @@ s = open(rl, encoding='utf-8-sig').read().replace('runtimes/ohos-arm64/','runtim
 open(rl,'w',encoding='utf-8').write(s)
 PY
 echo "   laid out $BCL"
-
 
 echo "== 2/2 normalize the runtime pack deps.json (RID rename) =="
 python3 - "$BCL" <<'PY'

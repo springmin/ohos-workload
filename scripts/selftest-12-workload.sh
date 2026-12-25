@@ -97,6 +97,9 @@ expected_packs = [
     'Microsoft.AspNetCore.App.Runtime.openharmony-arm64',
     'Microsoft.OpenHarmony.Ref.26.0',
     'Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64',
+    'Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64',
+    'Microsoft.NETCore.App.Runtime.openharmony-x64',
+    'Microsoft.AspNetCore.App.Runtime.openharmony-x64',
     'Microsoft.OpenHarmony.Templates',
 ]
 packs = manifest.get('packs', {})
@@ -105,7 +108,8 @@ missing_declared = [p for p in expected_packs if p not in declared]
 check(not missing_declared, 'T1 workload lists the full net12.0 pack set'
       + (f' (missing: {missing_declared})' if missing_declared else ''))
 platforms = workload.get('platforms', [])
-check('openharmony-arm64' in platforms, 'T1 workload platforms include openharmony-arm64')
+check('openharmony-arm64' in platforms and 'openharmony-x64' in platforms,
+      'T1 workload platforms include openharmony-arm64 and openharmony-x64')
 missing_pack_dirs = []
 for pack_id in expected_packs:
     pack_version = packs.get(pack_id, {}).get('version', '')
@@ -157,6 +161,34 @@ for api in ('20.0', '26.0'):
     check(ok, f'T2 {rt_id} RuntimeList uses TargetFrameworkVersion=12.0 and net12.0 runtimes paths'
           + ('' if ok else f' ({detail})'))
 
+x64_rt_id = 'Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64'
+x64_rt_version = packs.get(x64_rt_id, {}).get('version', '')
+x64_rt_xml = w / 'packs' / x64_rt_id / x64_rt_version / 'data' / 'RuntimeList.xml'
+ok = x64_rt_xml.is_file()
+detail = 'missing file'
+if ok:
+    root = ET.parse(x64_rt_xml).getroot()
+    ok = root.attrib.get('TargetFrameworkVersion') == '12.0'
+    entries = [e.attrib.get('Path', '') for e in root.findall('File')]
+    if not entries or any(not p.startswith('runtimes/openharmony-x64/lib/net12.0/') for p in entries):
+        ok = False
+        detail = f'entries={entries}'
+check(ok, f'T2 {x64_rt_id} RuntimeList uses TargetFrameworkVersion=12.0 and openharmony-x64 paths'
+      + ('' if ok else f' ({detail})'))
+
+x64_bcl_xml = w / 'packs' / 'Microsoft.NETCore.App.Runtime.openharmony-x64' / packs.get('Microsoft.NETCore.App.Runtime.openharmony-x64', {}).get('version', '') / 'data' / 'RuntimeList.xml'
+check(x64_bcl_xml.is_file() and 'runtimes/openharmony-x64/' in x64_bcl_xml.read_text(encoding='utf-8-sig'),
+      'T2 Microsoft.NETCore.App.Runtime.openharmony-x64 RuntimeList carries openharmony-x64 paths')
+
+x64_aspnet_version = packs.get('Microsoft.AspNetCore.App.Runtime.openharmony-x64', {}).get('version', '')
+x64_aspnet_root = w / 'packs' / 'Microsoft.AspNetCore.App.Runtime.openharmony-x64' / x64_aspnet_version
+x64_aspnet_xml = x64_aspnet_root / 'data' / 'RuntimeList.xml'
+x64_aspnet_deps = x64_aspnet_root / 'runtimes' / 'openharmony-x64' / 'lib' / 'net12.0' / 'Microsoft.AspNetCore.App.deps.json'
+check(x64_aspnet_xml.is_file() and 'runtimes/openharmony-x64/' in x64_aspnet_xml.read_text(encoding='utf-8-sig')
+      and x64_aspnet_deps.is_file() and 'openharmony-x64' in x64_aspnet_deps.read_text(encoding='utf-8-sig')
+      and 'openharmony-arm64' not in x64_aspnet_xml.read_text(encoding='utf-8-sig'),
+      'T2 Microsoft.AspNetCore.App.Runtime.openharmony-x64 metadata carries openharmony-x64 paths only')
+
 sdk_root = w / 'packs' / 'Microsoft.OpenHarmony.Sdk' / sdk_version
 sdk_targets = (sdk_root / 'Sdk' / 'Sdk.targets').read_text(encoding='utf-8')
 check('<TargetPlatformVersion>20.0</TargetPlatformVersion>' in sdk_targets,
@@ -169,6 +201,8 @@ kfr_ok = re.search(
 check(kfr_ok, 'T3 PlatformItems registers the Microsoft.OpenHarmony KnownFrameworkReference for net12.0')
 check("TargetFrameworkVersion)' == 'v11.0'" in platform_items,
       'T3 PlatformItems keeps the AspNetCore runtime-pack pin scoped to net11.0')
+check('openharmony-x64' in platform_items and 'RuntimePackRuntimeIdentifiers="%(RuntimePackRuntimeIdentifiers);openharmony-arm64;openharmony-x64"' in platform_items,
+      'T3 PlatformItems widens the CoreCLR/NativeAOT RID lists to openharmony-x64')
 
 nativeaot = (sdk_root / 'targets' / 'OpenHarmony.NativeAot.targets').read_text(encoding='utf-8')
 check(re.search(r'<CompressSymbols[^>]*>\s*false\s*</CompressSymbols>', nativeaot) is not None,
@@ -242,9 +276,18 @@ check('TFM="${TFM:-net11.0}"' in prepare and 'SDK_BAND:-11.0.100' in prepare,
 check(prepare.count('-p:OpenHarmonyTargetFramework="$TFM"') >= 2 and 'PREPARE_PACKS_SKIP_TESTHOST' in prepare
       and 'skipped test host build for $TFM' not in prepare,
       'T5 prepare-packs builds the TestHost projects for the selected 12.0 TFM')
+check('mirror-aspnetcore-pack-x64.py' in prepare and 'OPENHARMONY_X64_RUNTIME_NUPKG' in prepare
+      and 'Runtime.26.0.openharmony-x64' in prepare,
+      'T5 prepare-packs materializes the x64 managed/BCL/AspNetCore runtime packs')
 packer = (w / 'scripts' / 'pack-workload-bundle.sh').read_text(encoding='utf-8')
 check('rm -f "$W/.feed"/*.nupkg' in packer,
       'T5 pack-workload-bundle clears stale feed nupkgs before assembling a bundle')
+check('ICU_REQUIRE_X64=1' in packer,
+      'T5 pack-workload-bundle requires x86_64 ICU assets when the manifest pins x64 packs')
+packer_local = (w / 'scripts' / 'pack-local-workload.sh').read_text(encoding='utf-8')
+check('refusing to pack incomplete openharmony-x64 payload' in packer_local
+      and 'hosts/x86_64/libopenharmonyhost.so' in packer_local,
+      'T5 pack-local-workload fails closed on incomplete x64 payloads')
 
 # T6 time-zone data bundle (TZDIR) contract.
 hap_targets = (sdk_root / 'targets' / 'OpenHarmony.Hap.targets').read_text(encoding='utf-8')

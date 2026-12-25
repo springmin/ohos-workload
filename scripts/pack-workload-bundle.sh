@@ -23,10 +23,22 @@ STAGE="$OUT/$NAME"
 # ICU binaries/data are untracked in git. Fail closed instead of emitting a bundle whose Sdk
 # pack only carries the manifest.txt files: the SDK tarball gate rejects such a bundle.
 log "== verifying materialized ICU assets (Sdk pack $SDKVER) =="
-sh "$W/scripts/sync-icu-assets.sh" --check || {
-    echo "pack-workload-bundle: ICU assets for Sdk pack $SDKVER are missing or stale; run scripts/sync-icu-assets.sh with ICU_ASSET_ROOT=<assets> before packing" >&2
-    exit 1
-}
+if python3 - "$MANIFEST" <<'PY'
+import json, sys
+packs = json.load(open(sys.argv[1], encoding="utf-8")).get("packs", {})
+sys.exit(0 if "Microsoft.NETCore.App.Runtime.openharmony-x64" in packs else 1)
+PY
+then
+    ICU_REQUIRE_X64=1 sh "$W/scripts/sync-icu-assets.sh" --check || {
+        echo "pack-workload-bundle: arm64 and x86_64 ICU assets for Sdk pack $SDKVER are missing or stale; run scripts/sync-icu-assets.sh with ICU_ASSET_ROOT=<arm64-assets> ICU_X64_ASSET_ROOT=<x64-assets> ICU_REQUIRE_X64=1 before packing" >&2
+        exit 1
+    }
+else
+    sh "$W/scripts/sync-icu-assets.sh" --check || {
+        echo "pack-workload-bundle: ICU assets for Sdk pack $SDKVER are missing or stale; run scripts/sync-icu-assets.sh with ICU_ASSET_ROOT=<assets> before packing" >&2
+        exit 1
+    }
+fi
 
 log "== packing the workload feed =="
 # Drop nupkgs from a previous version so the bundle cannot carry stale pack versions.
@@ -48,7 +60,8 @@ Contents:
 - `feed/*.nupkg` — the workload packs (Sdk/Ref/Runtime + the BCL runtime pack alias).
   The Sdk pack also carries the prebuilt ArkTS shells (`templates/ets/modules.abc`
   headless and `templates/ets/modules.ui.abc` UI) and the native host
-  (`hosts/arm64-v8a/libopenharmonyhost.so`, self-signed with the SDK's ElfSigner).
+  (`hosts/arm64-v8a/libopenharmonyhost.so`; x64 bands also carry
+  `hosts/x86_64/libopenharmonyhost.so`, self-signed with the SDK's ElfSigner).
 - `install-ohos-workload.sh` — installer
 
 Install into a .NET SDK root:

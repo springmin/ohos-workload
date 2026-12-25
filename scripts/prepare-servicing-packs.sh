@@ -37,6 +37,7 @@ NEW_ASPNETCORE_REF_VERSION="${NEW_ASPNETCORE_REF_VERSION:-11.0.0}"
 OLD_SDK_PACK="${OLD_SDK_PACK:-1.0.0}"
 OLD_INTERNAL_PACK="${OLD_INTERNAL_PACK:-1.0.0}"
 OLD_INTERNAL_VERSION="${OLD_INTERNAL_VERSION:-1.0.0-preview.32}"
+MANIFEST="$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json"
 
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
@@ -130,6 +131,34 @@ else
     cp -a "$W/packs/Microsoft.OpenHarmony.Sdk/$OLD_SDK_PACK" "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK"
 fi
 
+has_x64_pack() { # <pack-id>
+    python3 - "$MANIFEST" "$1" <<'PYH'
+import json, sys
+packs = json.load(open(sys.argv[1], encoding="utf-8")).get("packs", {})
+sys.exit(0 if sys.argv[2] in packs else 1)
+PYH
+}
+manifest_pack_version() { # <pack-id> -> version ("" when absent)
+    python3 - "$MANIFEST" "$1" <<'PYV'
+import json, sys
+packs = json.load(open(sys.argv[1], encoding="utf-8")).get("packs", {})
+print((packs.get(sys.argv[2]) or {}).get("version", ""))
+PYV
+}
+
+if has_x64_pack "Microsoft.NETCore.App.Runtime.openharmony-x64"; then
+    HOST_X64="$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK/hosts/x86_64/libopenharmonyhost.so"
+    if [ ! -f "$HOST_X64" ]; then
+        if [ -n "${X64_HOST_SO:-}" ] && [ -f "${X64_HOST_SO}" ]; then
+            mkdir -p "$(dirname "$HOST_X64")"
+            cp -f "$X64_HOST_SO" "$HOST_X64"
+            log "seeded x64 host from $X64_HOST_SO"
+        else
+            die "missing $HOST_X64 (run scripts/build-host.sh --arch x64 --version $NEW_SDK_PACK, or set X64_HOST_SO)"
+        fi
+    fi
+fi
+
 for api in 20.0 26.0; do
     if [ "$OLD_INTERNAL_PACK" = "$NEW_INTERNAL_PACK" ]; then
         log "keeping extracted Ref/Runtime.$api $NEW_INTERNAL_PACK"
@@ -144,6 +173,18 @@ for api in 20.0 26.0; do
     cp -a "$W/packs/Microsoft.OpenHarmony.Runtime.$api.openharmony-arm64/$OLD_INTERNAL_PACK" \
           "$W/packs/Microsoft.OpenHarmony.Runtime.$api.openharmony-arm64/$NEW_INTERNAL_PACK"
 done
+
+# x64 managed platform runtime pack (12.0 feasibility band): version it with the same
+# internal pack version when the manifest carries the x64 pack.
+OLD_X64_RT_PACK="$(manifest_pack_version "Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64")"
+if [ -n "$OLD_X64_RT_PACK" ] && [ "$OLD_X64_RT_PACK" != "$NEW_INTERNAL_PACK" ]; then
+    log "copying Runtime.26.0.openharmony-x64 $OLD_X64_RT_PACK -> $NEW_INTERNAL_PACK"
+    [ -d "$W/packs/Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64/$OLD_X64_RT_PACK" ] \
+        || die "missing source x64 Runtime pack: packs/Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64/$OLD_X64_RT_PACK"
+    rm -rf "$W/packs/Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64/$NEW_INTERNAL_PACK"
+    cp -a "$W/packs/Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64/$OLD_X64_RT_PACK" \
+          "$W/packs/Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64/$NEW_INTERNAL_PACK"
+fi
 
 # The workload manifest also references the BCL runtime packs. The repo only
 # carries the GA 11.0.0 copies, so fetch the matching servicing nupkgs from the
@@ -181,6 +222,31 @@ PY
 }
 fetch_bcl_pack runtime-ohos Microsoft.NETCore.App.Runtime.openharmony-arm64
 fetch_bcl_pack aspnetcore-ohos Microsoft.AspNetCore.App.Runtime.openharmony-arm64
+
+if has_x64_pack "Microsoft.NETCore.App.Runtime.openharmony-x64"; then
+    X64_BCL_PACK="$W/packs/Microsoft.NETCore.App.Runtime.openharmony-x64/$NEW_RUNTIME_VERSION"
+    X64_RUNTIME_NUPKG_LOCAL="${RUNTIME_X64_NUPKG:-${OPENHARMONY_X64_RUNTIME_NUPKG:-}}"
+    if [ -n "$X64_RUNTIME_NUPKG_LOCAL" ]; then
+        [ -f "$X64_RUNTIME_NUPKG_LOCAL" ] || die "x64 runtime pack not found: $X64_RUNTIME_NUPKG_LOCAL"
+        if [ -n "${RUNTIME_X64_NUPKG_SHA256:-}" ]; then
+            _x64sum="$(sha256sum "$X64_RUNTIME_NUPKG_LOCAL" | cut -d' ' -f1)"
+            [ "$_x64sum" = "$RUNTIME_X64_NUPKG_SHA256" ] || die "sha256 mismatch for $X64_RUNTIME_NUPKG_LOCAL: expected $RUNTIME_X64_NUPKG_SHA256, got $_x64sum"
+        fi
+        rm -rf "$X64_BCL_PACK"
+        mkdir -p "$X64_BCL_PACK"
+        python3 - "$X64_RUNTIME_NUPKG_LOCAL" "$X64_BCL_PACK" <<'PYX64'
+import sys, zipfile
+zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+PYX64
+        log "laid out x64 BCL runtime pack from $X64_RUNTIME_NUPKG_LOCAL"
+    elif [ ! -f "$X64_BCL_PACK/runtimes/openharmony-x64/native/libcoreclr.so" ]; then
+        die "missing openharmony-x64 BCL runtime pack payload under $X64_BCL_PACK; set RUNTIME_X64_NUPKG (or OPENHARMONY_X64_RUNTIME_NUPKG)"
+    fi
+    python3 "$W/scripts/mirror-aspnetcore-pack-x64.py" \
+        "$W/packs/Microsoft.AspNetCore.App.Runtime.openharmony-arm64/$NEW_RUNTIME_VERSION" \
+        "$W/packs/Microsoft.AspNetCore.App.Runtime.openharmony-x64/$NEW_RUNTIME_VERSION" \
+        || die "failed to derive the openharmony-x64 ASP.NET Core runtime pack"
+fi
 
 log "patching the Sdk pack framework versions"
 python3 - "$W/packs/Microsoft.OpenHarmony.Sdk/$NEW_SDK_PACK" "$OLD_INTERNAL_VERSION" "$NEW_INTERNAL_PACK" "$NEW_RUNTIME_VERSION" "$NEW_ASPNETCORE_REF_VERSION" <<'PY'
@@ -221,15 +287,20 @@ manifest["packs"]["Microsoft.OpenHarmony.Sdk"]["version"] = sdk_pack
 for pack in (
     "Microsoft.OpenHarmony.Ref.20.0",
     "Microsoft.OpenHarmony.Runtime.20.0.openharmony-arm64",
-    "Microsoft.OpenHarmony.Ref.26.0",
     "Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64",
+    "Microsoft.OpenHarmony.Ref.26.0",
+    "Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64",
 ):
-    manifest["packs"][pack]["version"] = internal_pack
+    if pack in manifest["packs"]:
+        manifest["packs"][pack]["version"] = internal_pack
 for pack in (
     "Microsoft.NETCore.App.Runtime.openharmony-arm64",
+    "Microsoft.NETCore.App.Runtime.openharmony-x64",
     "Microsoft.AspNetCore.App.Runtime.openharmony-arm64",
+    "Microsoft.AspNetCore.App.Runtime.openharmony-x64",
 ):
-    manifest["packs"][pack]["version"] = runtime_version
+    if pack in manifest["packs"]:
+        manifest["packs"][pack]["version"] = runtime_version
 with open(path, "w", encoding="utf-8") as f:
     json.dump(manifest, f, indent=2)
     f.write("\n")
