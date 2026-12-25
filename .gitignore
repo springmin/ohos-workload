@@ -30,4 +30,5 @@ __pycache__/
 
 # OpenHarmony ICU assets are materialized and verified by scripts/sync-icu-assets.sh
 packs/Microsoft.OpenHarmony.Sdk/*/icu/**/*.so
+packs/Microsoft.OpenHarmony.Sdk/*/icu/**/*.so.*
 packs/Microsoft.OpenHarmony.Sdk/*/icu/**/*.dat

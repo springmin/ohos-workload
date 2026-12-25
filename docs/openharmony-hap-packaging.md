@@ -1881,6 +1881,32 @@ explicit opt-out; missing assets fail the build instead of silently switching to
 The host policy is covered by `scripts/selftest-host-icu.sh` and the loader was validated against
 signed ICU 72.1 and 74.2 assets on device.
 
+### x86_64 ABI and KaihongOS 6.1 bundled ICU
+
+`x86_64` HAPs use the same API 23+/ICU 74.2 band but load the asset manifest from
+`icu/OpenHarmony-v6.1-Release/x86_64/` (selected automatically from
+`OpenHarmonyAbi=x86_64`; API `< 23` x86_64 is rejected because no ICU 72.1 x64 assets are
+provided). The manifest stages `libhmicuuc.z.so`, `libhmicui18n.z.so` and the small
+`libicudata.so.74` dependency into `libs/x86_64/`, with `icudt74l.dat` in
+`resources/rawfile/icu/`. `OpenHarmony.Icu.targets` also verifies that the manifest's ELF
+machine matches the ABI (`62` for x86_64, `183` for arm64-v8a) before the task re-checks each
+file's hash, size and ELF header.
+
+These x86_64 libraries are OpenHarmony-style shared libraries built from upstream ICU 74.2
+(`runtime-ohos/scripts/build-ohos-icu-shared.sh`), not copies of the KaihongOS system ICU:
+the official KaihongOS 6.1.2.00 x86 image's `/system/lib64/platformsdk/libhmicui18n.z.so`
+omits 17 APIs required by the .NET globalization PAL (`ucol_openElements_74` etc.), which
+would abort `GlobalizationNative_LoadICU` if the runtime relied on the vendor pair. Staging
+the complete libraries in the signed `libs/x86_64/` and preloading them in the native host
+(`host_icu.c` prefers `app_dir`/`libs/<abi>` before the loader search path) closes that
+vendor gap. The x64 runtime container probe with the built libraries passed loader
+(direct/preload), globalization CLI, TZDIR and trust cases in run `51731667021`.
+Asset materialization uses `scripts/sync-icu-assets.sh` with
+`ICU_X64_ASSET_ROOT=<assets>/OpenHarmony-v6.1-Release/x86_64` and
+`ICU_REQUIRE_X64=1`; `ohos-workload-bundle.yml` takes the pinned
+`icu_x64_asset_url`/`icu_x64_asset_sha256` inputs. The tracked x86_64 manifests are
+`packs/Microsoft.OpenHarmony.Sdk/{1.0.3,1.0.9}/icu/OpenHarmony-v6.1-Release/x86_64/manifest.txt`.
+
 ## Minimum API and build contracts
 
 - `OpenHarmony.MinApi.targets` normalizes `SupportedOSPlatformVersion` (`20` -> `20.0`), derives

@@ -5,8 +5,9 @@ name: ohos-workload-bundle
 # copying the repo's Sdk pack 1.0.3 -> 1.0.4 and pinning the requested
 # runtime/aspnetcore version, then packed with scripts/pack-workload-bundle.sh.
 # ICU binaries/data are not tracked in git; the workflow downloads the pinned
-# ICU asset tarball, verifies its SHA-256 and materializes it before packing
-# (pack-workload-bundle.sh also fails closed when the assets are absent).
+# arm64 and x86_64 ICU asset tarballs, verifies their SHA-256 values and
+# materializes both before packing (pack-workload-bundle.sh also fails closed
+# when the required assets are absent).
 # Manual dispatch only; pass a release_tag to publish the tarball + SHA256SUMS
 # to a GitHub release. The SDK installer consumes the bundle from the sdk-ohos
 # release workload-<version>; the mirror step below copies it there when the
@@ -54,6 +55,14 @@ on:
         description: sha256 pin for icu_asset_url
         required: false
         default: '68587edf23be342038698cb37aa7b76216e5869e43b51fc6d980b3498b4d8836'
+      icu_x64_asset_url:
+        description: x86_64 ICU 74.2 asset tarball (OpenHarmony-v6.1-Release/x86_64/ + icudt74l.dat)
+        required: false
+        default: 'https://github.com/springmin/runtime-ohos/releases/download/ci-x64-icu74-shared/ohos-icu-assets-x64-1.tar.gz'
+      icu_x64_asset_sha256:
+        description: sha256 pin for icu_x64_asset_url
+        required: false
+        default: 'f5dd2cbe5785511f94c431b88be0526905f8035c07691452128d56fbeab2de5b'
 
 permissions:
   contents: write
@@ -84,10 +93,16 @@ jobs:
         env:
           ICU_ASSET_URL: ${{ inputs.icu_asset_url }}
           ICU_ASSET_SHA256: ${{ inputs.icu_asset_sha256 }}
+          ICU_X64_ASSET_URL: ${{ inputs.icu_x64_asset_url }}
+          ICU_X64_ASSET_SHA256: ${{ inputs.icu_x64_asset_sha256 }}
         run: |
           set -euo pipefail
           [ -n "$ICU_ASSET_URL" ] && [ -n "$ICU_ASSET_SHA256" ] || {
             echo "::error::icu_asset_url and icu_asset_sha256 are required"
+            exit 1
+          }
+          [ -n "$ICU_X64_ASSET_URL" ] && [ -n "$ICU_X64_ASSET_SHA256" ] || {
+            echo "::error::icu_x64_asset_url and icu_x64_asset_sha256 are required for x86_64 HAP ICU bundling"
             exit 1
           }
           icu_tar="$RUNNER_TEMP/ohos-icu-assets.tar.gz"
@@ -97,9 +112,18 @@ jobs:
           rm -rf "$icu_dir"
           mkdir -p "$icu_dir"
           tar -xzf "$icu_tar" -C "$icu_dir"
-          ICU_ASSET_ROOT="$icu_dir" sh scripts/sync-icu-assets.sh
+          icu_x64_tar="$RUNNER_TEMP/ohos-icu-assets-x64.tar.gz"
+          icu_x64_dir="$RUNNER_TEMP/ohos-icu-assets-x64"
+          curl -fsSL --retry 3 --connect-timeout 20 -o "$icu_x64_tar" "$ICU_X64_ASSET_URL"
+          echo "$ICU_X64_ASSET_SHA256  $icu_x64_tar" | sha256sum -c -
+          rm -rf "$icu_x64_dir"
+          mkdir -p "$icu_x64_dir"
+          tar -xzf "$icu_x64_tar" -C "$icu_x64_dir"
+          ICU_ASSET_ROOT="$icu_dir" ICU_X64_ASSET_ROOT="$icu_x64_dir" ICU_REQUIRE_X64=1 sh scripts/sync-icu-assets.sh
 
       - name: Build the workload bundle
+        env:
+          ICU_REQUIRE_X64: '1'
         run: sh scripts/pack-workload-bundle.sh dist
 
       - name: Write checksums

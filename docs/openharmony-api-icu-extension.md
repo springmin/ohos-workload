@@ -19,13 +19,54 @@ The boundary is API 23: API `< 23` uses ICU 72.1; API `>= 23` uses ICU 74.2.
 The minimum supported API floor remains 20 (`60000020`) unless that policy is
 deliberately changed and validated with the resource compiler/tests.
 
+### x86_64 ICU bundling (API 23+)
+
+`arm64-v8a` HAPs keep the historical asset layout under
+`packs/Microsoft.OpenHarmony.Sdk/<sdk-pack>/icu/<release>/` (manifest, two
+system ICU libraries and the data file). `x86_64` HAPs use an ABI-specific
+subdirectory under the same release:
+
+```text
+packs/Microsoft.OpenHarmony.Sdk/<sdk-pack>/icu/OpenHarmony-v6.1-Release/x86_64/
+  manifest.txt
+  libhmicuuc.z.so
+  libhmicui18n.z.so
+  libicudata.so.74
+  icudt74l.dat
+```
+
+The three x86_64 libraries are OpenHarmony-style shared libraries built from
+upstream ICU 74.2 by `runtime-ohos/scripts/build-ohos-icu-shared.sh` (patched
+`SONAME`/`NEEDED`; `libc++_shared.so` comes from the SDK/HAP staging) and the
+data file is the standard OpenHarmony 6.1 `icudt74l.dat`. The x86_64 manifest
+records ELF class/machine `2/62`; `OpenHarmony.Icu.targets` selects the
+subdirectory from `OpenHarmonyAbi`, rejects x86_64 API `< 23`, verifies the
+manifest machine matches the ABI, and stages all three libraries into
+`libs/x86_64/` plus the data into `resources/rawfile/icu/`. This is also a
+KaihongOS compatibility requirement: the official KaihongOS 6.1.2.00 x86
+system image ships `/system/lib64/platformsdk/libhmicui18n.z.so` missing 17
+PAL-required ICU APIs (`ucol_open/closeElements`, `ucol_next/previous/getOffset/
+getVersion`, `udatpg_*`, all `usearch_*`), so the HAP must carry the complete
+OpenHarmony-style libraries in its signed `libs/x86_64/` instead of relying on
+the vendor system pair.
+
+`scripts/sync-icu-assets.sh` reads x86_64 sources from
+`ICU_X64_ASSET_ROOT/<release>/x86_64/` (defaults to `ICU_ASSET_ROOT`) and data
+from `<release>/icudt74l.dat`; pass `ICU_REQUIRE_X64=1` to fail closed when the
+x64 assets are absent (the `.github/workflows/ohos-workload-bundle.yml` inputs
+`icu_x64_asset_url`/`icu_x64_asset_sha256` materialize them for bundle builds).
+The checked-in x86_64 manifests pin the hashes for SDK packs `1.0.3` and
+`1.0.9`; binaries remain untracked and are materialized by the sync script.
+
 ## Adding a new ICU major band
 
 1. Add the new validated ICU assets under
    `packs/Microsoft.OpenHarmony.Sdk/<sdk-pack>/icu/<release>/` with
    `libhmicuuc.z.so`, `libhmicui18n.z.so`, the `icudt*.dat` file and its
-   `manifest.txt`. Add a `sync_one` row in `scripts/sync-icu-assets.sh` and
-   refresh the manifest with `ICU_ASSET_ROOT=... sh scripts/sync-icu-assets.sh`.
+   `manifest.txt` (x86_64 uses `<release>/x86_64/` with the extra
+   `libicudata.so.74`). Update the job lists in `scripts/sync-icu-assets.sh` and
+   refresh the manifest with `ICU_ASSET_ROOT=... sh scripts/sync-icu-assets.sh`
+   (and `ICU_X64_ASSET_ROOT=... ICU_REQUIRE_X64=1` when validating x86_64).
 2. Update `packs/Microsoft.OpenHarmony.Sdk/1.0.3/targets/OpenHarmony.Icu.targets`:
    add the newer band condition before the older conditions in
    `_OpenHarmonyIcuBand`, map it in `_OpenHarmonyIcuExpectedRelease`, and extend
@@ -81,8 +122,12 @@ runtime PR.
 
 ## Required checks
 
-- workload: `selftest-icu-assets.sh`, `selftest-p1-contracts.sh`,
+- workload: `selftest-icu-assets.sh` (both `SDK_BAND`s, arm64+x64),
+  `selftest-p1-contracts.sh` (M1c x86_64 selection/staging/ABI checks),
   `selftest-packs.sh`, `selftest-hap-targets.sh`
+- x64 container runtime probe: `runtime-ohos/.github/workflows/ohos-x64-feasibility.yml`
+  validates the bundled ICU 74.2 shared libraries against the x64 runtime pack
+  (run `51731667021` PASS with the upstream-built pair).
 - SDK: `test-sdk-icu-assets.sh`, `test-clean-machine-plan.sh`
 - full build: `ohos-full-build.yml` with `sdk-artifact: PASS` and OpenSSL check
 - device: `test/icu-probe/run-device.sh` for the added or changed API band

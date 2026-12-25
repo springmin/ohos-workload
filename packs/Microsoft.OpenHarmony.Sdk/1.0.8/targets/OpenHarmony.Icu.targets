@@ -1,10 +1,12 @@
 <Project>
   <!-- Full globalization (System ICU) staging for OpenHarmony HAPs.
-       The device ICU libraries are validated by OpenHarmonyStageIcuAssets against the
+       The device/ABI ICU libraries are validated by OpenHarmonyStageIcuAssets against the
        version/ABI/SHA-256 manifest, then staged into libs/<abi>/ so the HAP signature covers
        them. The matching icudt*.dat file goes into resources/rawfile/icu and is extracted to
        filesDir/icu by the ArkTS shell; the native host exports ICU_DATA before startup.
-       InvariantGlobalization=true (or OpenHarmonyIcuEnabled=false) is the explicit opt-out. -->
+       InvariantGlobalization=true (or OpenHarmonyIcuEnabled=false) is the explicit opt-out.
+       arm64-v8a keeps the historical release-root asset layout; x86_64 uses the release's
+       x86_64/ subdirectory (built from upstream ICU 74.2 and carrying libicudata.so.74). -->
   <Import Project="$(MSBuildThisFileDirectory)./OpenHarmony.ApiBands.props"
           Condition=" '$(_OpenHarmonyApiBandsImported)' != 'true' " />
   <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
@@ -19,8 +21,12 @@
     <_OpenHarmonyIcuExpectedRelease Condition=" '$(_OpenHarmonyIcuBand)' == '72' ">OpenHarmony-v6.0.0.1-Release</_OpenHarmonyIcuExpectedRelease>
     <_OpenHarmonyIcuExpectedRelease Condition=" '$(_OpenHarmonyIcuExpectedRelease)' == '' ">OpenHarmony-v6.1-Release</_OpenHarmonyIcuExpectedRelease>
     <OpenHarmonyIcuRelease Condition=" '$(OpenHarmonyIcuRelease)' == '' ">$(_OpenHarmonyIcuExpectedRelease)</OpenHarmonyIcuRelease>
+    <_OpenHarmonyIcuAbiDir Condition=" '$(OpenHarmonyAbi)' == 'x86_64' ">x86_64/</_OpenHarmonyIcuAbiDir>
+    <_OpenHarmonyIcuExpectedMachine Condition=" '$(OpenHarmonyAbi)' == 'x86_64' ">62</_OpenHarmonyIcuExpectedMachine>
+    <_OpenHarmonyIcuExpectedMachine Condition=" '$(OpenHarmonyAbi)' == 'arm64-v8a' ">183</_OpenHarmonyIcuExpectedMachine>
+    <_OpenHarmonyIcuExpectedMachine Condition=" '$(OpenHarmonyAbi)' == 'armeabi-v7a' ">40</_OpenHarmonyIcuExpectedMachine>
     <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' != '' ">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OpenHarmonyIcuAssetDir)'))</_OpenHarmonyIcuAssetDir>
-    <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' == '' ">$(_OpenHarmonySdkPackDir)icu/$(OpenHarmonyIcuRelease)/</_OpenHarmonyIcuAssetDir>
+    <_OpenHarmonyIcuAssetDir Condition=" '$(OpenHarmonyIcuAssetDir)' == '' ">$(_OpenHarmonySdkPackDir)icu/$(OpenHarmonyIcuRelease)/$(_OpenHarmonyIcuAbiDir)</_OpenHarmonyIcuAssetDir>
   </PropertyGroup>
 
   <UsingTask TaskName="OpenHarmonyStageIcuAssets" AssemblyFile="$(MSBuildThisFileDirectory)../tools/Microsoft.OpenHarmony.Tasks.dll" />
@@ -28,12 +34,20 @@
   <Target Name="_OpenHarmonyStageIcu"
           DependsOnTargets="_OpenHarmonyResolveHapStageDir"
           Condition=" '$(OpenHarmonyHapPackage)' == 'true' and '$(TargetPlatformIdentifier)' == 'openharmony' and '$(OpenHarmonyIcuEnabled)' == 'true' and '$(InvariantGlobalization)' != 'true' ">
+    <Error Condition=" '$(OpenHarmonyAbi)' == 'x86_64' and '$(_OpenHarmonyApiBelow23)' == 'true' and '$(TargetPlatformVersion)' != '' "
+           Text="OpenHarmony x86_64 requires API 23+ and the ICU 74.2 asset band; no x86_64 ICU 72.1 assets are provided (got API $(TargetPlatformVersion))." />
     <Error Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' and '$(OpenHarmonyIcuRelease)' != '$(_OpenHarmonyIcuExpectedRelease)' "
            Text="OpenHarmony API $(TargetPlatformVersion) is below API 23 and requires the ICU 72.1 asset band ($(_OpenHarmonyIcuExpectedRelease)), got '$(OpenHarmonyIcuRelease)'." />
     <Error Condition=" '$(_OpenHarmonyApiBelow23)' != 'true' and '$(TargetPlatformVersion)' != '' and '$(OpenHarmonyIcuRelease)' != '$(_OpenHarmonyIcuExpectedRelease)' "
            Text="OpenHarmony API $(TargetPlatformVersion) is API 23+ and requires the ICU asset band $(_OpenHarmonyIcuExpectedRelease), not '$(OpenHarmonyIcuRelease)'." />
     <Error Condition=" !Exists('$(_OpenHarmonyIcuAssetDir)manifest.txt') "
-           Text="OpenHarmony ICU assets for $(OpenHarmonyIcuRelease) are missing under $(_OpenHarmonyIcuAssetDir). Run scripts/sync-icu-assets.sh to materialize and verify them, set OpenHarmonyIcuAssetDir to a directory containing manifest.txt + libhmicuuc.z.so + libhmicui18n.z.so + icudt*.dat, or opt out explicitly with -p:InvariantGlobalization=true (not recommended; loses full globalization)." />
+           Text="OpenHarmony ICU assets for $(OpenHarmonyIcuRelease) (ABI $(OpenHarmonyAbi)) are missing under $(_OpenHarmonyIcuAssetDir). Run scripts/sync-icu-assets.sh to materialize and verify them, set OpenHarmonyIcuAssetDir to a directory containing manifest.txt + libhmicuuc.z.so + libhmicui18n.z.so + icudt*.dat, or opt out explicitly with -p:InvariantGlobalization=true (not recommended; loses full globalization)." />
+    <PropertyGroup>
+      <_OpenHarmonyIcuManifestText Condition=" Exists('$(_OpenHarmonyIcuAssetDir)manifest.txt') ">$([System.IO.File]::ReadAllText('$(_OpenHarmonyIcuAssetDir)manifest.txt'))</_OpenHarmonyIcuManifestText>
+      <_OpenHarmonyIcuMachineMarker Condition=" '$(_OpenHarmonyIcuExpectedMachine)' != '' ">|2|$(_OpenHarmonyIcuExpectedMachine)</_OpenHarmonyIcuMachineMarker>
+    </PropertyGroup>
+    <Error Condition=" '$(_OpenHarmonyIcuExpectedMachine)' != '' and '$(_OpenHarmonyIcuManifestText)' != '' and !$(_OpenHarmonyIcuManifestText.Contains('$(_OpenHarmonyIcuMachineMarker)')) "
+           Text="OpenHarmony ICU assets under $(_OpenHarmonyIcuAssetDir) do not match ABI $(OpenHarmonyAbi) (expected ELF class/machine 2/$(_OpenHarmonyIcuExpectedMachine)). Use the ABI-specific asset directory or set OpenHarmonyIcuAssetDir explicitly." />
     <OpenHarmonyStageIcuAssets ManifestPath="$(_OpenHarmonyIcuAssetDir)manifest.txt"
                                SourceDirectory="$(_OpenHarmonyIcuAssetDir)"
                                LibDestinationDirectory="$(_OpenHarmonyHapStageDir)libs/$(OpenHarmonyAbi)"

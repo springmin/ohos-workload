@@ -132,6 +132,59 @@ assert_rc 1 $? "M1b API 23 rejects the ICU 72.1 release"
 assert_contains "M1b API 23+ error names the ICU 74.2 band" "API 23+" "$WORK/M1b-bad23.log"
 
 # --------------------------------------------------------------------------------------
+section "M1c x86_64 ICU 74.2 asset selection, staging and ABI checks"
+( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -nologo -v:q -p:ApiVersion=23.0 -p:OpenHarmonyAbi=x86_64 \
+    -getProperty:_OpenHarmonyIcuAssetDir,_OpenHarmonyIcuExpectedMachine ) > "$WORK/M1c-x64-props.json" 2>&1
+assert_rc 0 $? "M1c x86_64 ICU properties evaluate"
+assert_contains "M1c x86_64 selects the release x86_64 asset directory" 'OpenHarmony-v6.1-Release/x86_64/"' "$WORK/M1c-x64-props.json"
+assert_contains "M1c x86_64 expects ELF machine 62" '"_OpenHarmonyIcuExpectedMachine": "62"' "$WORK/M1c-x64-props.json"
+( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -nologo -v:q -p:ApiVersion=23.0 \
+    -getProperty:_OpenHarmonyIcuAssetDir,_OpenHarmonyIcuExpectedMachine ) > "$WORK/M1c-arm64-props.json" 2>&1
+assert_rc 0 $? "M1c arm64 ICU properties evaluate"
+assert_contains "M1c arm64 keeps the legacy release-root asset directory" 'OpenHarmony-v6.1-Release/"' "$WORK/M1c-arm64-props.json"
+assert_not_contains "M1c arm64 does not select the x86_64 subdirectory" 'x86_64' "$WORK/M1c-arm64-props.json"
+assert_contains "M1c arm64 expects ELF machine 183" '"_OpenHarmonyIcuExpectedMachine": "183"' "$WORK/M1c-arm64-props.json"
+python3 - "$WORK/x64icu" "$WORK/wrongarch-icu" <<'PYX64'
+import hashlib, os, struct, sys
+for root, machine in ((sys.argv[1], 62), (sys.argv[2], 183)):
+    os.makedirs(root, exist_ok=True)
+    elf = bytearray(64)
+    elf[0:4] = b"\x7fELF"
+    elf[4], elf[5], elf[6] = 2, 1, 1
+    struct.pack_into("<H", elf, 18, machine)
+    data = b"x64icu-data"
+    lines = ["# test fixture", "info|74.2|OpenHarmony-v6.1-Release|icudt74l.dat"]
+    for name in ("libhmicuuc.z.so", "libhmicui18n.z.so", "libicudata.so.74"):
+        path = os.path.join(root, name)
+        open(path, "wb").write(elf)
+        lines.append("lib|%s|%s|%d|2|%d" % (name, hashlib.sha256(elf).hexdigest(), len(elf), machine))
+    open(os.path.join(root, "icudt74l.dat"), "wb").write(data)
+    lines.append("data|icudt74l.dat|%s|%d|0|0" % (hashlib.sha256(data).hexdigest(), len(data)))
+    open(os.path.join(root, "manifest.txt"), "w").write("\n".join(lines) + "\n")
+PYX64
+X64STAGE="$BAND_FIX/stage-x64"
+rm -rf "$X64STAGE"
+( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyStageIcu -nologo -v:q -p:ApiVersion=23.0 -p:OpenHarmonyAbi=x86_64 \
+    -p:OpenHarmonyHapPackage=true -p:OpenHarmonyHapStageDir=stage-x64/ -p:OpenHarmonyIcuAssetDir="$WORK/x64icu" ) > "$WORK/M1c-stage.log" 2>&1
+assert_rc 0 $? "M1c x86_64 ICU staging runs"
+if [ -f "$X64STAGE/libs/x86_64/libhmicuuc.z.so" ] && \
+   [ -f "$X64STAGE/libs/x86_64/libhmicui18n.z.so" ] && \
+   [ -f "$X64STAGE/libs/x86_64/libicudata.so.74" ] && \
+   [ -f "$X64STAGE/resources/rawfile/icu/icudt74l.dat" ]; then
+    pass_ "M1c x86_64 staging copies three ICU libraries into libs/x86_64 and data into rawfile"
+else
+    fail_ "M1c x86_64 staging output is incomplete"
+fi
+( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyStageIcu -nologo -v:q -p:ApiVersion=22.0 -p:OpenHarmonyAbi=x86_64 \
+    -p:OpenHarmonyHapPackage=true -p:OpenHarmonyHapStageDir=stage-x64-bad-api/ ) > "$WORK/M1c-api22.log" 2>&1
+assert_rc 1 $? "M1c x86_64 rejects API 22 (no x86_64 ICU 72.1 band)"
+assert_contains "M1c x86_64 API error names the API 23+ requirement" "x86_64 requires API 23+" "$WORK/M1c-api22.log"
+( cd "$BAND_FIX" && "$DOTNET" msbuild probe.proj -t:_OpenHarmonyStageIcu -nologo -v:q -p:ApiVersion=23.0 -p:OpenHarmonyAbi=x86_64 \
+    -p:OpenHarmonyHapPackage=true -p:OpenHarmonyHapStageDir=stage-x64-bad-arch/ -p:OpenHarmonyIcuAssetDir="$WORK/wrongarch-icu" ) > "$WORK/M1c-wrongarch.log" 2>&1
+assert_rc 1 $? "M1c x86_64 rejects an arm64 ICU manifest"
+assert_contains "M1c x86_64 ABI mismatch error names expected machine" "do not match ABI x86_64" "$WORK/M1c-wrongarch.log"
+
+# --------------------------------------------------------------------------------------
 section "M2 restore / ILLink / ProjectReference / NuGet contracts"
 BUILD_FIX="$WORK/buildcontracts"; mkdir -p "$BUILD_FIX"
 cat > "$BUILD_FIX/probe.proj" <<EOF

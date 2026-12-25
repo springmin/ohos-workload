@@ -1,17 +1,24 @@
 #!/bin/sh
 # Materialize and validate the OpenHarmony ICU assets for the active SDK pack.
 #
-# The asset binaries (libhmicuuc.z.so, libhmicui18n.z.so and icudt*.dat) are not kept in git;
-# their version, ELF class/machine, size and SHA-256 are recorded in
-# packs/Microsoft.OpenHarmony.Sdk/<version>/icu/<release>/manifest.txt. The HAP target's
-# OpenHarmonyStageIcuAssets task re-checks the manifest before staging anything into a HAP.
+# The asset binaries (libhmicuuc.z.so, libhmicui18n.z.so, libicudata.so.74 for x86_64,
+# and icudt*.dat) are not kept in git; their version, ELF class/machine, size and SHA-256
+# are recorded in packs/Microsoft.OpenHarmony.Sdk/<version>/icu/<release>/manifest.txt
+# (arm64-v8a legacy layout) and .../<release>/x86_64/manifest.txt (x64 layout). The HAP
+# target's OpenHarmonyStageIcuAssets task re-checks the manifest before staging anything
+# into a HAP.
 #
 #   scripts/sync-icu-assets.sh          copy + verify from ICU_ASSET_ROOT and refresh manifests
 #   scripts/sync-icu-assets.sh --check  verify the materialized pack files against the manifests
 #
-# Env: ICU_ASSET_ROOT=<dir>  source assets root (default sibling dotnet-harmonyos checkout)
-#      WORKLOAD_VERSION=<ver> SDK pack version (default: manifest packs.Microsoft.OpenHarmony.Sdk)
-#      SDK_BAND=<band>        manifest band (default 11.0.100)
+# Env: ICU_ASSET_ROOT=<dir>      source assets root (default sibling dotnet-harmonyos checkout)
+#      ICU_X64_ASSET_ROOT=<dir>  optional separate source root for x86_64 assets
+#                                (layout: <release>/x86_64/{libhmicuuc.z.so,libhmicui18n.z.so,
+#                                libicudata.so.74} plus optional <release>/icudt74l.dat;
+#                                defaults to ICU_ASSET_ROOT)
+#      ICU_REQUIRE_X64=1         fail instead of skipping when the x86_64 assets are absent
+#      WORKLOAD_VERSION=<ver>   SDK pack version (default: manifest packs.Microsoft.OpenHarmony.Sdk)
+#      SDK_BAND=<band>          manifest band (default 11.0.100)
 set -u
 
 W="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,6 +26,8 @@ BAND="${SDK_BAND:-11.0.100}"
 MANIFEST="$W/manifests/$BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json"
 VER="${WORKLOAD_VERSION:-}"
 ASSET_ROOT="${ICU_ASSET_ROOT:-$W/../dotnet-harmonyos/src/icu-harmonyos/assets}"
+X64_ASSET_ROOT="${ICU_X64_ASSET_ROOT:-}"
+REQUIRE_X64="${ICU_REQUIRE_X64:-0}"
 CHECK=0
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -27,8 +36,13 @@ while [ $# -gt 0 ]; do
             shift
             [ $# -gt 0 ] || { echo "--asset-root needs a directory" >&2; exit 2; }
             ASSET_ROOT="$1" ;;
+        --x64-asset-root)
+            shift
+            [ $# -gt 0 ] || { echo "--x64-asset-root needs a directory" >&2; exit 2; }
+            X64_ASSET_ROOT="$1" ;;
+        --require-x64) REQUIRE_X64=1 ;;
         -h|--help)
-            sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -49,66 +63,150 @@ print(version)
 PY
 )" || exit 1
 fi
-PACK_ICU="$W/packs/Microsoft.OpenHarmony.Sdk/$VER/icu"
+[ -n "$X64_ASSET_ROOT" ] || X64_ASSET_ROOT="$ASSET_ROOT"
+case "$REQUIRE_X64" in
+    1|true|TRUE|yes|YES) REQUIRE_X64=1 ;;
+    *) REQUIRE_X64=0 ;;
+esac
 
-sync_one() { # <release> <icu-version> <data-file>
-    _release="$1"; _version="$2"; _data="$3"
-    _dest="$PACK_ICU/$_release"
-    _src="$ASSET_ROOT/$_release/64"
-    if [ "$CHECK" = 0 ]; then
-        [ -d "$_src" ] || {
-            echo "ICU source assets missing: $_src" >&2
-            echo "  set ICU_ASSET_ROOT=/path/to/icu/assets or use --check with materialized pack files" >&2
-            exit 1
-        }
-        mkdir -p "$_dest"
-        cp -f "$_src/libhmicuuc.z.so" "$_dest/libhmicuuc.z.so" || exit 1
-        cp -f "$_src/libhmicui18n.z.so" "$_dest/libhmicui18n.z.so" || exit 1
-        cp -f "$ASSET_ROOT/$_release/$_data" "$_dest/$_data" || exit 1
-    fi
-    python3 - "$_dest" "$_release" "$_version" "$_data" "$CHECK" <<'PY'
-import hashlib, os, struct, sys
-dest, release, version, data_name, check = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
+python3 - "$W" "$VER" "$ASSET_ROOT" "$X64_ASSET_ROOT" "$REQUIRE_X64" "$CHECK" <<'PY'
+import hashlib
+import os
+import shutil
+import struct
+import sys
+
+w, ver, asset_root, x64_root, require_x64, check = sys.argv[1:7]
+require_x64 = require_x64 == "1"
+check = int(check)
+pack_icu = os.path.join(w, "packs", "Microsoft.OpenHarmony.Sdk", ver, "icu")
+
 
 def sha256(path):
-    return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    with open(path, "rb") as stream:
+        return hashlib.sha256(stream.read()).hexdigest()
+
 
 def elf_info(path):
-    b = open(path, 'rb').read(20)
-    if len(b) < 20 or b[:4] != b'\x7fELF' or b[5] != 1:
-        raise SystemExit('not a little-endian ELF file: ' + path)
-    return b[4], struct.unpack('<H', b[18:20])[0]
+    with open(path, "rb") as stream:
+        b = stream.read(20)
+    if len(b) < 20 or b[:4] != b"\x7fELF" or b[5] != 1:
+        raise SystemExit("not a little-endian ELF file: " + path)
+    return b[4], struct.unpack("<H", b[18:20])[0]
 
-assets = [
-    ('lib', 'libhmicuuc.z.so', 2, 183),
-    ('lib', 'libhmicui18n.z.so', 2, 183),
-    ('data', data_name, 0, 0),
+
+def validate(dest, release, version, data_name, libs):
+    assets = [("lib", name, elf_class, machine) for name, elf_class, machine in libs]
+    assets.append(("data", data_name, 0, 0))
+    lines = [
+        "# Generated by scripts/sync-icu-assets.sh; do not edit by hand.",
+        "info|%s|%s|%s" % (version, release, data_name),
+    ]
+    for kind, name, want_class, want_machine in assets:
+        path = os.path.join(dest, name)
+        if not os.path.isfile(path):
+            raise SystemExit("missing ICU asset: " + path)
+        if kind == "lib":
+            got = elf_info(path)
+            if got != (want_class, want_machine):
+                raise SystemExit(
+                    "%s: ELF class/machine %r != %r" % (path, got, (want_class, want_machine))
+                )
+        lines.append(
+            "%s|%s|%s|%d|%d|%d"
+            % (kind, name, sha256(path), os.path.getsize(path), want_class, want_machine)
+        )
+    text = "\n".join(lines) + "\n"
+    manifest = os.path.join(dest, "manifest.txt")
+    if check:
+        if not os.path.isfile(manifest):
+            raise SystemExit("missing ICU manifest: " + manifest)
+        if open(manifest, encoding="utf-8").read() != text:
+            raise SystemExit(
+                "ICU manifest drift in %s (run scripts/sync-icu-assets.sh)" % manifest
+            )
+        print("   ICU manifest OK: %s (%s, %s)" % (release, version, data_name))
+    else:
+        with open(manifest, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        print("   ICU assets synced: %s (%s, %s)" % (release, version, data_name))
+
+
+def copy_if_missing(src, dest):
+    if not os.path.isfile(src):
+        raise SystemExit("ICU source asset missing: " + src)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    shutil.copyfile(src, dest)
+
+
+# ARM64 layout (legacy release-root directory): required for every sync/check.
+arm64_jobs = [
+    ("OpenHarmony-v6.0.0.1-Release", "72.1", "icudt72l.dat", "64",
+     [("libhmicuuc.z.so", 2, 183), ("libhmicui18n.z.so", 2, 183)]),
+    ("OpenHarmony-v6.1-Release", "74.2", "icudt74l.dat", "64",
+     [("libhmicuuc.z.so", 2, 183), ("libhmicui18n.z.so", 2, 183)]),
 ]
-lines = ['# Generated by scripts/sync-icu-assets.sh; do not edit by hand.',
-         'info|%s|%s|%s' % (version, release, data_name)]
-for kind, name, want_class, want_machine in assets:
-    path = os.path.join(dest, name)
-    if not os.path.isfile(path):
-        raise SystemExit('missing ICU asset: ' + path)
-    if kind == 'lib':
-        got = elf_info(path)
-        if got != (want_class, want_machine):
-            raise SystemExit('%s: ELF class/machine %r != %r' % (path, got, (want_class, want_machine)))
-    lines.append('%s|%s|%s|%d|%d|%d' % (
-        kind, name, sha256(path), os.path.getsize(path), want_class, want_machine))
-text = '\n'.join(lines) + '\n'
-manifest = os.path.join(dest, 'manifest.txt')
-if check:
-    if not os.path.isfile(manifest):
-        raise SystemExit('missing ICU manifest: ' + manifest)
-    if open(manifest, encoding='utf-8').read() != text:
-        raise SystemExit('ICU manifest drift in %s (run scripts/sync-icu-assets.sh)' % manifest)
-    print('   ICU manifest OK: %s (%s, %s)' % (release, version, data_name))
-else:
-    open(manifest, 'w', encoding='utf-8').write(text)
-    print('   ICU assets synced: %s (%s, %s)' % (release, version, data_name))
-PY
-}
+for release, version, data_name, source_subdir, libs in arm64_jobs:
+    dest = os.path.join(pack_icu, release)
+    if not check:
+        source = os.path.join(asset_root, release, source_subdir)
+        if not os.path.isdir(source):
+            raise SystemExit(
+                "ICU source assets missing: %s\n  set ICU_ASSET_ROOT=/path/to/icu/assets or use --check with materialized pack files" % source
+            )
+        for name, _, _ in libs:
+            copy_if_missing(os.path.join(source, name), os.path.join(dest, name))
+        copy_if_missing(os.path.join(asset_root, release, data_name), os.path.join(dest, data_name))
+    validate(dest, release, version, data_name, libs)
 
-sync_one "OpenHarmony-v6.0.0.1-Release" "72.1" "icudt72l.dat" || exit 1
-sync_one "OpenHarmony-v6.1-Release" "74.2" "icudt74l.dat" || exit 1
+# x86_64 layout: ABI-specific directory under the release. It is optional for arm64-only
+# workloads when ICU_REQUIRE_X64 is unset; x64 HAP builds require it and fail closed.
+release, version, data_name = "OpenHarmony-v6.1-Release", "74.2", "icudt74l.dat"
+dest = os.path.join(pack_icu, release, "x86_64")
+libs = [
+    ("libhmicuuc.z.so", 2, 62),
+    ("libhmicui18n.z.so", 2, 62),
+    ("libicudata.so.74", 2, 62),
+]
+if not check:
+    source = os.path.join(x64_root, release, "x86_64")
+    if not os.path.isdir(source):
+        message = (
+            "   SKIP x64 ICU assets for %s (source missing: %s; set ICU_X64_ASSET_ROOT or ICU_REQUIRE_X64=1)"
+            % (release, source)
+        )
+        if require_x64:
+            raise SystemExit(message.replace("SKIP", "MISSING", 1))
+        print(message)
+    else:
+        for name, _, _ in libs:
+            copy_if_missing(os.path.join(source, name), os.path.join(dest, name))
+        data_candidates = [
+            os.path.join(x64_root, release, data_name),
+            os.path.join(asset_root, release, data_name),
+        ]
+        data_source = next((p for p in data_candidates if os.path.isfile(p)), None)
+        if data_source is None:
+            raise SystemExit("ICU x64 data asset missing (tried: %s)" % ", ".join(data_candidates))
+        copy_if_missing(data_source, os.path.join(dest, data_name))
+        validate(dest, release, version, data_name, libs)
+else:
+    manifest = os.path.join(dest, "manifest.txt")
+    missing = [
+        os.path.join(dest, name)
+        for name, _, _ in libs + [(data_name, 0, 0)]
+        if not os.path.isfile(os.path.join(dest, name))
+    ]
+    if missing:
+        if require_x64:
+            raise SystemExit(
+                "missing ICU x64 assets (set ICU_X64_ASSET_ROOT/materialize them): "
+                + ", ".join(missing)
+            )
+        print(
+            "   SKIP x64 ICU manifest check for %s (assets not materialized under %s; set ICU_X64_ASSET_ROOT or ICU_REQUIRE_X64=1)"
+            % (release, dest)
+        )
+    else:
+        validate(dest, release, version, data_name, libs)
+PY
