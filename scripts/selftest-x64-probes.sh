@@ -32,7 +32,7 @@ for rel in \
     maui-graphics/resources/rawfile/app.json; do
     if [ -f "$P/$rel" ]; then pass_ "x64 probe file present: $rel"; else fail_ "missing x64 probe file: $rel"; fi
 done
-for cert in custom-leaf.pem custom-leaf.key custom-root.pem system-leaf.pem system-root.pem self-signed.pem custom-expired.pem custom-wrong-host.pem revoc-root.pem revoc-leaf.pem revoc-leaf.key revoc-good.crl revoc-revoked.crl; do
+for cert in custom-leaf.pem custom-leaf.key custom-root.pem system-leaf.pem system-root.pem self-signed.pem custom-expired.pem custom-wrong-host.pem revoc-root.pem revoc-good-leaf.pem revoc-good-leaf.key revoc-revoked-leaf.pem revoc-revoked-leaf.key revoc-good.crl revoc-revoked.crl; do
     if [ -f "$P/tls-diag/certs/$cert" ]; then pass_ "tls-diag fixture present: $cert"; else fail_ "missing tls-diag fixture: $cert"; fi
 done
 
@@ -66,6 +66,7 @@ check_contains "$P/tls-diag/Program.cs" "SslStream" "tls-diag uses SslStream"
 check_contains "$P/tls-diag/Program.cs" "TRUSTPROBE tls" "tls-diag reports TLS handshakes"
 check_contains "$P/tls-diag/Program.cs" "REVOCATION" "tls-diag reports offline CRL revocation probe"
 check_contains "$P/tls-diag/Program.cs" "X509RevocationMode.Online" "tls-diag uses online revocation with local CRL server"
+check_contains "$P/tls-diag/Program.cs" "revocation-revoked.crl" "tls-diag uses distinct CRL distribution URLs per leaf"
 check_contains "$P/tls-diag/Program.cs" "Assembly.GetExecutingAssembly().Location" "tls-diag locates createdump via assembly location"
 check_contains "$P/tls-diag/Program.cs" "PROCDIAG" "tls-diag records procfs diagnostics"
 check_contains "$P/maui-graphics/App.cs" "GraphicsView" "maui-graphics uses GraphicsView"
@@ -79,6 +80,8 @@ check_contains "$P/maui-graphics/App.cs" "PixelProbe.Run" "maui-graphics runs ap
 check_contains "$P/maui-graphics/Program.cs" "UseOpenHarmony" "maui-graphics uses UseOpenHarmony"
 check_contains "$P/maui-graphics/Program.cs" "OpenHarmonyMauiAppHost" "maui-graphics uses OpenHarmonyMauiAppHost"
 check_contains "$P/maui-graphics/Program.cs" "OpenHarmonySubWindow.Changed" "maui-graphics reports subwindow events"
+check_contains "$P/maui-graphics/Program.cs" "touch-up" "maui-graphics reports touch coordinates for calibration"
+check_contains "$P/maui-graphics/App.cs" "display=" "maui-graphics reports display info"
 check_contains "$P/maui-graphics/PixelProbe.cs" "OH_Drawing_BitmapGetPixels" "pixel probe reads Drawing bitmap pixels"
 check_contains "$P/maui-graphics/resources/rawfile/app.json" '"assembly":"x64hap-maui.dll"' "maui-graphics app.json names x64hap-maui.dll"
 check_contains "$P/Directory.Build.targets" "OpenHarmonyNetCoreRuntimePackVersion" "probe Directory.Build.targets aligns runtime pack version for Linux SDK builds"
