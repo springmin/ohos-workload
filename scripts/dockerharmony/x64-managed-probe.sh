@@ -71,19 +71,28 @@ OH_VER="$(basename "$OH_PACK" .nupkg)"
 OH_VER="$(printf '%s' "$OH_VER" | sed -E 's/^Microsoft\.OpenHarmony\.Runtime\.[0-9.]+\.openharmony-x64\.//')"
 echo "x64-managed-probe: core_version=$CORE_VER oh_version=$OH_VER"
 
-# ICU 74 assets (API >= 23 band) from the workload Sdk pack.
+# ICU 74 assets (API >= 23 band) from the workload Sdk pack. The arm64 assets sit at
+# the release root; the x64 assets are under x86_64/. Select the x86_64 directory
+# explicitly instead of relying on zip entry order when flattening into one directory.
 python3 - "$WORKLOAD_DIR" "$X/icu74" <<'PY'
-import pathlib, sys, zipfile
+import pathlib, struct, sys, zipfile
 bundle, dest = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 feed = bundle / 'feed'
 sdk = [p for p in feed.glob('Microsoft.OpenHarmony.Sdk.*.nupkg') if not p.name.endswith('.symbols.nupkg')]
 assert len(sdk) == 1, sdk
 with zipfile.ZipFile(sdk[0]) as z:
-    members = [n for n in z.namelist() if n.startswith('icu/OpenHarmony-v6.1-Release/') and not n.endswith('/')]
-    assert members, 'no ICU 74 assets in Sdk pack'
+    prefix = 'icu/OpenHarmony-v6.1-Release/x86_64/'
+    members = [n for n in z.namelist()
+               if n.startswith(prefix) and '/' not in n[len(prefix):] and not n.endswith('/')]
+    assert members, 'no x86_64 ICU 74 assets in Sdk pack'
     for n in members:
-        (dest / pathlib.Path(n).name).write_bytes(z.read(n))
-print('extracted ICU 74 assets into', dest)
+        data = z.read(n)
+        if n.endswith('.so') and not n.endswith('libicudata.so.74'):
+            assert data[:4] == b'\x7fELF', n
+            machine = struct.unpack_from('<H', data, 18)[0]
+            assert machine == 62, f'{n}: ELF machine {machine} is not x86-64'
+        (dest / pathlib.Path(n).name).write_bytes(data)
+print('extracted x86_64 ICU 74 assets into', dest, sorted(pathlib.Path(n).name for n in members))
 PY
 
 if [ -n "$ICU_DIR" ]; then

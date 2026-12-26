@@ -148,7 +148,7 @@ jobs:
           }
           JSON
           python3 - "$WORKLOAD_DIR" "$WORK_DIR" "$work" <<'PY'
-          import pathlib, shutil, sys, zipfile
+          import pathlib, shutil, struct, sys, zipfile
           bundle, base, work = map(pathlib.Path, sys.argv[1:4])
           feed = bundle / 'feed'
           def one(pat):
@@ -161,10 +161,23 @@ jobs:
               for release, dest in [('OpenHarmony-v6.0.0.1-Release', 'icu72'), ('OpenHarmony-v6.1-Release', 'icu74')]:
                   out = base / dest
                   out.mkdir(parents=True, exist_ok=True)
-                  members = [n for n in names if n.startswith(f'icu/{release}/') and not n.endswith('/')]
+                  prefix = f'icu/{release}/'
+                  # The Sdk pack also carries x86_64/<name> ICU assets; extract only the
+                  # arm64 files at the release root (flattening both would overwrite the
+                  # arm64 libs with x86_64 ELFs depending on zip entry order).
+                  members = [n for n in names
+                             if n.startswith(prefix)
+                             and '/' not in n[len(prefix):]
+                             and not n.endswith('/')]
                   assert members, f'no ICU assets for {release}'
                   for n in members:
-                      (out / pathlib.Path(n).name).write_bytes(z.read(n))
+                      data = z.read(n)
+                      if n.endswith('.so'):
+                          assert data[:4] == b'\x7fELF', n
+                          machine = struct.unpack_from('<H', data, 18)[0]
+                          assert machine == 183, f'{n}: ELF machine {machine} is not aarch64'
+                      (out / pathlib.Path(n).name).write_bytes(data)
+                  print(f'extracted {release} arm64 ICU assets: {sorted(pathlib.Path(n).name for n in members)}')
           def extract_runtime(nupkg, pattern_lib, pattern_native=None):
               with zipfile.ZipFile(nupkg) as z:
                   for n in z.namelist():
@@ -224,13 +237,27 @@ jobs:
             echo "=== API $api (image $tag, $icu, ICU $icu_version)"
             docker pull "ghcr.io/hqzing/dockerharmony:${tag}"
             for mode in direct preload; do
-              out="$(run_loader "$tag" "$icu" "$mode")"
+              set +e
+              out="$(run_loader "$tag" "$icu" "$mode" 2>&1)"
+              rc=$?
+              set -e
               echo "$out"
+              if [ "$rc" -ne 0 ]; then
+                echo "loader-probe API $api mode=$mode exited $rc" >&2
+                exit "$rc"
+              fi
               echo "$out" | grep -F "RESULT mode=${mode} LoadICU=1 ICUVersion=${icu_version} "
               echo "$out" | grep -F "u_strlen=2 ucol_clone=1"
             done
-            out="$(run_cli "$tag" "$icu")"
+            set +e
+            out="$(run_cli "$tag" "$icu" 2>&1)"
+            rc=$?
+            set -e
             echo "$out"
+            if [ "$rc" -ne 0 ]; then
+              echo "globprobe API $api exited $rc" >&2
+              exit "$rc"
+            fi
             echo "$out" | grep -F "GLOBPROBE " | grep -F "invariant=False cultures=${cultures} "
             echo "$out" | grep -F "svCmp=1 "
             echo "$out" | grep -F "curEur=True "
