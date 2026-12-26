@@ -1956,9 +1956,40 @@ Extended clean-install/launch probes on the same QEMU TCG VM (2026-12-26, uninst
   socket or external communication) and a test root CA injected only into the disposable VM
   system image.
 
+Further clean-install/launch probes on the same QEMU TCG VM (2026-12-26, boot17-boot19) passed:
+- a minimal **ASP.NET Core** Kestrel HAP (`x64hap-web-release.hap`, 116,529,450 B, sha256
+  `d37fae4dce6b3268c38160dd8dd98329d4e12f043fdfabeac100cbb5cfd54cd0`): loopback `/ping`,
+  `/echo`, `/sha` returned `X64_HAP_ASPNET_RESULT ok ... ping=pong echo=echo-ok ...`, host
+  `run_app exited: 0` (not the full `hello-web` suite; no external network);
+- a real **TLS/SslStream** diagnostic HAP (`x64hap-tlsdiag-release3.hap`, 99,684,880 B,
+  sha256 `a81810cec26b9e12eaa167768c4ec1b7d047cc223fe21ddd57b6176ee086b1`): local loopback
+  `SslStream` TLS 1.3 custom/system `ok=True detail=Tls13`, self/expired/wrong-host
+  rejected, chain custom/system True and self/expired negative, TZDIR `zones=419` and
+  `Europe/Berlin` DST, host `trust: mode=both ... app=1 system=1`, `run_app exited: 0`;
+- a **MAUI/x64** graphics/UI probe HAP (`x64hap-maui-release2.hap`, 107,685,978 B, sha256
+  `09231a2161cf40eb76be382698fca94ac78592908c9542c780872e64798059dc`, built from
+  proposal-branch net12 MAUI slice artifacts + x64 runtime pack):
+  `X64_HAP_MAUI_RESULT state=drawn draws=2 ... drawn:rect=420x140,settled,lifecycle:Background,
+  lifecycle:Foreground ... pid=4523`, host `window 'main' registered`, surface `857x499`,
+  `canvas 857x499 ready` / `canvas presented (857x499)`, `window created (Window),
+  content=ContentPage`, `accessibility provider status=1`.
+- diagnostics/`createdump`: the signed `libs/x86_64/createdump.so` launches with `-d -n -f`
+  but fails in the app sandbox: `/proc` is mounted `hidepid=invisible,gid=3009`, so a child
+  shell cannot see `/proc/<parent>/mem` or `/proc/<parent>/status` and `/proc/self/mem` is
+  denied; `createdump` exits 255 with `Invalid process id: open(/proc/3809/mem) FAILED No such
+  file or directory (2)` and produces no dump. Needs a platform/privileged-context or
+  stock-image check (scoped limitation, not a pass).
+- x64 Sdk shell template gap: `Microsoft.OpenHarmony.Sdk/1.0.9/templates/ets/pages/Index.ets`
+  `resolvePayloadDir` only probes `arm64-v8a`/`arm64`, so later context publication can leave
+  `AppContext.BaseDirectory` at nonexistent `<filesDir>/dotnet` (observed boot17/boot19; boot18
+  saw bundle `libs/x86_64`) while `Assembly.Location` remains in bundle `libs/x86_64`; needs a
+  targeted workload fix before support claims.
+
 This validates installed JIT and NativeAOT Ability launches plus bundled host/ICU/runtime,
-TZDIR and local trust-chain payloads in the emulated VM; physical/KVM stock-image validation,
-x64 ASP.NET Core, live TLS/SslStream handshake, diagnostics and MAUI/x64 graphics remain open.
+TZDIR, local trust-chain/TLS 1.3 loopback fixtures, minimal ASP.NET Core Kestrel and
+MAUI/x64 host/window/GraphicsView draw/present in the emulated VM; physical/KVM stock-image
+validation, full `hello-web`/public-network TLS, dump artifacts, official x64 MAUI workload
+packs/pixel readback and long-running behavior remain open. No x64 release/GA claim.
 The local arm64 host x64 NativeAOT cross-build needed the matching x64 `tools/ilc` package
 run under `qemu-x86_64` with runtime-pack `libclrjit.so` staged as
 `libclrjit_unix_x64_x64.so` (a local feasibility workaround, not a workload change). Full
