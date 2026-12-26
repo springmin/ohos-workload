@@ -4,7 +4,10 @@ Durable sources for the bounded OpenHarmony x64 / KaihongOS 6.1 x86
 feasibility probes recorded in
 `runtime-ohos/docs/plans/2026-12-26-ohos-x64-qemu-tcg-kaihongos-stage2.md`.
 These are feasibility probes, not shipped product tests; the arm64 API
-20/23/26 line remains the primary release gate.
+20/23/26 line remains the primary release gate. See
+`docs/openharmony-x64-kaihongos-vmware-physical-test-plan.md` and
+`test/x64-probes/kit/` for the detailed KaihongOS 6.1 VMware/physical-machine
+test guide, kit verification, probe runner and result collector.
 
 ## Probes
 
