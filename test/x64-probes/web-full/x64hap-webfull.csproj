@@ -21,4 +21,7 @@
     <RunAnalyzers>false</RunAnalyzers>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup Condition="'$(X64MsquicLib)' != '' and Exists('$(X64MsquicLib)')">
+    <None Include="$(X64MsquicLib)" Link="libmsquic.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

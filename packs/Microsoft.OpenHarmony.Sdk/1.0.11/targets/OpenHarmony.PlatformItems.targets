@@ -1,0 +1,84 @@
+<Project>
+  <!-- Platform item declarations, imported by Sdk/Sdk.targets only after the single-import guard
+       passes. They live in their own file because MSBuild evaluates item conditions in the item
+       pass, where every property is already final: an ItemGroup guarded by a marker that a second
+       import sets would be skipped on the first import too. The import condition runs during
+       import expansion, so the second import never reaches these items. -->
+  <Import Project="$(MSBuildThisFileDirectory)./OpenHarmony.ApiBands.props"
+          Condition=" '$(_OpenHarmonyApiBandsImported)' != 'true' " />
+  <!-- Runtime packs: arm64-v8a is the primary release RID (API 20-26; released BCL pack
+       Microsoft.NETCore.App.Runtime.openharmony-arm64). openharmony-x64 is the API 23+ x64
+       workload pack (Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64 and
+       Microsoft.NETCore.App.Runtime.openharmony-x64); keep both RuntimePackRuntimeIdentifiers
+       lists in sync when adding an x64 RID. -->
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <SdkSupportedTargetPlatformIdentifier Include="openharmony" DisplayName="OpenHarmony" />
+    <!-- The installed SDK's bundled RID list predates the openharmony rename; the platform
+         workload owns the RID until it ships in Microsoft.NETCore.Platforms. -->
+    <KnownFrameworkReference Update="Microsoft.NETCore.App"
+                              RuntimePackRuntimeIdentifiers="%(RuntimePackRuntimeIdentifiers);openharmony-arm64;openharmony-x64" />
+    <!-- NativeAOT runtime pack: the SDK's AOT KnownRuntimePack (RuntimePackLabels="NativeAOT",
+         RuntimePackNamePatterns="Microsoft.NETCore.App.Runtime.NativeAOT.**RID**") lists
+         ohos-arm64 and linux-musl-arm64 but not openharmony-arm64, so an AOT publish of this
+         platform resolved no runtime pack and ilc failed with "The PrivateSdkAssemblies
+         ItemGroup is required". Widen the AOT RID list like the CoreCLR KnownFrameworkReference
+         above; with PublishAotUsingRuntimePack=true the exact openharmony pack then wins over
+         the linux-musl fallback. -->
+    <KnownRuntimePack Update="Microsoft.NETCore.App"
+                      RuntimePackRuntimeIdentifiers="%(RuntimePackRuntimeIdentifiers);openharmony-arm64;openharmony-x64" />
+    <!-- Valid TargetPlatformVersions (OpenHarmony API levels 20.0-26.0). API 20-22 map to the
+         20.0 platform/ICU 72.1 band; API 23-26 map to the 26.0 platform/ICU 74.2 band. -->
+    <SdkSupportedTargetPlatformVersion Include="20.0" MinimumNETVersion="10.0" />
+    <SdkSupportedTargetPlatformVersion Include="21.0" MinimumNETVersion="10.0" />
+    <SdkSupportedTargetPlatformVersion Include="22.0" MinimumNETVersion="10.0" />
+    <SdkSupportedTargetPlatformVersion Include="23.0" MinimumNETVersion="10.0" />
+    <SdkSupportedTargetPlatformVersion Include="24.0" MinimumNETVersion="10.0" />
+    <SdkSupportedTargetPlatformVersion Include="25.0" MinimumNETVersion="10.0" />
+    <SdkSupportedTargetPlatformVersion Include="26.0" MinimumNETVersion="10.0" />
+    <FrameworkReference Condition=" '$(DisableImplicitFrameworkReferences)' != 'true' "
+                        Include="Microsoft.OpenHarmony" IsImplicitlyDefined="true" Pack="false" PrivateAssets="All" />
+  </ItemGroup>
+  <!-- Versions come from the generated BundledVersions.targets (workload manifest source of truth).
+       API 20-22 use the 20.0 platform band; API 23-26 use the 26.0 platform band. -->
+  <PropertyGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <OpenHarmonyPlatformRefPackId Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' ">Microsoft.OpenHarmony.Ref.20.0</OpenHarmonyPlatformRefPackId>
+    <OpenHarmonyPlatformRefPackId Condition=" '$(OpenHarmonyPlatformRefPackId)' == '' ">Microsoft.OpenHarmony.Ref.26.0</OpenHarmonyPlatformRefPackId>
+    <OpenHarmonyPlatformRuntimePackId Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' ">Microsoft.OpenHarmony.Runtime.20.0</OpenHarmonyPlatformRuntimePackId>
+    <OpenHarmonyPlatformRuntimePackId Condition=" '$(OpenHarmonyPlatformRuntimePackId)' == '' ">Microsoft.OpenHarmony.Runtime.26.0</OpenHarmonyPlatformRuntimePackId>
+    <OpenHarmonyPlatformRefVersion Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' ">$(OpenHarmonyRef20Version)</OpenHarmonyPlatformRefVersion>
+    <OpenHarmonyPlatformRefVersion Condition=" '$(OpenHarmonyPlatformRefVersion)' == '' ">$(OpenHarmonyRef26Version)</OpenHarmonyPlatformRefVersion>
+    <OpenHarmonyPlatformRuntimeVersion Condition=" '$(_OpenHarmonyApiBelow23)' == 'true' ">$(OpenHarmonyRuntime20Version)</OpenHarmonyPlatformRuntimeVersion>
+    <OpenHarmonyPlatformRuntimeVersion Condition=" '$(OpenHarmonyPlatformRuntimeVersion)' == '' ">$(OpenHarmonyRuntime26Version)</OpenHarmonyPlatformRuntimeVersion>
+  </PropertyGroup>
+  <!-- Published-band AspNetCore runtime pack: the SDK's bundled net11.0 AspNetCore
+       KnownFrameworkReference points at an SDK-band daily build (11.0.0-rc.1.26452.110) whose
+       runtime pack was never published to nuget.org. With the workload RID graph,
+       openharmony-arm64 resolves the published OpenHarmony runtime pack; pin the targeting and
+       runtime versions from BundledVersions so projects that reference AspNetCore transitively
+       (Microsoft.AspNetCore.Components.WebView.Maui and friends) restore. net10.0 does not
+       need this: its KFR points at a published 10.0.x version. -->
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(TargetFrameworkVersion)' == 'v11.0' ">
+    <KnownFrameworkReference Update="Microsoft.AspNetCore.App"
+                              RuntimePackRuntimeIdentifiers="%(RuntimePackRuntimeIdentifiers);openharmony-arm64"
+                              TargetingPackVersion="$(OpenHarmonyAspNetCoreTargetingPackVersion)"
+                              DefaultRuntimeFrameworkVersion="$(OpenHarmonyAspNetCoreRuntimePackVersion)"
+                              LatestRuntimeFrameworkVersion="$(OpenHarmonyAspNetCoreRuntimePackVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(TargetFrameworkVersion)' == 'v12.0' ">
+    <KnownFrameworkReference Update="Microsoft.AspNetCore.App"
+                              RuntimePackRuntimeIdentifiers="%(RuntimePackRuntimeIdentifiers);openharmony-arm64;openharmony-x64" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' ">
+    <!-- Version-only TargetFramework: this item only exists for openharmony projects. -->
+    <KnownFrameworkReference Include="Microsoft.OpenHarmony"
+                              TargetFramework="net12.0"
+                              RuntimeFrameworkName="Microsoft.OpenHarmony"
+                              DefaultRuntimeFrameworkVersion="$(OpenHarmonyPlatformRuntimeVersion)"
+                              LatestRuntimeFrameworkVersion="$(OpenHarmonyPlatformRuntimeVersion)"
+                              TargetingPackName="$(OpenHarmonyPlatformRefPackId)"
+                              TargetingPackVersion="$(OpenHarmonyPlatformRefVersion)"
+                              RuntimePackNamePatterns="$(OpenHarmonyPlatformRuntimePackId).**RID**"
+                              RuntimePackRuntimeIdentifiers="openharmony-arm64;openharmony-x64"
+                              />
+  </ItemGroup>
+</Project>
