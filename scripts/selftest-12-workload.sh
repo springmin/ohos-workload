@@ -295,6 +295,18 @@ check('ci-x64-workload-assets/ohos-x64-workload-assets-1.tar.gz' in fetch_text
       and '09ec86391c0207acf80445a22c116a29dbabe3f715cf431ddfc765d209d25bd0' in fetch_text
       and '15dec18e79048858c1d0e6f65185b012a848b846ae931ab754caaabb8c8e523d' in fetch_text,
       'T5 fetch-x64-workload-assets pins the published x64 host/BCL asset and payload hashes')
+assets_fetch = w / 'scripts' / 'fetch-aspnetcore-internal-assets.sh'
+assets_text = assets_fetch.read_text(encoding='utf-8') if assets_fetch.is_file() else ''
+check('12.0.0-alpha.1.26624.101' in assets_text
+      and 'fe7e374747dff93824fcebced93e9b2f8d8cc3ddced2db2038b7a7bce1b9ccff' in assets_text
+      and '3603ccdf3870cef2cdec7162964ea4f6a5d737eeb8afd159d74a6dc02b2f9dfe' in assets_text
+      and 'DEV_VER="12.0.0-dev"' in assets_text
+      and 'Microsoft.AspNetCore.App.Internal.Assets.$DEV_VER.nupkg' in assets_text,
+      'T5 fetch-aspnetcore-internal-assets pins source/derived Internal.Assets digests')
+check('Microsoft.AspNetCore.App.Internal.Assets.12.0.0-dev.nupkg' in packer
+      and '3603ccdf3870cef2cdec7162964ea4f6a5d737eeb8afd159d74a6dc02b2f9dfe' in packer
+      and 'fetch-aspnetcore-internal-assets.sh' in packer,
+      'T5 pack-workload-bundle stages the offline Internal.Assets package')
 
 # T6 time-zone data bundle (TZDIR) contract.
 hap_targets = (sdk_root / 'targets' / 'OpenHarmony.Hap.targets').read_text(encoding='utf-8')

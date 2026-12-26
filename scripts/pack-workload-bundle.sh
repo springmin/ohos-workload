@@ -40,10 +40,37 @@ else
     }
 fi
 
+# The minimal 12.0 x64 SDK has no NuGet feed; any project with Razor static web
+# assets implicitly restores Microsoft.AspNetCore.App.Internal.Assets 12.0.0-dev.
+# Stage the offline package (pinned derived digest) into the bundle feed when the
+# manifest carries the x64 ASP.NET Core runtime pack.
+INTERNAL_ASSETS_PKG="$W/.feed-extra/Microsoft.AspNetCore.App.Internal.Assets.12.0.0-dev.nupkg"
+INTERNAL_ASSETS_SHA="3603ccdf3870cef2cdec7162964ea4f6a5d737eeb8afd159d74a6dc02b2f9dfe"
+if python3 - "$MANIFEST" <<'PY'
+import json, sys
+packs = json.load(open(sys.argv[1], encoding="utf-8")).get("packs", {})
+sys.exit(0 if "Microsoft.AspNetCore.App.Runtime.openharmony-x64" in packs else 1)
+PY
+then
+    log "== verifying offline ASP.NET Core static web assets package =="
+    [ -f "$INTERNAL_ASSETS_PKG" ] || {
+        echo "pack-workload-bundle: missing $INTERNAL_ASSETS_PKG for offline 12.0 Razor/Blazor restore; run scripts/fetch-aspnetcore-internal-assets.sh" >&2
+        exit 1
+    }
+    _ia_sha=$(sha256sum "$INTERNAL_ASSETS_PKG" 2>/dev/null | cut -d' ' -f1)
+    [ "$_ia_sha" = "$INTERNAL_ASSETS_SHA" ] || {
+        echo "pack-workload-bundle: $INTERNAL_ASSETS_PKG sha256 mismatch (expected $INTERNAL_ASSETS_SHA, got $_ia_sha)" >&2
+        exit 1
+    }
+fi
+
 log "== packing the workload feed =="
 # Drop nupkgs from a previous version so the bundle cannot carry stale pack versions.
 if [ -d "$W/.feed" ]; then rm -f "$W/.feed"/*.nupkg; fi
 sh "$W/scripts/pack-local-workload.sh" "$W/.feed"
+if [ -f "$INTERNAL_ASSETS_PKG" ]; then
+    cp "$INTERNAL_ASSETS_PKG" "$W/.feed/"
+fi
 
 log "== assembling $NAME =="
 rm -rf "$STAGE"
@@ -62,6 +89,8 @@ Contents:
   headless and `templates/ets/modules.ui.abc` UI) and the native host
   (`hosts/arm64-v8a/libopenharmonyhost.so`; x64 bands also carry
   `hosts/x86_64/libopenharmonyhost.so`, self-signed with the SDK's ElfSigner).
+  12.0 x64 bundles also carry `Microsoft.AspNetCore.App.Internal.Assets.12.0.0-dev.nupkg`
+  for offline Razor/Blazor static web asset restore (`--source <bundle>/feed`).
 - `install-ohos-workload.sh` — installer
 
 Install into a .NET SDK root:

@@ -1984,17 +1984,24 @@ Further clean-install/launch probes on the same QEMU TCG VM (2026-12-26, boot17-
   canvas present again and recorded `tapped` from `uitest uiInput click`; no screenshot JPEG
   artifact (`snapshot_display` write still failed);
 - a comprehensive local-loopback **ASP.NET Core** signed HAP
-  (`x64hap-webfull-release2.hap`, 116,615,181 B, sha256
-  `b797605a1ed29ee2a021130f1ac9aba270fb20b2649f5dc94d616b5b1ab3b10d`, built with the 1.0.10
-  shell): boot22 clean install/start returned `X64_HAP_WEB_FULL_RESULT ok passed=15 failed=0`
-  covering Kestrel HTTP/1.1, MVC API, Razor views, Blazor `HtmlRenderer` + negotiate,
-  SignalR negotiate + JSON hub invoke over WebSocket, raw WebSocket echo, cookie auth,
+  (`x64hap-webfull-release4.hap`, 122,295,578 B, sha256
+  `7eaba6bb11e51b725dd5a65aed9d62bb2a31576b95bb3e53816ae59f21b215df`, built with the 1.0.10
+  shell and offline `Microsoft.AspNetCore.App.Internal.Assets 12.0.0-dev`): boot24 two
+  launches (forced stop in between, no reinstall) returned
+  `X64_HAP_WEB_FULL_RESULT ok passed=18 failed=0` with
+  `static-web-assets=ok(len=250527)` (`_framework/blazor.web.js` via `MapStaticAssets`),
+  `razor-page=ok`, `dp-persist=ok(new)` then `ok(reused)` (files/dp-keys + files/dp-token.txt),
+  plus Kestrel HTTP/1.1, MVC API/Razor views, Blazor `HtmlRenderer` + negotiate, SignalR
+  negotiate + JSON hub invoke over WebSocket, raw WebSocket echo, cookie auth,
   DataProtection protect/unprotect, h2c HTTP/2, HTTPS HTTP/1.1 and HTTP/2 with a generated
-  self-signed cert, SHA1 and diagnostics; host `run_app exited: 0`. No public network; QUIC/
-  HTTP3 untested (`quic=false`, no x64 libmsquic). Probe used `RequiresAspNetWebAssets=false`
-  (minimal 12 SDK has no offline `Microsoft.AspNetCore.App.Internal.Assets 12.0.0-dev`) and
-  fell back to `<temp>/local-share/dp-keys` because `LocalApplicationData` was empty in the
-  HAP sandbox;
+  self-signed cert, SHA1 and diagnostics (`quic=false`); host `run_app exited: 0` both runs.
+  No public network; QUIC/HTTP3 unavailable without x64 libmsquic. HAP sandbox needs explicit
+  `ContentRootPath=AppContext.BaseDirectory`/`WebRootPath=wwwroot` for `MapStaticAssets`
+  (otherwise 404 because cwd is not the payload dir) and explicit `files/dp-keys` because
+  `LocalApplicationData` is empty. The offline Internal.Assets package is staged by
+  `scripts/fetch-aspnetcore-internal-assets.sh` (pinned source
+  `12.0.0-alpha.1.26624.101` sha256 `fe7e3747...b9ccff`, derived
+  `12.0.0-dev` sha256 `3603ccdf...f9dfe`) and packed into 12.0 x64 bundle feeds;
 - diagnostics/`createdump`: the signed `libs/x86_64/createdump.so` launches with `-d -n -f`
   but fails in the app sandbox: `/proc` is mounted `hidepid=invisible,gid=3009`, so a child
   shell cannot see `/proc/<parent>/mem` or `/proc/<parent>/status` and `/proc/self/mem` is
@@ -2018,11 +2025,12 @@ Further clean-install/launch probes on the same QEMU TCG VM (2026-12-26, boot17-
 
 This validates installed JIT and NativeAOT Ability launches plus bundled host/ICU/runtime,
 TZDIR, local trust-chain/TLS 1.3 loopback fixtures, expanded local-loopback ASP.NET Core
-(Kestrel/MVC/Razor/Blazor/SignalR/WebSocket/cookie auth/DataProtection/HTTPS/h2c) and
-MAUI/x64 host/window/GraphicsView draw/canvas present/accessibility/tap input in the emulated
-VM; physical/KVM stock-image validation, production/public-network TLS, DataProtection
-restart persistence, QUIC/HTTP3, dump artifacts, official x64 MAUI workload packs/pixel
-readback and long-running behavior remain open. No x64 release/GA claim.
+(Kestrel/MVC/Razor Pages/Blazor/SignalR/WebSocket/cookie auth/DataProtection restart
+persistence/static web assets/HTTPS/h2c) and MAUI/x64 host/window/GraphicsView draw/canvas
+present/accessibility/tap input in the emulated VM; physical/KVM stock-image validation,
+production/public-network TLS, certificate revocation/proxy, QUIC/HTTP3, dump artifacts,
+official x64 MAUI workload packs/pixel readback and long-running behavior remain open. No
+x64 release/GA claim.
 The local arm64 host x64 NativeAOT cross-build needed the matching x64 `tools/ilc` package
 run under `qemu-x86_64` with runtime-pack `libclrjit.so` staged as
 `libclrjit_unix_x64_x64.so` (a local feasibility workaround, not a workload change). Full

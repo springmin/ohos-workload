@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net12.0-openharmony23.0</TargetFramework>
+    <RuntimeIdentifier>openharmony-x64</RuntimeIdentifier>
+    <OpenHarmonyAbi>x86_64</OpenHarmonyAbi>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyHapSigning>false</OpenHarmonyHapSigning>
+    <OpenHarmonyRuntimeMode>jit</OpenHarmonyRuntimeMode>
+    <OpenHarmonyBundleName>mauidemo.dotnet.springmin.com</OpenHarmonyBundleName>
+    <OpenHarmonyAppName>x64hap-tlsdiag</OpenHarmonyAppName>
+    <OpenHarmonyFeatures>network</OpenHarmonyFeatures>
+    <OpenHarmonyPermissionsOptOut>ohos.permission.ACCESS_BLUETOOTH;ohos.permission.APPROXIMATELY_LOCATION;ohos.permission.CAMERA;ohos.permission.MICROPHONE;ohos.permission.READ_CALENDAR;ohos.permission.READ_CONTACTS;ohos.permission.WRITE_CALENDAR</OpenHarmonyPermissionsOptOut>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="certs/*.pem" LogicalName="probe.%(Filename).pem" />
+    <EmbeddedResource Include="certs/*.key" LogicalName="probe.%(Filename).key" />
+  </ItemGroup>
+</Project>
