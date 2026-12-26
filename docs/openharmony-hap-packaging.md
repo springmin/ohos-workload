@@ -1938,9 +1938,31 @@ disposable system image because TCG's slow first-run ICU copy tripped
 icu=1 data=app`, `trust: mode=both`, `runtime-mode=jit` and `run_app exited: 0`, and the
 managed probe wrote
 `X64_HAP_RESULT ok culture=zh-Hans-CN cultures=860 framework=.NET 12.0.0-dev os=Linux 6.6.101 ...`.
-This validates an installed Ability launch plus the bundled host/ICU/runtime payload in the
-emulated VM; physical/KVM stock-image validation, x64 NativeAOT/ASP.NET Core/TLS/TZDIR and
-MAUI/x64 graphics remain open. Full method/evidence is in
+
+Extended clean-install/launch probes on the same QEMU TCG VM (2026-12-26, uninstall `rc=0`,
+300 s `bm install` `rc=0`, `aa start` success) also passed:
+- a signed x64 **NativeAOT** HAP (51,125,655 B, sha256
+  `15ffcf4f1faa90318379e8d28bc67ef3fcaf1974ab864f02f9c88545e25ee7e5`,
+  `libx64hap-aot.so` 7,724,224 B, `runtime-mode=aot`): host status shows
+  `runtime-mode=aot`, `aot=1`, `aot dlopen now=ok`, `aot entry rc=0`, `run_app exited: 0`, and
+  the result is `X64_HAP_AOT_RESULT ok culture=zh-Hans-CN cultures=860 framework=.NET 12.0.0-dev ... dynamicCode=False`;
+- a signed TZDIR/trust probe HAP (99,639,289 B, sha256
+  `9e1e5c26e0c72dbe704255511ec05324105e9ddc97428d46413b627e7abcb484` with tzdata 2026.6
+  `tzdata.zip` 646 files, `trust mode=both` + custom CA): status shows extracted `TZDIR`,
+  `trust: mode=both ... app=1 system=1`, result shows
+  `TZPROBE tzdir=.../files/tzdata tzid=Europe/Berlin tzoffset=jan=01:00:00,jul=02:00:00 zones=419`;
+  local X.509 chain fixtures custom/system passed and self-signed/expired were rejected
+  (`UntrustedRoot`/`NotTimeValid`). The trust probe used offline fixtures only (no network/TLS
+  socket or external communication) and a test root CA injected only into the disposable VM
+  system image.
+
+This validates installed JIT and NativeAOT Ability launches plus bundled host/ICU/runtime,
+TZDIR and local trust-chain payloads in the emulated VM; physical/KVM stock-image validation,
+x64 ASP.NET Core, live TLS/SslStream handshake, diagnostics and MAUI/x64 graphics remain open.
+The local arm64 host x64 NativeAOT cross-build needed the matching x64 `tools/ilc` package
+run under `qemu-x86_64` with runtime-pack `libclrjit.so` staged as
+`libclrjit_unix_x64_x64.so` (a local feasibility workaround, not a workload change). Full
+method/evidence is in
 `runtime-ohos/docs/plans/2026-12-26-ohos-x64-qemu-tcg-kaihongos-stage2.md`. See
 `docs/12.0-openharmony-workload.md` for the exact pack/host inputs and hashes; the x64 host and
 BCL payloads are git-ignored and can be materialized from
