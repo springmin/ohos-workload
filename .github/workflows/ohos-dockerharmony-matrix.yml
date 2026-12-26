@@ -10,15 +10,15 @@ on:
       workload_version:
         description: "Workload bundle version"
         required: true
-        default: "1.0.22"
+        default: "1.0.23"
       workload_tag:
         description: "Fork release tag hosting the workload bundle"
         required: true
-        default: "ci-openharmony-workload-12-r8"
+        default: "ci-openharmony-workload-12-r9"
       workload_sha256:
         description: "Pinned workload bundle SHA-256"
         required: true
-        default: "0aa27cf2b483ecc8ec508c5c1448ae809031046745ee0652b32fc4a5a7dd7221"
+        default: "3c29d3d0e7586805687e6d2e59c0ac00b54547261b2954ec431fc18e5a43052b"
       minimal_sdk_url:
         description: "Minimal 12.0 SDK tarball (provides the dotnet muxer and hostfxr)"
         required: true
@@ -80,9 +80,9 @@ jobs:
           MINIMAL_SDK_SHA256: ${{ inputs.minimal_sdk_sha256 }}
         run: |
           set -euo pipefail
-          if [ -z "${WORKLOAD_TAG:-}" ]; then WORKLOAD_TAG=ci-openharmony-workload-12-r8; fi
-          if [ -z "${WORKLOAD_VERSION:-}" ]; then WORKLOAD_VERSION=1.0.22; fi
-          if [ -z "${WORKLOAD_SHA256:-}" ]; then WORKLOAD_SHA256=0aa27cf2b483ecc8ec508c5c1448ae809031046745ee0652b32fc4a5a7dd7221; fi
+          if [ -z "${WORKLOAD_TAG:-}" ]; then WORKLOAD_TAG=ci-openharmony-workload-12-r9; fi
+          if [ -z "${WORKLOAD_VERSION:-}" ]; then WORKLOAD_VERSION=1.0.23; fi
+          if [ -z "${WORKLOAD_SHA256:-}" ]; then WORKLOAD_SHA256=3c29d3d0e7586805687e6d2e59c0ac00b54547261b2954ec431fc18e5a43052b; fi
           base="${RUNNER_TEMP:-/tmp}/ohos-dockerharmony"
           mkdir -p "$base"
           curl -fsSL --retry 3 --connect-timeout 20 -o "$base/workload.tar.gz" \
@@ -322,9 +322,9 @@ jobs:
           WORKLOAD_SHA256: ${{ inputs.workload_sha256 }}
         run: |
           set -euo pipefail
-          if [ -z "${WORKLOAD_TAG:-}" ]; then WORKLOAD_TAG=ci-openharmony-workload-12-r8; fi
-          if [ -z "${WORKLOAD_VERSION:-}" ]; then WORKLOAD_VERSION=1.0.22; fi
-          if [ -z "${WORKLOAD_SHA256:-}" ]; then WORKLOAD_SHA256=0aa27cf2b483ecc8ec508c5c1448ae809031046745ee0652b32fc4a5a7dd7221; fi
+          if [ -z "${WORKLOAD_TAG:-}" ]; then WORKLOAD_TAG=ci-openharmony-workload-12-r9; fi
+          if [ -z "${WORKLOAD_VERSION:-}" ]; then WORKLOAD_VERSION=1.0.23; fi
+          if [ -z "${WORKLOAD_SHA256:-}" ]; then WORKLOAD_SHA256=3c29d3d0e7586805687e6d2e59c0ac00b54547261b2954ec431fc18e5a43052b; fi
           base="${RUNNER_TEMP:-/tmp}/ohos-x64"
           mkdir -p "$base"
           curl -fsSL --retry 3 --connect-timeout 20 -o "$base/workload.tar.gz" \
