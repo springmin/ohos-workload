@@ -393,6 +393,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Java for the OpenHarmony packaging jars
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Download pinned workload bundle and Linux x64 .NET 12 SDK
         env:
           WORKLOAD_VERSION: ${{ inputs.workload_version }}
@@ -458,11 +464,26 @@ jobs:
           unzip -q "$nz" -d "$base/linux"
           cd "$base/linux"
           ls -la
-          file toolchains/lib/ohos_packing_tool toolchains/restool
-          file toolchains/lib/ohos_packing_tool | grep -q 'x86-64'
-          test -x toolchains/lib/ohos_packing_tool
           test -x toolchains/restool
           test -f native/llvm/lib/x86_64-linux-ohos/libc++_shared.so
+          if [ ! -x toolchains/lib/ohos_packing_tool ]; then
+            test -f toolchains/lib/app_packing_tool.jar
+            cat > toolchains/lib/ohos_packing_tool <<'SH'
+          #!/bin/sh
+          exec java -jar "$(dirname "$0")/app_packing_tool.jar" "$@"
+          SH
+            chmod +x toolchains/lib/ohos_packing_tool
+          fi
+          if [ ! -x toolchains/lib/hap-sign-tool ] && [ -f toolchains/lib/hap-sign-tool.jar ]; then
+            cat > toolchains/lib/hap-sign-tool <<'SH'
+          #!/bin/sh
+          exec java -jar "$(dirname "$0")/hap-sign-tool.jar" "$@"
+          SH
+            chmod +x toolchains/lib/hap-sign-tool
+          fi
+          cp toolchains/lib/ohos_packing_tool toolchains/ohos_packing_tool
+          if [ -f toolchains/lib/hap-sign-tool ]; then cp toolchains/lib/hap-sign-tool toolchains/hap-sign-tool; fi
+          test -x toolchains/lib/ohos_packing_tool
           echo "X64_PROBE_OHOS_SDK=$base/linux" >> "$GITHUB_ENV"
 
       - name: Build web-full and tls-diag probe HAPs
