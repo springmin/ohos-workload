@@ -433,26 +433,33 @@ jobs:
             --dotnet "$X64_PROBE_DOTNET" "$X64_PROBE_WORKLOAD"
           "$X64_PROBE_DOTNET" workload list
 
-      - name: Install OpenHarmony 6.1 public SDK x64 packaging toolchain
+      - name: Install OpenHarmony 7.0 public SDK x64 packaging toolchain
         run: |
           set -euxo pipefail
           base="$X64_PROBE_BASE/ohos-sdk"
           mkdir -p "$base"
-          url="https://repo.huaweicloud.com/openharmony/os/6.1-Release/ohos-sdk-windows_linux-public.tar.gz"
+          url="https://repo.huaweicloud.com/openharmony/os/7.0-Release/ohos-sdk-windows_linux-public_20260829.tar.gz"
+          expected="6bf6ae1efe8de0e8bd15ddbd7fac58bcb54d9620262a541b9b219439317a4c42"
           curl -fL --retry 5 --connect-timeout 30 --max-time 1800 -o "$X64_PROBE_BASE/ohos-sdk.tar.gz" "$url"
-          curl -fsSL --retry 3 -o "$X64_PROBE_BASE/ohos-sdk.sha256" "$url.sha256"
-          expected="$(awk '{print $1}' "$X64_PROBE_BASE/ohos-sdk.sha256")"
           echo "$expected  $X64_PROBE_BASE/ohos-sdk.tar.gz" | sha256sum -c -
           tar -xzf "$X64_PROBE_BASE/ohos-sdk.tar.gz" -C "$base"
-          rm -rf "$base/windows"
-          rm -f "$X64_PROBE_BASE/ohos-sdk.tar.gz" "$X64_PROBE_BASE/ohos-sdk.sha256"
+          rm -f "$X64_PROBE_BASE/ohos-sdk.tar.gz"
+          unzip_dir="$(dirname "$(find "$base" -type f -name 'toolchains-*.zip' | head -1)")"
+          test -n "$unzip_dir" && test -d "$unzip_dir"
+          cd "$unzip_dir"
+          ls -la
+          tz="$(ls toolchains-*linux*x64*.zip 2>/dev/null | head -1 || true)"
+          if [ -z "$tz" ]; then tz="$(ls toolchains-*.zip | head -1)"; fi
+          nz="$(ls native-*linux*x64*.zip 2>/dev/null | head -1 || true)"
+          if [ -z "$nz" ]; then nz="$(ls native-*.zip | head -1)"; fi
+          echo "toolchains_zip=$tz native_zip=$nz"
+          mkdir -p "$base/linux"
+          unzip -q "$tz" -d "$base/linux"
+          unzip -q "$nz" -d "$base/linux"
           cd "$base/linux"
           ls -la
-          unzip -q native-linux-x64-*.zip
-          unzip -q toolchains-linux-x64-*.zip
-          rm -f ./*.zip
-          ls -la
-          ls -la toolchains lib toolchains/lib 2>/dev/null || true
+          file toolchains/lib/ohos_packing_tool toolchains/restool
+          file toolchains/lib/ohos_packing_tool | grep -q 'x86-64'
           test -x toolchains/lib/ohos_packing_tool
           test -x toolchains/restool
           test -f native/llvm/lib/x86_64-linux-ohos/libc++_shared.so
