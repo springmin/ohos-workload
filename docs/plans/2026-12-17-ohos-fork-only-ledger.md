@@ -1,6 +1,6 @@
 # ohos-workload fork-only ledger (2026-12-17)
 
-**Updated 2026-12-26:** 当前状态以 `../12.0-openharmony-workload.md` 为准：r9/1.0.23 (Sdk 1.0.10, x64 resolvePayloadDir fix + rebuilt UI shell + offline Internal.Assets package) 已于 2026-12-26 发布为 `springmin/ohos-workload@ci-openharmony-workload-12-r9`（bundle sha256 `3c29d3d0e7586805687e6d2e59c0ac00b54547261b2954ec431fc18e5a43052b`），SDK/workload workflow pin 已切到 1.0.23/r9；r8/1.0.22 保持历史不可变。以下为 2026-12-22 状态记录。
+**Updated 2026-12-26:** 当前状态以 `../12.0-openharmony-workload.md` 为准：r9/1.0.23 (Sdk 1.0.10, x64 resolvePayloadDir fix + rebuilt UI shell + offline Internal.Assets package) 已于 2026-12-26 发布为 `springmin/ohos-workload@ci-openharmony-workload-12-r9`（bundle sha256 `3c29d3d0e7586805687e6d2e59c0ac00b54547261b2954ec431fc18e5a43052b`），SDK/workload workflow pin 已切到 1.0.23/r9；r8/1.0.22 保持历史不可变。r9 CI 验证：SDK 标准全量构建 run `51898741668` 成功（SDK tarball sha256 `44effc452598e375f478d3ddcf7d70220b044b7c1c15445b16ae3c4a8478d07f`，artifact id `17893520637`）；DockerHarmony matrix run `51898823903` 成功（修复 ICU 提取仅取 arm64 根文件、x86_64 显式子目录）；新增 `x64-probe-build` CI 构建门禁，run `51901483510` 成功（artifact id `17893952543`）。以下为 2026-12-22 状态记录。
 
 **Updated 2026-12-22:** 本文件为 2026-12-17 的平台层账本；当前状态以
 `../12.0-openharmony-workload.md` 和 `runtime-ohos/docs/plans/2026-12-21-ohos-openbsd-model-reassessment-api20-23-26.md`
