@@ -32,6 +32,7 @@ foreach (var (name, certBase, targetHost) in new[]
     var (ok, detail) = await RunLocalAsync(certBase, targetHost);
     lines.Add($"TRUSTPROBE tls {name} ok={ok} detail={detail}");
 }
+lines.Add($"REVOCATION {await RunRevocationProbeAsync()}");
 
 string tzdir = FormatEnv(Environment.GetEnvironmentVariable("TZDIR"));
 string tzid = "?";
@@ -191,6 +192,15 @@ static string Resource(string name)
     return reader.ReadToEnd();
 }
 
+static byte[] ResourceBytes(string name)
+{
+    using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"probe.{name}")
+        ?? throw new InvalidOperationException($"missing embedded resource probe.{name}");
+    using var memory = new MemoryStream();
+    stream.CopyTo(memory);
+    return memory.ToArray();
+}
+
 static string Chain(string certFile)
 {
     try
@@ -232,7 +242,121 @@ static IPAddress LocalConnectAddress()
     return loopback ?? other ?? IPAddress.Loopback;
 }
 
-static async Task<(bool ok, string detail)> RunLocalAsync(string certBase, string targetHost)
+static async Task<string> RunRevocationProbeAsync()
+{
+    const int crlPort = 58080;
+    var currentCrl = new[] { ResourceBytes("revoc-good.crl") };
+    int requests = 0;
+    var listener = new TcpListener(IPAddress.Loopback, crlPort);
+    try
+    {
+        listener.Start();
+    }
+    catch (Exception ex)
+    {
+        return $"setup-error={ErrorCode(ex)}";
+    }
+    using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+    var serverTask = Task.Run(async () =>
+    {
+        while (!cts.IsCancellationRequested)
+        {
+            TcpClient client;
+            try
+            {
+                client = await listener.AcceptTcpClientAsync(cts.Token);
+            }
+            catch
+            {
+                break;
+            }
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using (client)
+                    {
+                        var stream = client.GetStream();
+                        using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                        string? requestLine = await reader.ReadLineAsync();
+                        string? header;
+                        while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync())) { }
+                        Interlocked.Increment(ref requests);
+                        byte[] body = Volatile.Read(ref currentCrl[0]);
+                        string headers = $"HTTP/1.1 200 OK\r\nContent-Type: application/pkix-crl\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
+                        await stream.WriteAsync(Encoding.ASCII.GetBytes(headers));
+                        await stream.WriteAsync(body);
+                        await stream.FlushAsync();
+                    }
+                }
+                catch
+                {
+                }
+            });
+        }
+    });
+    try
+    {
+        using var root = X509Certificate2.CreateFromPem(Resource("revoc-root.pem"));
+        using var leafEphemeral = X509Certificate2.CreateFromPem(Resource("revoc-leaf.pem"), Resource("revoc-leaf.key"));
+        using var leaf = X509CertificateLoader.LoadPkcs12(leafEphemeral.Export(X509ContentType.Pkcs12), null);
+
+        var (goodOk, goodStatus) = await RunChainWithRevocationAsync(root, leaf);
+        int goodRequests = Volatile.Read(ref requests);
+        var (goodTlsOk, goodTlsDetail) = await RunLocalAsync("revoc-leaf", "revocprobe.test", root, X509RevocationMode.Online);
+
+        byte[] revoked = ResourceBytes("revoc-revoked.crl");
+        Volatile.Write(ref currentCrl[0], revoked);
+        var (badOk, badStatus) = await RunChainWithRevocationAsync(root, leaf);
+        int badRequests = Volatile.Read(ref requests);
+        var (badTlsOk, badTlsDetail) = await RunLocalAsync("revoc-leaf", "revocprobe.test", root, X509RevocationMode.Online);
+
+        bool passed = goodOk && goodTlsOk && !badOk && badStatus.Contains("Revoked", StringComparison.OrdinalIgnoreCase)
+            && !badTlsOk && goodRequests >= 1 && badRequests > goodRequests;
+        return $"ok={passed} chain_good={goodOk} status_good=[{goodStatus}] tls_good={goodTlsOk}:{goodTlsDetail} "
+            + $"chain_revoked={badOk} status_revoked=[{badStatus}] tls_revoked={badTlsOk}:{badTlsDetail} "
+            + $"crl_requests={goodRequests}->{badRequests}";
+    }
+    catch (Exception ex)
+    {
+        return $"exception={ErrorCode(ex)}";
+    }
+    finally
+    {
+        cts.Cancel();
+        try { listener.Stop(); } catch { }
+        try { await serverTask; } catch { }
+    }
+}
+
+static async Task<(bool ok, string status)> RunChainWithRevocationAsync(X509Certificate2 root, X509Certificate2 leaf)
+{
+    try
+    {
+        return await Task.Run(() =>
+        {
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(root);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+            chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EndCertificateOnly;
+            chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
+            chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(15);
+            chain.ChainPolicy.DisableCertificateDownloads = false;
+            bool ok = chain.Build(leaf);
+            string status = string.Join(",", chain.ChainStatus.Select(s => s.Status));
+            return (ok, status);
+        }).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+    catch (Exception ex)
+    {
+        return (false, "exception:" + ErrorCode(ex));
+    }
+}
+
+static async Task<(bool ok, string detail)> RunLocalAsync(
+    string certBase, string targetHost, X509Certificate2? customRoot = null,
+    X509RevocationMode revocationMode = X509RevocationMode.NoCheck)
 {
     try
     {
@@ -242,7 +366,7 @@ static async Task<(bool ok, string detail)> RunLocalAsync(string certBase, strin
         listener.Start();
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
         IPAddress connectAddress = LocalConnectAddress();
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var serverTask = Task.Run(async () =>
         {
             try
@@ -273,12 +397,27 @@ static async Task<(bool ok, string detail)> RunLocalAsync(string certBase, strin
             await tcp.ConnectAsync(connectAddress, port, cts.Token);
             using var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false,
                 (sender, cert, chain, errors) => errors == SslPolicyErrors.None);
-            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            var options = new SslClientAuthenticationOptions
             {
                 TargetHost = targetHost,
                 EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
-                CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
-            }, cts.Token);
+                CertificateRevocationCheckMode = revocationMode,
+            };
+            if (customRoot is not null && revocationMode != X509RevocationMode.NoCheck)
+            {
+                var policy = new X509ChainPolicy
+                {
+                    TrustMode = X509ChainTrustMode.CustomRootTrust,
+                    RevocationMode = revocationMode,
+                    RevocationFlag = X509RevocationFlag.EndCertificateOnly,
+                    VerificationFlags = X509VerificationFlags.NoFlag,
+                    UrlRetrievalTimeout = TimeSpan.FromSeconds(15),
+                    DisableCertificateDownloads = false,
+                };
+                policy.CustomTrustStore.Add(customRoot);
+                options.CertificateChainPolicy = policy;
+            }
+            await ssl.AuthenticateAsClientAsync(options, cts.Token);
             return (true, ssl.SslProtocol.ToString());
         }
         catch (Exception ex)

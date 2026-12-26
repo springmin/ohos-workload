@@ -297,6 +297,73 @@ public static class Program
             string body = await response.Content.ReadAsStringAsync();
             return response.Version.Major == 2 && body == "ok" ? "ok(tls-http/2)" : $"fail(version={response.Version} body={body})";
         });
+        await Check("http-proxy", async () =>
+        {
+            var proxyListener = new TcpListener(IPAddress.Loopback, 0);
+            proxyListener.Start();
+            int proxyPort = ((IPEndPoint)proxyListener.LocalEndpoint).Port;
+            int hits = 0;
+            bool sawAbsoluteForm = false;
+            string firstLine = "";
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var proxyTask = Task.Run(async () =>
+            {
+                try
+                {
+                    using var client = await proxyListener.AcceptTcpClientAsync(cts.Token);
+                    using var clientStream = client.GetStream();
+                    using var reader = new StreamReader(clientStream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                    string requestLine = await reader.ReadLineAsync() ?? "";
+                    firstLine = requestLine;
+                    while (true)
+                    {
+                        string? h = await reader.ReadLineAsync();
+                        if (string.IsNullOrEmpty(h)) break;
+                    }
+                    string[] parts = requestLine.Split(' ');
+                    if (parts.Length < 2) return;
+                    Interlocked.Increment(ref hits);
+                    string target = parts[1];
+                    Uri? absolute = Uri.TryCreate(target, UriKind.Absolute, out Uri? parsed) ? parsed : null;
+                    if (absolute is not null) sawAbsoluteForm = true;
+                    string host = absolute?.Host ?? "127.0.0.1";
+                    int targetPort = absolute?.Port ?? 5080;
+                    string path = absolute?.PathAndQuery ?? (target.StartsWith('/') ? target : "/health");
+                    using var upstream = new TcpClient();
+                    await upstream.ConnectAsync(IPAddress.Loopback, targetPort, cts.Token);
+                    using var upstreamStream = upstream.GetStream();
+                    string forwarded = $"GET {path} HTTP/1.1\r\nHost: {host}:{targetPort}\r\nConnection: close\r\n\r\n";
+                    await upstreamStream.WriteAsync(Encoding.ASCII.GetBytes(forwarded), cts.Token);
+                    byte[] buffer = new byte[4096];
+                    int read;
+                    while ((read = await upstreamStream.ReadAsync(buffer, cts.Token)) > 0)
+                    {
+                        await clientStream.WriteAsync(buffer.AsMemory(0, read), cts.Token);
+                    }
+                    await clientStream.FlushAsync(cts.Token);
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    try { proxyListener.Stop(); } catch { }
+                }
+            });
+            using var proxyHandler = new SocketsHttpHandler
+            {
+                Proxy = new WebProxy($"http://127.0.0.1:{proxyPort}"),
+                UseProxy = true,
+            };
+            using var proxyClient = new HttpClient(proxyHandler) { Timeout = TimeSpan.FromSeconds(20) };
+            string proxyBody = await proxyClient.GetStringAsync(HttpBase + "/health");
+            try { await proxyTask.WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
+            cts.Cancel();
+            try { proxyListener.Stop(); } catch { }
+            return proxyBody == "ok" && hits == 1 && sawAbsoluteForm
+                ? $"ok(hits={hits})"
+                : $"fail(body={proxyBody} hits={hits} absolute={sawAbsoluteForm} line={OneLine(firstLine)})";
+        });
         await Check("diagnostics", async () =>
         {
             string json = await http.GetStringAsync(HttpBase + "/diagnostics");
