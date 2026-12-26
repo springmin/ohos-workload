@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TargetFramework>net12.0-openharmony23.0</TargetFramework>
+    <RuntimeIdentifier>openharmony-x64</RuntimeIdentifier>
+    <OpenHarmonyAbi>x86_64</OpenHarmonyAbi>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <MemorySafetyRulesVersion>2</MemorySafetyRulesVersion>
+    <DefineConstants>$(DefineConstants);OPENHARMONY_BLAZOR_WEBVIEW</DefineConstants>
+    <RunAnalyzers>false</RunAnalyzers>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <OpenHarmonyBundleName>mauidemo.dotnet.springmin.com</OpenHarmonyBundleName>
+    <OpenHarmonyAppName>x64hap-maui</OpenHarmonyAppName>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyHapSigning>false</OpenHarmonyHapSigning>
+    <OpenHarmonyRuntimeMode>jit</OpenHarmonyRuntimeMode>
+    <OpenHarmonyFeatures>network</OpenHarmonyFeatures>
+    <OpenHarmonyPermissionsOptOut>ohos.permission.ACCESS_BLUETOOTH;ohos.permission.APPROXIMATELY_LOCATION;ohos.permission.CAMERA;ohos.permission.MICROPHONE;ohos.permission.READ_CALENDAR;ohos.permission.READ_CONTACTS;ohos.permission.WRITE_CALENDAR</OpenHarmonyPermissionsOptOut>
+    <MauiLibsDir Condition=" '$(MauiLibsDir)' == '' ">$(X64_MAUI_LIBS)</MauiLibsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Remove="module.json" />
+    <Content Remove="resources/**" />
+    <Reference Include="$(MauiLibsDir)/*.dll" Condition=" '$(MauiLibsDir)' != '' " />
+  </ItemGroup>
+  <Target Name="_CheckMauiLibs" BeforeTargets="ResolveAssemblyReferences" Condition=" '$(MauiLibsDir)' == '' ">
+    <Error Text="x64 MAUI probe needs MauiLibsDir: pass -p:MauiLibsDir=... or set X64_MAUI_LIBS to the net12.0-openharmony23.0 MAUI slice assemblies" />
+  </Target>
+</Project>

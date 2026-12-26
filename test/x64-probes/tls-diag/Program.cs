@@ -1,0 +1,374 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+
+var lines = new List<string>
+{
+    $"X64_HAP_TLS_DIAG_RESULT ok culture={CultureInfo.CurrentCulture.Name} cultures={CultureInfo.GetCultures(CultureTypes.AllCultures).Length} framework={RuntimeInformation.FrameworkDescription} os={RuntimeInformation.OSDescription}",
+    $"TRUSTPROBE env cert_file={FormatEnv(Environment.GetEnvironmentVariable("SSL_CERT_FILE"))} cert_dir={FormatEnv(Environment.GetEnvironmentVariable("SSL_CERT_DIR"))}",
+    $"TRUSTPROBE chain custom {Chain("custom-leaf.pem")}",
+    $"TRUSTPROBE chain system {Chain("system-leaf.pem")}",
+    $"TRUSTPROBE chain self {Chain("self-signed.pem")}",
+    $"TRUSTPROBE chain expired {Chain("custom-expired.pem")}",
+};
+foreach (var (name, certBase, targetHost) in new[]
+{
+    ("custom", "custom-leaf", "trustprobe.test"),
+    ("system", "system-leaf", "trustprobe.test"),
+    ("self", "self-signed", "trustprobe.test"),
+    ("expired", "custom-expired", "trustprobe.test"),
+    ("wrong_host", "custom-wrong-host", "trustprobe.test"),
+})
+{
+    var (ok, detail) = await RunLocalAsync(certBase, targetHost);
+    lines.Add($"TRUSTPROBE tls {name} ok={ok} detail={detail}");
+}
+
+string tzdir = FormatEnv(Environment.GetEnvironmentVariable("TZDIR"));
+string tzid = "?";
+string tzOffset = "?";
+try
+{
+    var berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+    tzid = berlin.Id;
+    var jan = TimeZoneInfo.ConvertTime(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero), berlin);
+    var jul = TimeZoneInfo.ConvertTime(new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero), berlin);
+    tzOffset = $"jan={jan.Offset},jul={jul.Offset}";
+}
+catch (Exception ex)
+{
+    tzid = "error=" + ex.GetType().Name;
+}
+int zones = -1;
+try { zones = TimeZoneInfo.GetSystemTimeZones().Count; } catch { }
+lines.Add($"TZPROBE tzdir={tzdir} tzid={tzid} tzoffset={tzOffset} zones={zones}");
+
+string selfPidText = Environment.ProcessId.ToString();
+string selfStatusRaw = "";
+try { selfStatusRaw = File.ReadAllText($"/proc/{selfPidText}/status"); } catch (Exception ex) { selfStatusRaw = "error:" + ex.GetType().Name + ":" + ex.Message; }
+string ppidText = "?";
+foreach (var line in (selfStatusRaw ?? "").Split('\n'))
+{
+    if (line.StartsWith("PPid:")) { ppidText = line.Substring(5).Trim(); break; }
+}
+string procMount = "";
+try
+{
+    foreach (var line in File.ReadLines("/proc/mounts"))
+    {
+        if (line.Contains(" /proc ")) { procMount = line; break; }
+    }
+}
+catch (Exception ex) { procMount = "error:" + ex.GetType().Name; }
+lines.Add($"PROCDIAG pid={selfPidText} ppid={ppidText} self_mem={TryOpenMem("/proc/self/mem")} parent_mem={TryOpenMem($"/proc/{ppidText}/mem")}");
+lines.Add($"PROCDIAG proc_mount={OneLine(procMount)}");
+lines.Add($"PROCDIAG status={OneLine(FilterStatus(selfStatusRaw))}");
+lines.Add($"SHELLDIAG {RunShellDiag()}");
+
+string createdump = "not-run";
+string dumpPath = Path.Combine(Path.GetTempPath(), "x64hap-tlsdiag.dmp");
+try
+{
+    string baseDir = AppContext.BaseDirectory;
+    string asmDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? "";
+    string? tool = new[]
+        {
+            Path.Combine(baseDir, "createdump.so"),
+            Path.Combine(baseDir, "createdump"),
+            Path.Combine(asmDir, "createdump.so"),
+            Path.Combine(asmDir, "createdump"),
+        }
+        .Where(p => !string.IsNullOrEmpty(p))
+        .FirstOrDefault(File.Exists);
+    if (tool is null)
+    {
+        createdump = $"createdump missing baseDir={baseDir} asmDir={asmDir}";
+    }
+    else
+    {
+        try { File.Delete(dumpPath); } catch { }
+        var psi = new ProcessStartInfo(tool)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        psi.ArgumentList.Add("-d");
+        psi.ArgumentList.Add("-n");
+        psi.ArgumentList.Add("-f");
+        psi.ArgumentList.Add(dumpPath);
+        using var process = Process.Start(psi);
+        if (process is null)
+        {
+            createdump = "process start null";
+        }
+        else
+        {
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            bool exited = process.WaitForExit(120000);
+            if (!exited)
+            {
+                try { process.Kill(); } catch { }
+                createdump = "timeout";
+            }
+            else
+            {
+                string stdout = OneLine(await stdoutTask);
+                string stderr = OneLine(await stderrTask);
+                if (stdout.Length > 1200) stdout = stdout[..1200];
+                if (stderr.Length > 1200) stderr = stderr[..1200];
+                bool exists = File.Exists(dumpPath);
+                long size = exists ? new FileInfo(dumpPath).Length : 0;
+                string header = "";
+                if (exists)
+                {
+                    using var fs = File.OpenRead(dumpPath);
+                    var buf = new byte[4];
+                    int read = fs.Read(buf, 0, 4);
+                    header = Encoding.ASCII.GetString(buf, 0, read);
+                }
+                createdump = $"exit={process.ExitCode} exists={exists} size={size} header={header} stdout=[{stdout}] stderr=[{stderr}]";
+            }
+        }
+    }
+}
+catch (Exception ex)
+{
+    createdump = $"exception={ex.GetType().Name}:{OneLine(ex.Message)}";
+}
+lines.Add($"CREATEDUMP {createdump}");
+lines.Add($"DumpPath {dumpPath}");
+lines.Add($"ENV HOME={Environment.GetEnvironmentVariable("HOME")}");
+lines.Add($"ENV TMPDIR={Environment.GetEnvironmentVariable("TMPDIR")}");
+lines.Add($"TempPath={Path.GetTempPath()}");
+lines.Add($"BaseDirectory={AppContext.BaseDirectory}");
+lines.Add($"AssemblyLocation={Assembly.GetExecutingAssembly().Location}");
+
+string payload = string.Join("\n", lines) + "\n";
+var candidates = new List<string>
+{
+    "/data/local/tmp/x64hap-tlsdiag-result.txt",
+    Path.Combine(Path.GetTempPath(), "x64hap-tlsdiag-result.txt"),
+    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "x64hap-tlsdiag-result.txt"),
+};
+foreach (var path in candidates)
+{
+    try
+    {
+        string? dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        File.WriteAllText(path, payload);
+    }
+    catch
+    {
+    }
+}
+Console.WriteLine(lines[0]);
+Console.WriteLine(lines[^6]);
+return 0;
+
+static string FormatEnv(string? value) =>
+    value is null ? "<unset>" : value.Length == 0 ? "<empty>" : value;
+
+static string OneLine(string value) =>
+    value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+
+static string Resource(string name)
+{
+    using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"probe.{name}")
+        ?? throw new InvalidOperationException($"missing embedded resource probe.{name}");
+    using var reader = new StreamReader(stream);
+    return reader.ReadToEnd();
+}
+
+static string Chain(string certFile)
+{
+    try
+    {
+        using var cert = X509Certificate2.CreateFromPem(Resource(certFile));
+        using var chain = new X509Chain();
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
+        bool ok = chain.Build(cert);
+        string status = string.Join(",", chain.ChainStatus.Select(s => s.Status));
+        return $"ok={ok} status=[{status}]";
+    }
+    catch (Exception ex)
+    {
+        return $"exception={ex.GetType().Name}:{OneLine(ex.Message)}";
+    }
+}
+
+static IPAddress LocalConnectAddress()
+{
+    IPAddress? loopback = null;
+    IPAddress? other = null;
+    try
+    {
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (nic.OperationalStatus != OperationalStatus.Up) continue;
+            foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
+            {
+                if (unicast.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                if (IPAddress.IsLoopback(unicast.Address)) loopback ??= unicast.Address;
+                else if (nic.NetworkInterfaceType != NetworkInterfaceType.Loopback) other ??= unicast.Address;
+            }
+        }
+    }
+    catch
+    {
+    }
+    return loopback ?? other ?? IPAddress.Loopback;
+}
+
+static async Task<(bool ok, string detail)> RunLocalAsync(string certBase, string targetHost)
+{
+    try
+    {
+        using var ephemeral = X509Certificate2.CreateFromPem(Resource(certBase + ".pem"), Resource(certBase + ".key"));
+        using var serverCert = X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pkcs12), null);
+        var listener = new TcpListener(IPAddress.Any, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        IPAddress connectAddress = LocalConnectAddress();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var serverTask = Task.Run(async () =>
+        {
+            try
+            {
+                using var client = await listener.AcceptTcpClientAsync(cts.Token);
+                using var ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false);
+                await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                {
+                    ServerCertificate = serverCert,
+                    ClientCertificateRequired = false,
+                    EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                }, cts.Token);
+                await ssl.WriteAsync(new byte[] { (byte)'O', (byte)'K' }, cts.Token);
+                await ssl.FlushAsync(cts.Token);
+            }
+            catch
+            {
+            }
+            finally
+            {
+                try { listener.Stop(); } catch { }
+            }
+        }, cts.Token);
+        try
+        {
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(connectAddress, port, cts.Token);
+            using var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false,
+                (sender, cert, chain, errors) => errors == SslPolicyErrors.None);
+            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = targetHost,
+                EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+                CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+            }, cts.Token);
+            return (true, ssl.SslProtocol.ToString());
+        }
+        catch (Exception ex)
+        {
+            return (false, ErrorCode(ex));
+        }
+        finally
+        {
+            cts.Cancel();
+            try { await serverTask; } catch { }
+            try { listener.Stop(); } catch { }
+        }
+    }
+    catch (Exception ex)
+    {
+        return (false, "setup:" + ErrorCode(ex));
+    }
+}
+
+static string ErrorCode(Exception ex)
+{
+    var parts = new List<string>();
+    for (Exception? current = ex; current is not null; current = current.InnerException)
+    {
+        parts.Add(current.GetType().Name);
+        if (current is AuthenticationException || current is CryptographicException)
+        {
+            string message = OneLine(current.Message);
+            if (message.Length > 100) message = message[..100];
+            if (message.Length > 0) parts.Add(message);
+        }
+    }
+    return string.Join(":", parts).Replace(' ', '_');
+}
+
+static string TryOpenMem(string path)
+{
+    try
+    {
+        if (!File.Exists(path)) return "exists=False";
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return $"exists=True open=True length={fs.Length}";
+    }
+    catch (Exception ex)
+    {
+        return $"exists=True open=False {ex.GetType().Name} hr=0x{ex.HResult:x} msg={OneLine(ex.Message)}";
+    }
+}
+
+static string FilterStatus(string status)
+{
+    var keep = new[] { "Name", "Pid", "PPid", "TracerPid", "Uid", "Gid", "Seccomp", "NoNewPrivs", "CapEff" };
+    var parts = new List<string>();
+    foreach (var line in (status ?? "").Split('\n'))
+    {
+        int colon = line.IndexOf(':');
+        if (colon > 0 && keep.Contains(line[..colon].Trim()))
+        {
+            parts.Add(line.Trim());
+        }
+    }
+    return string.Join(" | ", parts);
+}
+
+static string RunShellDiag()
+{
+    try
+    {
+        var psi = new ProcessStartInfo("/system/bin/sh")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add("export PATH=/system/bin:/vendor/bin:/bin; echo SHELL_PID=$$ SHELL_PPID=$PPID; ls -l /proc/$PPID/mem 2>&1; ls -l /proc/self/mem 2>&1; cat /proc/$PPID/status 2>&1");
+        using var process = Process.Start(psi);
+        if (process is null) return "start-null";
+        var outTask = process.StandardOutput.ReadToEndAsync();
+        var errTask = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(15000))
+        {
+            try { process.Kill(); } catch { }
+            return "timeout";
+        }
+        string text = $"exit={process.ExitCode} out=[{OneLine(outTask.Result)}] err=[{OneLine(errTask.Result)}]";
+        return text.Length > 1500 ? text[..1500] : text;
+    }
+    catch (Exception ex)
+    {
+        return "exception=" + ex.GetType().Name + ":" + OneLine(ex.Message);
+    }
+}

@@ -12,6 +12,7 @@ packs/**/runtimes/**/native/createdump
 packs/**/hosts/**/*.so
 # Generated artifacts: workload packs, bundles and signing material
 .feed/
+.feed-extra/
 dist/
 .signing/
 # Blazor WASM smoke output (test/hello-blazorwasm): the staged host project and hap

@@ -91,6 +91,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-12-workload.sh
 
+      - name: x64 feasibility probe contract
+        if: ${{ !cancelled() }}
+        run: sh scripts/selftest-x64-probes.sh
+
       - name: host sandbox environment contract
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-host-environment.sh

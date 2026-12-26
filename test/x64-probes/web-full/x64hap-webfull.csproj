@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net12.0-openharmony23.0</TargetFramework>
+    <RuntimeIdentifier>openharmony-x64</RuntimeIdentifier>
+    <OpenHarmonyAbi>x86_64</OpenHarmonyAbi>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>HelloWeb</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <OpenHarmonyHapPackage>true</OpenHarmonyHapPackage>
+    <OpenHarmonyHapSigning>false</OpenHarmonyHapSigning>
+    <OpenHarmonyRuntimeMode>jit</OpenHarmonyRuntimeMode>
+    <OpenHarmonyBundleName>mauidemo.dotnet.springmin.com</OpenHarmonyBundleName>
+    <OpenHarmonyAppName>x64hap-webfull</OpenHarmonyAppName>
+    <OpenHarmonyUIPage>pages/Index</OpenHarmonyUIPage>
+    <OpenHarmonyFeatures>network</OpenHarmonyFeatures>
+    <OpenHarmonyPermissionsOptOut>ohos.permission.ACCESS_BLUETOOTH;ohos.permission.APPROXIMATELY_LOCATION;ohos.permission.CAMERA;ohos.permission.MICROPHONE;ohos.permission.READ_CALENDAR;ohos.permission.READ_CONTACTS;ohos.permission.WRITE_CALENDAR</OpenHarmonyPermissionsOptOut>
+    <DefineConstants>$(DefineConstants);HELLO_WEB_MVC</DefineConstants>
+    <RunAnalyzers>false</RunAnalyzers>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
