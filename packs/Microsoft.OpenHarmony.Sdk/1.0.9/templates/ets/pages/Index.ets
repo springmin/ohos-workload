@@ -7169,7 +7169,10 @@ struct Index {
       const roots: string[] = moduleName.length > 0
         ? [`${bundleCodeDir}/${moduleName}/libs`, `${bundleCodeDir}/libs`]
         : [`${bundleCodeDir}/libs`];
-      const abis: string[] = ['arm64-v8a', 'arm64'];
+      // Device libs directory names: arm64-v8a maps to arm64, x86_64 stays x86_64.
+      // Keep x86_64 here so the later page context publish cannot regress appDir to the
+      // extracted filesDir/dotnet fallback on x64 payload-in-libs HAPs.
+      const abis: string[] = ['arm64-v8a', 'arm64', 'x86_64'];
       for (const root of roots) {
         for (const abi of abis) {
           const dir: string = `${root}/${abi}`;

@@ -21,13 +21,13 @@
     },
     "ui": {
       "abcVersion": "13.0.1.0",
-      "bytes": 650448,
+      "bytes": 650452,
       "dist": "modules.abc",
       "file": "modules.ui.abc",
-      "sha256": "1bb9c9cfcbb0fdb98f4ffb1b496d26a210b11b62b6b9b31bc275f3cd40b10c57",
+      "sha256": "c846762b6984ace947ac6bf2a99e852bbb783cfa0cee638d78a8176b3c2dcc96",
       "sources": {
         "entryability/EntryAbility.ui.ets": "72ebb4bc52d23dfbbc56b7bf96fa2f4bddc42a818aeb9dc04357e5f7fce99f16",
-        "pages/Index.ets": "92af5473b99cda493159fe3e511d26d06578fb58ab9e1f4db8242e149b9a4f72",
+        "pages/Index.ets": "79dc1d31ff8a5974c27ed93d44d12bd24ba84f51af4dd681f99b341ffba377a5",
         "pages/SubWindow.ets": "4a584ba10f71b09cbc21f948eb5aa99867f7d7f2189de36efb54ce3cf2624ca9"
       }
     }

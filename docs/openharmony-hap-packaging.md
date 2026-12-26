@@ -1495,6 +1495,12 @@ build-time bundle and fails with `Load Page Failed` after the bundle changes.
   `templates/ets/modules.abc` in preview.22/23/24 in lockstep and refreshes the
   `templates/ets/abc-provenance.json` record (schema 1: per-variant size, sha256, abc version and
   the source hashes; plus the pinned compiler identity).
+  The active 12.0 Sdk pack `1.0.9` has its own TZDIR-aware template set and provenance record:
+  build its UI shell with `ARKTS_TEMPLATE_PACK_VERSION=1.0.9 ARKTS_SHELL_VARIANT=ui` and install
+  `dist/ets/modules.abc` as `packs/Microsoft.OpenHarmony.Sdk/1.0.9/templates/ets/modules.ui.abc`
+  with the refreshed `abc-provenance.json` (headless `modules.abc` is unchanged unless its
+  EntryAbility source changes); `scripts/selftest-12-workload.sh` verifies the active-pack
+  provenance digest and source hashes.
 - **Gates** (`--check-sources` / `--check-pack-abc`, both wired into the build):
   - source contract: no `@ohos` module/dynamic import, no global `getContext()`, no
     `decodeWithStream()`, no global `focusControl` in `templates/ets/**/*.ets`, and the three
@@ -1979,11 +1985,19 @@ Further clean-install/launch probes on the same QEMU TCG VM (2026-12-26, boot17-
   denied; `createdump` exits 255 with `Invalid process id: open(/proc/3809/mem) FAILED No such
   file or directory (2)` and produces no dump. Needs a platform/privileged-context or
   stock-image check (scoped limitation, not a pass).
-- x64 Sdk shell template gap: `Microsoft.OpenHarmony.Sdk/1.0.9/templates/ets/pages/Index.ets`
-  `resolvePayloadDir` only probes `arm64-v8a`/`arm64`, so later context publication can leave
-  `AppContext.BaseDirectory` at nonexistent `<filesDir>/dotnet` (observed boot17/boot19; boot18
-  saw bundle `libs/x86_64`) while `Assembly.Location` remains in bundle `libs/x86_64`; needs a
-  targeted workload fix before support claims.
+- x64 Sdk shell template gap **fixed** in active Sdk pack `1.0.9`:
+  `templates/ets/pages/Index.ets` `resolvePayloadDir` now probes `libs/x86_64` alongside
+  `arm64-v8a`/`arm64`; `modules.ui.abc` was rebuilt to 650,452 B (sha256
+  `c846762b6984ace947ac6bf2a99e852bbb783cfa0cee638d78a8176b3c2dcc96`) and
+  `abc-provenance.json` refreshed for the new `Index.ets` hash (headless `modules.abc`
+  unchanged). `selftest-12-workload.sh` now pins the active-pack abc bytes/sha256,
+  `pages/Index.ets` provenance and the x86_64 probe (50/50 pass). Boot20 QEMU TCG clean-install
+  with signed `x64hap-tlsdiag-release4.hap` (99,684,875 B, sha256
+  `0dcfc17a73b043e0aee8bd77364162c2f0aa1d30ef29adc4106dc07367c14add`) verified
+  `BaseDirectory=/data/storage/el1/bundle/entry/libs/x86_64` and
+  `[openharmony-host] set_app_context: unchanged snapshot, replay skipped` with custom CA/TZ
+  enabled. Historical 1.0.7/1.0.8 packs and published r8 bundle were not rewritten; repack or
+  bump the Sdk pack version before publishing this fix.
 
 This validates installed JIT and NativeAOT Ability launches plus bundled host/ICU/runtime,
 TZDIR, local trust-chain/TLS 1.3 loopback fixtures, minimal ASP.NET Core Kestrel and
