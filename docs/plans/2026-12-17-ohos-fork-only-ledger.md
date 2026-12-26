@@ -1,5 +1,7 @@
 # ohos-workload fork-only ledger (2026-12-17)
 
+**Updated 2026-12-26:** 当前状态以 `../12.0-openharmony-workload.md` 为准：r9/1.0.23 (Sdk 1.0.10, x64 resolvePayloadDir fix + rebuilt UI shell + offline Internal.Assets package) 已于 2026-12-26 发布为 `springmin/ohos-workload@ci-openharmony-workload-12-r9`（bundle sha256 `3c29d3d0e7586805687e6d2e59c0ac00b54547261b2954ec431fc18e5a43052b`），SDK/workload workflow pin 已切到 1.0.23/r9；r8/1.0.22 保持历史不可变。以下为 2026-12-22 状态记录。
+
 **Updated 2026-12-22:** 本文件为 2026-12-17 的平台层账本；当前状态以
 `../12.0-openharmony-workload.md` 和 `runtime-ohos/docs/plans/2026-12-21-ohos-openbsd-model-reassessment-api20-23-26.md`
 为准：r8/1.0.22 (Sdk 1.0.9, API 22 host dlsym 修复) 已于 2026-12-22 发布为
