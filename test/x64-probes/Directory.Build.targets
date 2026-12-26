@@ -1,3 +1,16 @@
 <Project>
-  <!-- Intentionally empty: x64 feasibility probes are standalone HAP projects. -->
+  <!-- Cross-host probe builds: on a stock Linux x64 .NET 12 SDK the bundled
+       Microsoft.NETCore.App / Microsoft.AspNetCore.App KnownFrameworkReference runtime versions
+       track the SDK build (for example 12.0.0-alpha.1.26615.101), while the r9 OpenHarmony
+       workload feed carries the fork's 12.0.0-dev runtime packs. Align only the runtime-pack
+       version metadata here (the targeting packs stay with the host SDK); the OpenHarmony SDK
+       already carries 12.0.0-dev, so this is a no-op there. -->
+  <ItemGroup Condition=" '$(TargetPlatformIdentifier)' == 'openharmony' and '$(TargetFrameworkVersion)' == 'v12.0' ">
+    <KnownFrameworkReference Update="Microsoft.NETCore.App"
+                              DefaultRuntimeFrameworkVersion="$(OpenHarmonyNetCoreRuntimePackVersion)"
+                              LatestRuntimeFrameworkVersion="$(OpenHarmonyNetCoreRuntimePackVersion)" />
+    <KnownFrameworkReference Update="Microsoft.AspNetCore.App"
+                              DefaultRuntimeFrameworkVersion="$(OpenHarmonyAspNetCoreRuntimePackVersion)"
+                              LatestRuntimeFrameworkVersion="$(OpenHarmonyAspNetCoreRuntimePackVersion)" />
+  </ItemGroup>
 </Project>
