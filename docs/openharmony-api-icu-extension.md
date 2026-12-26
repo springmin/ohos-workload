@@ -55,8 +55,8 @@ the vendor system pair.
 from `<release>/icudt74l.dat`; pass `ICU_REQUIRE_X64=1` to fail closed when the
 x64 assets are absent (the `.github/workflows/ohos-workload-bundle.yml` inputs
 `icu_x64_asset_url`/`icu_x64_asset_sha256` materialize them for bundle builds).
-The checked-in x86_64 manifests pin the hashes for SDK packs `1.0.3` and
-`1.0.9`; binaries remain untracked and are materialized by the sync script.
+The checked-in x86_64 manifests pin the hashes for SDK packs `1.0.3`, `1.0.9` and
+`1.0.10`; binaries remain untracked and are materialized by the sync script.
 
 ## Adding a new ICU major band
 

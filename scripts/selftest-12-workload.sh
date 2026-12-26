@@ -14,7 +14,7 @@
 #                an OpenHarmony build host.
 #   T4 reporting generated BundledVersions.targets and the 12.0 TestHost tool match the manifest.
 #   T5 plumbing  prepare-packs/pack-workload-bundle carry the parameterized 12.0 build path.
-#   T6 tzdata    the active 1.0.9 Sdk pack stages OpenHarmonyTzDataDir as tzdata.zip and the
+#   T6 tzdata    the active 1.0.10 Sdk pack stages OpenHarmonyTzDataDir as tzdata.zip and the
 #                rebuilt ArkTS shells extract it; provenance matches the template sources.
 #
 # This suite is offline and needs no SDK, device or materialized ICU/ELF binaries. Env:
