@@ -2023,14 +2023,77 @@ Further clean-install/launch probes on the same QEMU TCG VM (2026-12-26, boot17-
   enabled. Historical 1.0.7/1.0.8 packs and published r8 bundle were not rewritten; repack or
   bump the Sdk pack version before publishing this fix.
 
+Further QEMU TCG probe rounds (boot25-boot29, 2026-12-26, same test-image-only timing
+accommodations) closed the offline proxy/revocation and MAUI input/pixel/a11y probes:
+- **Offline loopback HTTP proxy** in ASP.NET Core `x64hap-webfull-release5.hap`
+  (122,306,553 B, sha256
+  `bc4dfa76bb962a288c83f3d1836365ae63277e8a89e31824ce2560d2d42fc689`, boot25): clean
+  install/start returned `X64_HAP_WEB_FULL_RESULT ok passed=19 failed=0` with all boot24
+  checks plus `http-proxy=ok(hits=1)` (explicit `SocketsHttpHandler` + `WebProxy` sent an
+  absolute-form request through a local one-shot proxy and received `ok` from Kestrel);
+  `static-web-assets=ok(len=250527)`, `dp-persist=ok(new)`, h2c/HTTPS/diagnostics
+  (`quic=false`) unchanged; host `run_app exited: 0`. Loopback only; no public network.
+- **Offline CRL revocation** in `x64hap-tlsdiag-release6.hap` (99,716,137 B, sha256
+  `34ad5071e214501ebe2da958f982a01cbe5c664e315cc283e91a3a7ac27b5b8f`, boot26):
+  `REVOCATION ok=True chain_good=True status_good=[] tls_good=True:Tls13
+  chain_revoked=False status_revoked=[Revoked] tls_revoked=False:AuthenticationException...
+  crl_requests=good=1,revoked=1`. A local loopback HTTP server (127.0.0.1:58080) serves an
+  empty CRL for the good leaf and a revoked CRL for the revoked leaf over two distinct CDP
+  URLs (`/revocation-good.crl`, `/revocation-revoked.crl`); `X509ChainPolicy` used
+  `CustomRootTrust` + `X509RevocationMode.Online` for both `X509Chain.Build` and
+  `SslStream`. An earlier boot25 build reusing one CDP URL for both leaves showed only one
+  fetch (`good=1`) and the revoked chain still built, proving per-URL CRL reuse; distinct
+  CDP URLs avoid that cache. Existing TLS/trust/TZDIR/createdump results unchanged.
+- **MAUI input, accessibility, app-side pixels and subwindow attempt**
+  (`x64hap-maui-release6/7.hap`, 107,711,726/107,711,727 B, sha256 `41a9c59a...d70e86` /
+  `938445a9...54e9d`, boots26-29):
+  - accessibility shadow tree read from managed `OpenHarmonyAccessibility.Nodes`:
+    `nodes=9;roles=button=1+group=5+text=2+textInput=1;button=82,390;entry=66,340;display=1280x800@1.00;announce=True`;
+    host status recorded `accessibility provider status=1` and
+    `per-window action listener registered`;
+  - app-side pixel readback via `OH_Drawing_Bitmap` (32x16 RGBA_8888, white clear + `#FF6B35`
+    rect) and `OH_Drawing_BitmapGetPixels`: `pixels:ok(fill=FF6B35FF,bg=FFFFFFFF)`;
+  - system input through `uitest uiInput` with touch-coordinate calibration from
+    `OpenHarmonyBridge.Touch` (window `com0` seen at `[211,132,857,536]` on boot26 and
+    `[259,180,857,536]` on boot29 after desktop settle; content offset `(211,169)` /
+    `(259,217)`): root tap produced `touch-down:400/250,tapped,touch-up:400/250`; left swipe
+    produced `touch-down:650/450,swiped:Left,touch-up:150/450`; Button click produced
+    `touch-down:82/390,button-clicked,tapped,touch-up:82/390`; Entry click + `uiInput
+    inputText` produced `entry-text:x64probe` (`uiInput text typed` delivered text
+    character-by-character, `x64typedx64probe` when allowed to finish on boot26 and
+    `tyx64probe` before the 30 s TCG timeout on boot29). Boots27/28 showed that launching
+    before the desktop/bootstrap window settles left `bootstrap0` focused over the app
+    (`Focus window: 9`) and injected input had no effect; boot29 waited for desktop settle
+    and `Focus window == com0 WinId` before driving input;
+  - `Application.Current.OpenWindow` requested a shell subwindow (`OpenWindow requested
+    subwindow surface 'sub-1' from the shell`), but the shell `SubWindow.ets` path failed with
+    `[maui] subwindow create failed: code=undefined message=Cannot read property
+    getWindowProperties of undefined` and emitted `subwindow:Failed:...code=-1`; the primary
+    window stayed responsive. Multi-window/subwindow remains a shell/platform gap on this
+    image;
+  - screen capture paths remain unavailable: `uitest dumpLayout -p <path> -b <bundle>`
+    fails (`DumpLayout failed:Wait for subscribe uitest.broadcast.command.reply timeout`;
+    hilog shows accessibility UI-test ability permission check failure), `uitest screenCap -p
+    <path>` fails (`Failed to get display pixelMap`), `snapshot_display -f <path>` exits 255
+    (`write ... as jpeg failed`) even with `const.security.developermode.state=true`, and
+    QEMU monitor `screendump` shows the uninitialized VGA console. App-side
+    `OH_Drawing_BitmapGetPixels` is the working pixel assertion; presented-surface capture
+    remains open;
+  - non-fatal shell chrome gaps recorded in hilog: `getBundleInfoForSelfSync of undefined`,
+    `window decor window unavailable: Capability not supported`, and `window title failed:
+    ... setWindowTitle` capability not supported; managed fallbacks keep window/draw/input
+    working.
+
 This validates installed JIT and NativeAOT Ability launches plus bundled host/ICU/runtime,
 TZDIR, local trust-chain/TLS 1.3 loopback fixtures, expanded local-loopback ASP.NET Core
 (Kestrel/MVC/Razor Pages/Blazor/SignalR/WebSocket/cookie auth/DataProtection restart
-persistence/static web assets/HTTPS/h2c) and MAUI/x64 host/window/GraphicsView draw/canvas
-present/accessibility/tap input in the emulated VM; physical/KVM stock-image validation,
-production/public-network TLS, certificate revocation/proxy, QUIC/HTTP3, dump artifacts,
-official x64 MAUI workload packs/pixel readback and long-running behavior remain open. No
-x64 release/GA claim.
+persistence/static web assets/HTTPS/h2c/local HTTP proxy), offline loopback CRL revocation
+for both chain and TLS, and MAUI/x64 host/window/GraphicsView draw/canvas
+present/accessibility/Button+Tap+Swipe+Entry input/app-side pixel readback in the emulated
+VM; physical/KVM stock-image validation, production/public-network TLS, QUIC/HTTP3, dump
+artifacts, presented-surface screenshot readback, shell subwindow/multi-window on this image,
+official x64 MAUI workload packs and long-running behavior remain open. No x64 release/GA
+claim.
 The local arm64 host x64 NativeAOT cross-build needed the matching x64 `tools/ilc` package
 run under `qemu-x86_64` with runtime-pack `libclrjit.so` staged as
 `libclrjit_unix_x64_x64.so` (a local feasibility workaround, not a workload change). Full
