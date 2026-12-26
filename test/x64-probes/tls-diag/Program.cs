@@ -245,8 +245,10 @@ static IPAddress LocalConnectAddress()
 static async Task<string> RunRevocationProbeAsync()
 {
     const int crlPort = 58080;
-    var currentCrl = new[] { ResourceBytes("revoc-good.crl") };
-    int requests = 0;
+    var goodCrl = ResourceBytes("revoc-good.crl");
+    var revokedCrl = ResourceBytes("revoc-revoked.crl");
+    int goodRequests = 0;
+    int revokedRequests = 0;
     var listener = new TcpListener(IPAddress.Loopback, crlPort);
     try
     {
@@ -278,11 +280,14 @@ static async Task<string> RunRevocationProbeAsync()
                     {
                         var stream = client.GetStream();
                         using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
-                        string? requestLine = await reader.ReadLineAsync();
+                        string requestLine = await reader.ReadLineAsync() ?? "";
                         string? header;
                         while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync())) { }
-                        Interlocked.Increment(ref requests);
-                        byte[] body = Volatile.Read(ref currentCrl[0]);
+                        // Distinct CDP URLs per leaf avoid any process-wide CRL cache hit.
+                        bool wantRevoked = requestLine.Contains("/revocation-revoked.crl", StringComparison.Ordinal);
+                        if (wantRevoked) Interlocked.Increment(ref revokedRequests);
+                        else Interlocked.Increment(ref goodRequests);
+                        byte[] body = wantRevoked ? revokedCrl : goodCrl;
                         string headers = $"HTTP/1.1 200 OK\r\nContent-Type: application/pkix-crl\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
                         await stream.WriteAsync(Encoding.ASCII.GetBytes(headers));
                         await stream.WriteAsync(body);
@@ -298,24 +303,24 @@ static async Task<string> RunRevocationProbeAsync()
     try
     {
         using var root = X509Certificate2.CreateFromPem(Resource("revoc-root.pem"));
-        using var leafEphemeral = X509Certificate2.CreateFromPem(Resource("revoc-leaf.pem"), Resource("revoc-leaf.key"));
-        using var leaf = X509CertificateLoader.LoadPkcs12(leafEphemeral.Export(X509ContentType.Pkcs12), null);
+        using var goodEphemeral = X509Certificate2.CreateFromPem(Resource("revoc-good-leaf.pem"), Resource("revoc-good-leaf.key"));
+        using var goodLeaf = X509CertificateLoader.LoadPkcs12(goodEphemeral.Export(X509ContentType.Pkcs12), null);
+        using var revokedEphemeral = X509Certificate2.CreateFromPem(Resource("revoc-revoked-leaf.pem"), Resource("revoc-revoked-leaf.key"));
+        using var revokedLeaf = X509CertificateLoader.LoadPkcs12(revokedEphemeral.Export(X509ContentType.Pkcs12), null);
 
-        var (goodOk, goodStatus) = await RunChainWithRevocationAsync(root, leaf);
-        int goodRequests = Volatile.Read(ref requests);
-        var (goodTlsOk, goodTlsDetail) = await RunLocalAsync("revoc-leaf", "revocprobe.test", root, X509RevocationMode.Online);
+        var (goodOk, goodStatus) = await RunChainWithRevocationAsync(root, goodLeaf);
+        var (goodTlsOk, goodTlsDetail) = await RunLocalAsync("revoc-good-leaf", "revocgood.test", root, X509RevocationMode.Online);
+        int goodCount = Volatile.Read(ref goodRequests);
 
-        byte[] revoked = ResourceBytes("revoc-revoked.crl");
-        Volatile.Write(ref currentCrl[0], revoked);
-        var (badOk, badStatus) = await RunChainWithRevocationAsync(root, leaf);
-        int badRequests = Volatile.Read(ref requests);
-        var (badTlsOk, badTlsDetail) = await RunLocalAsync("revoc-leaf", "revocprobe.test", root, X509RevocationMode.Online);
+        var (badOk, badStatus) = await RunChainWithRevocationAsync(root, revokedLeaf);
+        var (badTlsOk, badTlsDetail) = await RunLocalAsync("revoc-revoked-leaf", "revocrevoked.test", root, X509RevocationMode.Online);
+        int revokedCount = Volatile.Read(ref revokedRequests);
 
         bool passed = goodOk && goodTlsOk && !badOk && badStatus.Contains("Revoked", StringComparison.OrdinalIgnoreCase)
-            && !badTlsOk && goodRequests >= 1 && badRequests > goodRequests;
+            && !badTlsOk && goodCount >= 1 && revokedCount >= 1;
         return $"ok={passed} chain_good={goodOk} status_good=[{goodStatus}] tls_good={goodTlsOk}:{goodTlsDetail} "
             + $"chain_revoked={badOk} status_revoked=[{badStatus}] tls_revoked={badTlsOk}:{badTlsDetail} "
-            + $"crl_requests={goodRequests}->{badRequests}";
+            + $"crl_requests=good={goodCount},revoked={revokedCount}";
     }
     catch (Exception ex)
     {

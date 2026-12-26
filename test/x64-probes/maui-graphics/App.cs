@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
+using Microsoft.Maui.Devices;
 using Microsoft.Maui.Dispatching;
 using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Platform;
@@ -240,8 +241,17 @@ public sealed class App : Application
             string entryCenter = entry is null
                 ? "none"
                 : $"{entry.Bounds.X + entry.Bounds.Width / 2:F0},{entry.Bounds.Y + entry.Bounds.Height / 2:F0}";
+            string display = "unknown";
+            try
+            {
+                var info = DeviceDisplay.Current.MainDisplayInfo;
+                display = $"{info.Width:F0}x{info.Height:F0}@{info.Density:F2}";
+            }
+            catch
+            {
+            }
             bool announced = OpenHarmonyAccessibility.Announce("x64 probe accessibility");
-            Report("a11y", $"nodes={nodes.Count};roles={roles};button={buttonCenter};entry={entryCenter};announce={(announced ? "True" : "False")}");
+            Report("a11y", $"nodes={nodes.Count};roles={roles};button={buttonCenter};entry={entryCenter};display={display};announce={(announced ? "True" : "False")}");
         }
         catch (Exception ex)
         {
@@ -286,7 +296,7 @@ public sealed class App : Application
                 Report("settled");
                 await Task.Delay(5000);
                 dispatcher.Dispatch(ReportA11ySnapshot);
-                await Task.Delay(45000);
+                await Task.Delay(300000);
                 dispatcher.Dispatch(OpenSecondaryWindow);
             });
         }

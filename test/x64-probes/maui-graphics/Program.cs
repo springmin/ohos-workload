@@ -51,6 +51,14 @@ public static class Program
                 App.Report("subwindow",
                     $"{e.Kind}:surface={e.SurfaceId}:id={e.WindowId}:bounds={e.Bounds.Width:F0}x{e.Bounds.Height:F0}:code={e.Code}{text}");
             };
+            OpenHarmonyBridge.Touch += args =>
+            {
+                if (args.Action == OpenHarmonyTouchAction.Down || args.Action == OpenHarmonyTouchAction.Up)
+                {
+                    App.Report(args.Action == OpenHarmonyTouchAction.Down ? "touch-down" : "touch-up",
+                        $"{args.X:F0}/{args.Y:F0}");
+                }
+            };
             OpenHarmonyBridge.LifecycleChanged += e =>
             {
                 App.Report("lifecycle", e.ToString());
