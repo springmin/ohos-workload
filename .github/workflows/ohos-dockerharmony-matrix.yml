@@ -435,7 +435,7 @@ jobs:
 
       - name: Install OpenHarmony 6.1 public SDK x64 packaging toolchain
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           base="$X64_PROBE_BASE/ohos-sdk"
           mkdir -p "$base"
           url="https://repo.huaweicloud.com/openharmony/os/6.1-Release/ohos-sdk-windows_linux-public.tar.gz"
@@ -443,12 +443,16 @@ jobs:
           curl -fsSL --retry 3 -o "$X64_PROBE_BASE/ohos-sdk.sha256" "$url.sha256"
           expected="$(awk '{print $1}' "$X64_PROBE_BASE/ohos-sdk.sha256")"
           echo "$expected  $X64_PROBE_BASE/ohos-sdk.tar.gz" | sha256sum -c -
-          tar -xzf "$X64_PROBE_BASE/ohos-sdk.tar.gz" -C "$base" --wildcards 'linux/*linux-x64*.zip'
+          tar -xzf "$X64_PROBE_BASE/ohos-sdk.tar.gz" -C "$base"
+          rm -rf "$base/windows"
           rm -f "$X64_PROBE_BASE/ohos-sdk.tar.gz" "$X64_PROBE_BASE/ohos-sdk.sha256"
           cd "$base/linux"
-          unzip -q toolchains-linux-x64-*.zip
+          ls -la
           unzip -q native-linux-x64-*.zip
+          unzip -q toolchains-linux-x64-*.zip
           rm -f ./*.zip
+          ls -la
+          ls -la toolchains lib toolchains/lib 2>/dev/null || true
           test -x toolchains/lib/ohos_packing_tool
           test -x toolchains/restool
           test -f native/llvm/lib/x86_64-linux-ohos/libc++_shared.so
