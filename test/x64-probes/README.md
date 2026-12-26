@@ -102,8 +102,10 @@ workload 1.0.23, downloads the pinned OpenHarmony 7.0 public SDK
 `hap-sign-tool.jar` with JDK 17 (the public SDK no longer ships the native
 packaging binaries). It builds `web-full` and `tls-diag` (no MAUI libs in CI)
 with `build-probes.sh` and uploads the unsigned HAPs as
-`ohos-x64-probe-haps`. Verified on 2026-12-26 by runs `51901483510` and
-`51903861961`; the latter uploaded three unsigned HAPs (100,573,966 B artifact).
+`ohos-x64-probe-haps`. Verified on 2026-12-26 by runs `51901483510`,
+`51903861961` and `51913767488`; the latest uploaded three unsigned HAPs as
+artifact id `17899081147` (100,573,795 B, zip sha256
+`6ae272b44c889c959c4e37c73006d7dd0baaf285e2942b55381a801cbb7dc788`).
 
 `scripts/selftest-x64-probes.sh` is the offline contract gate wired into
 `ohos-workload-selftest` (91 checks).
@@ -140,7 +142,10 @@ accommodations; see the runtime-ohos stage-2 plan):
   `touch-down:82/390`, `button-clicked`, `tapped`, `touch-down:66/340`,
   `entry-text:x64probe`, `entry-text:x64typed...` via `uitest uiInput` on
   boot26. Boot29 (desktop-settle wait) additionally covers the root
-  `SwipeGestureRecognizer` (`swiped:Left`) and root tap before Entry input.
+  `SwipeGestureRecognizer` (`swiped:Left`) and root tap before Entry input; Entry
+  `uiInput inputText` delivered full `x64probe` on both boots, while `uiInput text typed`
+  delivered `x64typed` fully on boot26 and partially `ty` before the 30 s TCG timeout on
+  boot29.
   The secondary-window request reached the shell (`OpenWindow requested
   subwindow surface 'sub-1'`) but the shell `SubWindow.ets` failed with
   `Cannot read property getWindowProperties of undefined`, emitting
