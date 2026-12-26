@@ -316,10 +316,21 @@ for variant, abc_name, source_name in (
 ):
     raw_abc = (ets_root / abc_name).read_bytes()
     source_sha = sha256_file(ets_root / source_name)
-    check(provenance.get('variants', {}).get(variant, {}).get('sources', {}).get(source_name) == source_sha,
+    entry = provenance.get('variants', {}).get(variant, {})
+    check(entry.get('sources', {}).get(source_name) == source_sha,
           f'T6 {abc_name} provenance matches {source_name}')
+    check(entry.get('bytes') == len(raw_abc) and entry.get('sha256') == sha256_file(ets_root / abc_name),
+          f'T6 {abc_name} matches its provenance bytes/sha256')
     check(b'tzdata.zip' in raw_abc and b'tzdata.marker' in raw_abc,
           f'T6 {abc_name} carries the tzdata extraction literals')
+ui_sources = provenance.get('variants', {}).get('ui', {}).get('sources', {})
+check(ui_sources.get('pages/Index.ets') == sha256_file(ets_root / 'pages' / 'Index.ets'),
+      'T6 modules.ui.abc provenance matches pages/Index.ets')
+index_source = (ets_root / 'pages' / 'Index.ets').read_text(encoding='utf-8')
+resolve_parts = index_source.split('private resolvePayloadDir', 1)
+resolve_block = resolve_parts[1][:2000] if len(resolve_parts) == 2 else ''
+check("const abis: string[] = ['arm64-v8a', 'arm64', 'x86_64'];" in resolve_block,
+      'T6 resolvePayloadDir probes x86_64 alongside arm64 payload-in-libs dirs')
 
 for status, message in results:
     print(f'{status}|{message}')
