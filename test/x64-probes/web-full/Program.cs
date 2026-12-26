@@ -1,3 +1,4 @@
+using System.Diagnostics.Tracing;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -31,10 +32,23 @@ public static class Program
     private const string HttpBase = "http://127.0.0.1:5080";
     private const string H2CBase = "http://127.0.0.1:5081";
     private const string HttpsBase = "https://127.0.0.1:5443";
+    private static NetEventListener? _netListener;
 
     public static int Main(string[] args)
     {
         SynchronizationContext.SetSynchronizationContext(null);
+        // Do not force System.Net.SocketsHttpHandler.Http3Support here: OpenHarmony
+        // reports IsLinux()==true and IsOSPlatform("openharmony")==true, so the
+        // runtime's AllowHttp3 default should already be true (diagnostics verifies).
+        try
+        {
+            string consolePath = Path.Combine(Path.GetTempPath(), "x64hap-webfull-console.log");
+            Console.SetOut(new StreamWriter(consolePath, append: false) { AutoFlush = true });
+        }
+        catch
+        {
+        }
+        _netListener ??= new NetEventListener();
         try
         {
             return Run(args).GetAwaiter().GetResult();
@@ -62,6 +76,10 @@ public static class Program
             WebRootPath = "wwwroot",
         });
         builder.Logging.ClearProviders();
+        builder.Logging.AddSimpleConsole(options => options.SingleLine = true);
+        builder.Logging.SetMinimumLevel(LogLevel.Information);
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Server.Kestrel", LogLevel.Debug);
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Server.Kestrel.Transport.Quic", LogLevel.Trace);
         bool quic = IsQuicSupported();
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -154,7 +172,20 @@ public static class Program
         app.MapGet("/sha1", () => Convert.ToHexString(SHA1.HashData(Encoding.ASCII.GetBytes("ping"))));
         app.MapGet("/diagnostics", () =>
         {
-            string json = $"{{\"rid\":\"{RuntimeInformation.RuntimeIdentifier}\",\"framework\":\"{RuntimeInformation.FrameworkDescription}\",\"quic\":{(quic ? "true" : "false")},\"http3\":{(quic ? "true" : "false")}}}";
+            string isLinux = OperatingSystem.IsLinux() ? "true" : "false";
+            string isOpenHarmony = OperatingSystem.IsOSPlatform("openharmony") ? "true" : "false";
+            bool allowHttp3 = true;
+            try
+            {
+                Type? settingsType = typeof(HttpClient).Assembly.GetType("System.Net.Http.GlobalHttpSettings+SocketsHttpHandler");
+                object? value = settingsType?.GetProperty("AllowHttp3", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null);
+                allowHttp3 = value is bool b && b;
+            }
+            catch
+            {
+                allowHttp3 = false;
+            }
+            string json = $"{{\"rid\":\"{RuntimeInformation.RuntimeIdentifier}\",\"framework\":\"{RuntimeInformation.FrameworkDescription}\",\"quic\":{(quic ? "true" : "false")},\"http3\":{(quic && allowHttp3 ? "true" : "false")},\"allowHttp3\":{(allowHttp3 ? "true" : "false")},\"isLinux\":{isLinux},\"isOpenHarmony\":{isOpenHarmony}}}";
             return Results.Text(json, "application/json");
         });
 
@@ -170,7 +201,7 @@ public static class Program
             }
             catch (Exception ex)
             {
-                results.Add((name, false, ex.GetType().Name + ":" + OneLine(ex.Message)));
+                results.Add((name, false, DescribeException(ex)));
             }
         }
 
@@ -364,12 +395,207 @@ public static class Program
                 ? $"ok(hits={hits})"
                 : $"fail(body={proxyBody} hits={hits} absolute={sawAbsoluteForm} line={OneLine(firstLine)})";
         });
+        await Check("https-proxy", async () =>
+        {
+            var proxyListener = new TcpListener(IPAddress.Loopback, 0);
+            proxyListener.Start();
+            int proxyPort = ((IPEndPoint)proxyListener.LocalEndpoint).Port;
+            int hits = 0;
+            bool sawConnect = false;
+            string firstLine = "";
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var proxyTask = Task.Run(async () =>
+            {
+                try
+                {
+                    using var client = await proxyListener.AcceptTcpClientAsync(cts.Token);
+                    using var clientStream = client.GetStream();
+                    using var reader = new StreamReader(clientStream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                    string requestLine = await reader.ReadLineAsync() ?? "";
+                    firstLine = requestLine;
+                    while (true)
+                    {
+                        string? h = await reader.ReadLineAsync();
+                        if (string.IsNullOrEmpty(h)) break;
+                    }
+                    string[] parts = requestLine.Split(' ');
+                    if (parts.Length < 2 || !parts[0].Equals("CONNECT", StringComparison.OrdinalIgnoreCase)) return;
+                    if (!Uri.TryCreate("http://" + parts[1], UriKind.Absolute, out Uri? target)
+                        || target.Host != "127.0.0.1")
+                    {
+                        return;
+                    }
+                    sawConnect = true;
+                    Interlocked.Increment(ref hits);
+                    using var upstream = new TcpClient();
+                    await upstream.ConnectAsync(IPAddress.Loopback, target.Port, cts.Token);
+                    using var upstreamStream = upstream.GetStream();
+                    byte[] established = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
+                    await clientStream.WriteAsync(established, cts.Token);
+                    await clientStream.FlushAsync(cts.Token);
+                    using var tunnelCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+                    Task up = upstreamStream.CopyToAsync(clientStream, tunnelCts.Token);
+                    Task down = clientStream.CopyToAsync(upstreamStream, tunnelCts.Token);
+                    await Task.WhenAny(up, down);
+                    tunnelCts.Cancel();
+                    try { await Task.WhenAll(up, down); } catch { }
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    try { proxyListener.Stop(); } catch { }
+                }
+            });
+            string tunnelBody;
+            using (var proxyHandler = new SocketsHttpHandler
+            {
+                Proxy = new WebProxy($"http://127.0.0.1:{proxyPort}"),
+                UseProxy = true,
+                ConnectTimeout = TimeSpan.FromSeconds(20),
+                SslOptions = new SslClientAuthenticationOptions
+                {
+                    RemoteCertificateValidationCallback = (_, _, _, _) => true,
+                },
+            })
+            using (var proxyClient = new HttpClient(proxyHandler)
+            {
+                Timeout = TimeSpan.FromSeconds(20),
+                DefaultRequestVersion = HttpVersion.Version11,
+                DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
+            })
+            {
+                proxyClient.DefaultRequestHeaders.ConnectionClose = true;
+                tunnelBody = await proxyClient.GetStringAsync(HttpsBase + "/health");
+            }
+            try { await proxyTask.WaitAsync(TimeSpan.FromSeconds(10)); } catch { }
+            cts.Cancel();
+            try { proxyListener.Stop(); } catch { }
+            bool expectLine = firstLine.StartsWith("CONNECT 127.0.0.1:5443 HTTP/1.", StringComparison.Ordinal);
+            return tunnelBody == "ok" && hits == 1 && sawConnect && expectLine
+                ? $"ok(connect={hits})"
+                : $"fail(body={tunnelBody} hits={hits} connect={sawConnect} line={OneLine(firstLine)})";
+        });
+        await Check("quic-loopback", async () =>
+        {
+            if (!quic) return "ok(skipped:quic-unsupported)";
+            using var certificate = CreateSelfSignedCertificate();
+            var alpn = new SslApplicationProtocol("x64-quic-probe");
+            var serverOptions = new QuicServerConnectionOptions
+            {
+                DefaultCloseErrorCode = 0,
+                DefaultStreamErrorCode = 0,
+                ServerAuthenticationOptions = new SslServerAuthenticationOptions
+                {
+                    ServerCertificate = certificate,
+                    ApplicationProtocols = new List<SslApplicationProtocol> { alpn },
+                    ClientCertificateRequired = false,
+                },
+            };
+            await using var listener = await QuicListener.ListenAsync(new QuicListenerOptions
+            {
+                ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+                ApplicationProtocols = new List<SslApplicationProtocol> { alpn },
+                ConnectionOptionsCallback = (_, _, _) => ValueTask.FromResult(serverOptions),
+            });
+            var serverTask = Task.Run(async () =>
+            {
+                await using var connection = await listener.AcceptConnectionAsync();
+                await using var stream = await connection.AcceptInboundStreamAsync();
+                byte[] buffer = new byte[64];
+                int read = await stream.ReadAsync(buffer);
+                await stream.WriteAsync(buffer.AsMemory(0, read), completeWrites: true);
+            });
+            try
+            {
+                await using var client = await QuicConnection.ConnectAsync(new QuicClientConnectionOptions
+                {
+                    RemoteEndPoint = listener.LocalEndPoint,
+                    DefaultCloseErrorCode = 0,
+                    DefaultStreamErrorCode = 0,
+                    ClientAuthenticationOptions = new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "127.0.0.1",
+                        ApplicationProtocols = new List<SslApplicationProtocol> { alpn },
+                        RemoteCertificateValidationCallback = (_, _, _, _) => true,
+                    },
+                });
+                await using var clientStream = await client.OpenOutboundStreamAsync(QuicStreamType.Bidirectional);
+                await clientStream.WriteAsync(Encoding.ASCII.GetBytes("quic-ok"), completeWrites: true);
+                byte[] reply = new byte[64];
+                int received = await clientStream.ReadAsync(reply);
+                string text = Encoding.ASCII.GetString(reply, 0, received);
+                await client.CloseAsync(0);
+                await Task.WhenAny(serverTask, Task.Delay(TimeSpan.FromSeconds(10)));
+                return text == "quic-ok" ? "ok(loopback)" : $"fail(echo={text})";
+            }
+            catch (Exception ex)
+            {
+                await Task.WhenAny(serverTask, Task.Delay(TimeSpan.FromSeconds(2)));
+                string server = serverTask.IsFaulted
+                    ? DescribeException(serverTask.Exception!.GetBaseException())
+                    : serverTask.Status.ToString();
+                return $"fail(client={DescribeException(ex)} server={server})";
+            }
+        });
+        await Check("quic-kestrel", async () =>
+        {
+            if (!quic) return "ok(skipped:quic-unsupported)";
+            try
+            {
+                await using var connection = await QuicConnection.ConnectAsync(new QuicClientConnectionOptions
+                {
+                    RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 5443),
+                    DefaultCloseErrorCode = 0,
+                    DefaultStreamErrorCode = 0,
+                    ClientAuthenticationOptions = new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "127.0.0.1",
+                        ApplicationProtocols = new List<SslApplicationProtocol> { new SslApplicationProtocol("h3") },
+                        RemoteCertificateValidationCallback = (_, _, _, _) => true,
+                    },
+                });
+                string alpn = connection.NegotiatedApplicationProtocol.ToString();
+                await connection.CloseAsync(0);
+                return $"ok(alpn={alpn})";
+            }
+            catch (Exception ex)
+            {
+                return $"fail({DescribeException(ex)})";
+            }
+        });
+        await Check("https-h3", async () =>
+        {
+            if (!quic) return "ok(skipped:quic-unsupported)";
+            using var handler = new SocketsHttpHandler
+            {
+                SslOptions = new SslClientAuthenticationOptions
+                {
+                    RemoteCertificateValidationCallback = (_, _, _, _) => true,
+                },
+            };
+            using var client = new HttpClient(handler)
+            {
+                Timeout = TimeSpan.FromSeconds(30),
+                DefaultRequestVersion = HttpVersion.Version30,
+                DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
+            };
+            using var response = await client.GetAsync(HttpsBase + "/health");
+            string body = await response.Content.ReadAsStringAsync();
+            return response.Version.Major == 3 && body == "ok"
+                ? "ok(http/3)"
+                : $"fail(version={response.Version} body={body})";
+        });
         await Check("diagnostics", async () =>
         {
             string json = await http.GetStringAsync(HttpBase + "/diagnostics");
             using var doc = JsonDocument.Parse(json);
             string quicStr = doc.RootElement.GetProperty("quic").GetBoolean() ? "true" : "false";
-            return "ok(quic=" + quicStr + ")";
+            string allowHttp3 = doc.RootElement.TryGetProperty("allowHttp3", out var allowProp) && allowProp.GetBoolean() ? "true" : "false";
+            string isLinux = doc.RootElement.TryGetProperty("isLinux", out var linuxProp) && linuxProp.GetBoolean() ? "true" : "false";
+            string isOpenHarmony = doc.RootElement.TryGetProperty("isOpenHarmony", out var ohProp) && ohProp.GetBoolean() ? "true" : "false";
+            return $"ok(quic={quicStr},allowHttp3={allowHttp3},isLinux={isLinux},isOpenHarmony={isOpenHarmony})";
         });
 
         await app.StopAsync();
@@ -421,7 +647,48 @@ public static class Program
         try { return QuicListener.IsSupported; } catch { return false; }
     }
 
+    internal sealed class NetEventListener : EventListener
+    {
+        protected override void OnEventSourceCreated(EventSource eventSource)
+        {
+            if (eventSource.Name == "Private.InternalDiagnostics.System.Net.Http"
+                || eventSource.Name == "Private.InternalDiagnostics.System.Net.Quic")
+            {
+                EnableEvents(eventSource, EventLevel.Verbose, EventKeywords.All);
+            }
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs eventData)
+        {
+            try
+            {
+                var values = new List<string>();
+                if (eventData.Payload is not null)
+                {
+                    foreach (object? payload in eventData.Payload)
+                    {
+                        values.Add(payload?.ToString() ?? "null");
+                    }
+                }
+                Console.WriteLine($"[net] {eventData.EventSource.Name}/{eventData.EventName} {string.Join(" | ", values)}");
+            }
+            catch
+            {
+            }
+        }
+    }
+
     private static string OneLine(string value) => value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+
+    private static string DescribeException(Exception ex)
+    {
+        var parts = new List<string>();
+        for (Exception? current = ex; current is not null; current = current.InnerException)
+        {
+            parts.Add(current.GetType().Name + ":" + OneLine(current.Message));
+        }
+        return string.Join(" -> ", parts);
+    }
 
     private static void WriteResult(string line)
     {

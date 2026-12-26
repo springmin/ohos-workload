@@ -14,7 +14,7 @@
 #                an OpenHarmony build host.
 #   T4 reporting generated BundledVersions.targets and the 12.0 TestHost tool match the manifest.
 #   T5 plumbing  prepare-packs/pack-workload-bundle carry the parameterized 12.0 build path.
-#   T6 tzdata    the active 1.0.10 Sdk pack stages OpenHarmonyTzDataDir as tzdata.zip and the
+#   T6 tzdata    the active 1.0.11 Sdk pack stages OpenHarmonyTzDataDir as tzdata.zip and the
 #                rebuilt ArkTS shells extract it; provenance matches the template sources.
 #
 # This suite is offline and needs no SDK, device or materialized ICU/ELF binaries. Env:
@@ -343,6 +343,11 @@ resolve_parts = index_source.split('private resolvePayloadDir', 1)
 resolve_block = resolve_parts[1][:2000] if len(resolve_parts) == 2 else ''
 check("const abis: string[] = ['arm64-v8a', 'arm64', 'x86_64'];" in resolve_block,
       'T6 resolvePayloadDir probes x86_64 alongside arm64 payload-in-libs dirs')
+check('private async createShellSubWindow' in index_source
+      and 'window.findWindow(name)' in index_source
+      and 'createSubWindowWithOptions returned no window' in index_source
+      and '(failure as BusinessError).code = 801' in index_source,
+      'T6 createShellSubWindow guards undefined createSubWindowWithOptions with findWindow/801')
 
 for status, message in results:
     print(f'{status}|{message}')

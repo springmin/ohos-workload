@@ -148,6 +148,20 @@ catch (Exception ex)
     createdump = $"exception={ex.GetType().Name}:{OneLine(ex.Message)}";
 }
 lines.Add($"CREATEDUMP {createdump}");
+// Probe the dumpable/procfs gate only after the createdump attempt: setting PR_SET_DUMPABLE=1
+// before invoking createdump on KaihongOS lets createdump reach ptrace/attach and suspend the
+// target (observed as a stopped app on boot30), so the diagnostic must not alter that path.
+string selfMaps = ProcSummary("/proc/self/maps");
+string corePattern = TryReadSmall("/proc/sys/kernel/core_pattern");
+string ptraceScope = TryReadSmall("/proc/sys/kernel/yama/ptrace_scope");
+int dumpableBefore = NativeProc.Prctl(3, 0, 0, 0, 0);
+int setDumpableRc = NativeProc.Prctl(4, 1, 0, 0, 0);
+int setDumpableErrno = Marshal.GetLastWin32Error();
+int dumpableAfter = NativeProc.Prctl(3, 0, 0, 0, 0);
+string selfMemAfter = TryOpenMem("/proc/self/mem");
+string parentMemAfter = TryOpenMem($"/proc/{ppidText}/mem");
+int restoreDumpableRc = NativeProc.Prctl(4, (nuint)dumpableBefore, 0, 0, 0);
+lines.Add($"PROCBLOCK gid={NativeProc.GetGid()} dumpable_before={dumpableBefore} prctl_set_rc={setDumpableRc} errno={setDumpableErrno} dumpable_after={dumpableAfter} restore_rc={restoreDumpableRc} self_mem_after={selfMemAfter} parent_mem_after={parentMemAfter} self_maps={selfMaps} core_pattern={corePattern} ptrace_scope={ptraceScope}");
 lines.Add($"DumpPath {dumpPath}");
 lines.Add($"ENV HOME={Environment.GetEnvironmentVariable("HOME")}");
 lines.Add($"ENV TMPDIR={Environment.GetEnvironmentVariable("TMPDIR")}");
@@ -464,7 +478,7 @@ static string TryOpenMem(string path)
     {
         if (!File.Exists(path)) return "exists=False";
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        return $"exists=True open=True length={fs.Length}";
+        return "exists=True open=True";
     }
     catch (Exception ex)
     {
@@ -472,9 +486,36 @@ static string TryOpenMem(string path)
     }
 }
 
+static string ProcSummary(string path)
+{
+    try
+    {
+        if (!File.Exists(path)) return "exists=False";
+        string text = File.ReadAllText(path);
+        return $"ok(lines={text.Split('\n').Length},bytes={text.Length})";
+    }
+    catch (Exception ex)
+    {
+        return "error=" + ex.GetType().Name + ":" + OneLine(ex.Message);
+    }
+}
+
+static string TryReadSmall(string path)
+{
+    try
+    {
+        if (!File.Exists(path)) return "<absent>";
+        return OneLine(File.ReadAllText(path));
+    }
+    catch (Exception ex)
+    {
+        return "error=" + ex.GetType().Name;
+    }
+}
+
 static string FilterStatus(string status)
 {
-    var keep = new[] { "Name", "Pid", "PPid", "TracerPid", "Uid", "Gid", "Seccomp", "NoNewPrivs", "CapEff" };
+    var keep = new[] { "Name", "Pid", "PPid", "TracerPid", "Uid", "Gid", "Seccomp", "NoNewPrivs", "CapEff", "CoreDumping" };
     var parts = new List<string>();
     foreach (var line in (status ?? "").Split('\n'))
     {
@@ -515,4 +556,13 @@ static string RunShellDiag()
     {
         return "exception=" + ex.GetType().Name + ":" + OneLine(ex.Message);
     }
+}
+
+internal static class NativeProc
+{
+    [DllImport("libc", EntryPoint = "prctl", SetLastError = true)]
+    internal static extern int Prctl(int option, nuint arg2, nuint arg3, nuint arg4, nuint arg5);
+
+    [DllImport("libc", EntryPoint = "getgid")]
+    internal static extern uint GetGid();
 }

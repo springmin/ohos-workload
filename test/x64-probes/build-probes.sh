@@ -13,6 +13,8 @@
 #                      then scripts/pack-workload-bundle.sh, or point at the bundle feed)
 #   X64_PROBE_OUT      output directory (default: <repo>/dist/x64-probes)
 #   X64_TZDATA_DIR     optional tzdata zoneinfo directory to bundle into tls-diag
+#   X64_MSQUIC_LIB     optional x86_64 OHOS libmsquic.so to bundle into web-full (QUIC/HTTP3)
+#   X64_ARKTS_SHELL_ABC optional UI shell modules.abc override (default active Sdk pack shell)
 #   X64_MAUI_LIBS      net12.0-openharmony23.0 MAUI slice assemblies dir (--with-maui)
 #   X64_HAP_SIGN       with --sign: optional explicit sign (default unsigned)
 set -e
@@ -39,9 +41,13 @@ done
     echo "build-probes: missing Microsoft.AspNetCore.App.Internal.Assets.12.0.0-dev.nupkg in $LOCAL_FEED; run scripts/fetch-aspnetcore-internal-assets.sh" >&2
     exit 1
 }
-EXPECTED_ABC="$W/packs/Microsoft.OpenHarmony.Sdk/$SDK_PACK_VERSION/templates/ets/modules.ui.abc"
-[ -f "$EXPECTED_ABC" ] || { echo "build-probes: active pack shell missing: $EXPECTED_ABC" >&2; exit 1; }
+EXPECTED_ABC="${X64_ARKTS_SHELL_ABC:-$W/packs/Microsoft.OpenHarmony.Sdk/$SDK_PACK_VERSION/templates/ets/modules.ui.abc}"
+[ -f "$EXPECTED_ABC" ] || { echo "build-probes: UI shell abc missing: $EXPECTED_ABC" >&2; exit 1; }
 EXPECTED_ABC_SHA="$(sha256sum "$EXPECTED_ABC" | cut -d' ' -f1)"
+SHELL_EXTRA=""
+if [ -n "${X64_ARKTS_SHELL_ABC:-}" ]; then
+    SHELL_EXTRA="-p:OpenHarmonyArktsModulesAbc=$X64_ARKTS_SHELL_ABC"
+fi
 mkdir -p "$OUT"
 
 build_probe() {
@@ -58,19 +64,26 @@ build_probe() {
         -p:OpenHarmonyUIPage=pages/Index \
         -p:OpenHarmonyFeatures=network \
         -p:OpenHarmonySdkRoot="$SDK_ROOT" \
-        -p:BuildInParallel=false -nr:false -v:m -m:1 "$@"
+        -p:BuildInParallel=false -nr:false -v:m -m:1 $SHELL_EXTRA "$@"
     _hap="$_dir/bin/Release/$TFM/$RID/$_appname-unsigned.hap"
     [ -f "$_hap" ] || { echo "build-probes: missing unsigned HAP: $_hap" >&2; exit 1; }
-    python3 - "$_hap" "$EXPECTED_ABC_SHA" <<'PY'
+    python3 - "$_hap" "$EXPECTED_ABC_SHA" "${X64_MSQUIC_LIB:-}" <<'PY'
 import hashlib, sys, zipfile
-hap, expected = sys.argv[1], sys.argv[2]
+hap, expected, msquic = sys.argv[1], sys.argv[2], sys.argv[3]
 z = zipfile.ZipFile(hap)
 abc = hashlib.sha256(z.read('ets/modules.abc')).hexdigest()
 if abc != expected:
     raise SystemExit(f'{hap}: ets/modules.abc sha256 {abc} != active shell {expected}')
 if 'libs/x86_64/.dotnet-payload.json' not in z.namelist():
     raise SystemExit(f'{hap}: missing x86_64 payload-in-libs marker')
-print(f'    verified {hap}: abc={abc[:12]}... payload-in-libs ok')
+if msquic and hap.endswith('x64hap-webfull-unsigned.hap'):
+    name = 'libs/x86_64/libmsquic.so'
+    if name not in z.namelist():
+        raise SystemExit(f'{hap}: missing {name} (X64_MSQUIC_LIB={msquic})')
+    data = z.read(name)
+    if len(data) < 64 or data[:4] != b'\x7fELF' or int.from_bytes(data[18:20], 'little') != 62:
+        raise SystemExit(f'{hap}: {name} is not an x86_64 ELF')
+print(f'    verified {hap}: abc={abc[:12]}... payload-in-libs ok' + (f' msquic={len(data)}B' if msquic and hap.endswith('x64hap-webfull-unsigned.hap') else ''))
 PY
     _out="$OUT/$_appname-unsigned.hap"
     cp -f "$_hap" "$_out"
@@ -85,7 +98,13 @@ PY
 }
 
 cd "$W/test/x64-probes"
-build_probe web-full "$W/test/x64-probes/web-full" x64hap-webfull
+WEB_EXTRA=""
+if [ -n "${X64_MSQUIC_LIB:-}" ]; then
+    [ -f "$X64_MSQUIC_LIB" ] || { echo "build-probes: X64_MSQUIC_LIB not found: $X64_MSQUIC_LIB" >&2; exit 1; }
+    WEB_EXTRA="-p:X64MsquicLib=$X64_MSQUIC_LIB"
+fi
+# shellcheck disable=SC2086
+build_probe web-full "$W/test/x64-probes/web-full" x64hap-webfull $WEB_EXTRA
 TLS_EXTRA=""
 if [ -n "${X64_TZDATA_DIR:-}" ]; then
     TLS_EXTRA="-p:OpenHarmonyTzDataDir=$X64_TZDATA_DIR"
