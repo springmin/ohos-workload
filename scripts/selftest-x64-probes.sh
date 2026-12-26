@@ -28,10 +28,11 @@ for rel in \
     maui-graphics/x64hap-maui.csproj \
     maui-graphics/Program.cs \
     maui-graphics/App.cs \
+    maui-graphics/PixelProbe.cs \
     maui-graphics/resources/rawfile/app.json; do
     if [ -f "$P/$rel" ]; then pass_ "x64 probe file present: $rel"; else fail_ "missing x64 probe file: $rel"; fi
 done
-for cert in custom-leaf.pem custom-leaf.key custom-root.pem system-leaf.pem system-root.pem self-signed.pem custom-expired.pem custom-wrong-host.pem; do
+for cert in custom-leaf.pem custom-leaf.key custom-root.pem system-leaf.pem system-root.pem self-signed.pem custom-expired.pem custom-wrong-host.pem revoc-root.pem revoc-leaf.pem revoc-leaf.key revoc-good.crl revoc-revoked.crl; do
     if [ -f "$P/tls-diag/certs/$cert" ]; then pass_ "tls-diag fixture present: $cert"; else fail_ "missing tls-diag fixture: $cert"; fi
 done
 
@@ -57,17 +58,30 @@ check_contains "$P/web-full/Program.cs" "MapRazorPages" "web-full maps Razor Pag
 check_contains "$P/web-full/Program.cs" "dp-persist" "web-full tests DataProtection restart persistence"
 check_contains "$P/web-full/Program.cs" "signalr-negotiate" "web-full probes SignalR hub"
 check_contains "$P/web-full/Program.cs" "https-h2" "web-full probes HTTPS HTTP/2"
+check_contains "$P/web-full/Program.cs" "http-proxy" "web-full probes local HTTP proxy"
+check_contains "$P/web-full/Program.cs" "SocketsHttpHandler" "web-full proxy check uses SocketsHttpHandler"
 check_contains "$P/web-full/Program.cs" "h2c" "web-full probes cleartext HTTP/2"
 check_contains "$P/web-full/Pages/Probe.cshtml" "@page" "web-full includes a Razor Page"
 check_contains "$P/tls-diag/Program.cs" "SslStream" "tls-diag uses SslStream"
 check_contains "$P/tls-diag/Program.cs" "TRUSTPROBE tls" "tls-diag reports TLS handshakes"
+check_contains "$P/tls-diag/Program.cs" "REVOCATION" "tls-diag reports offline CRL revocation probe"
+check_contains "$P/tls-diag/Program.cs" "X509RevocationMode.Online" "tls-diag uses online revocation with local CRL server"
 check_contains "$P/tls-diag/Program.cs" "Assembly.GetExecutingAssembly().Location" "tls-diag locates createdump via assembly location"
 check_contains "$P/tls-diag/Program.cs" "PROCDIAG" "tls-diag records procfs diagnostics"
 check_contains "$P/maui-graphics/App.cs" "GraphicsView" "maui-graphics uses GraphicsView"
 check_contains "$P/maui-graphics/App.cs" "TapGestureRecognizer" "maui-graphics has tap input probe"
+check_contains "$P/maui-graphics/App.cs" "SwipeGestureRecognizer" "maui-graphics has swipe input probe"
+check_contains "$P/maui-graphics/App.cs" "button-clicked" "maui-graphics reports button click"
+check_contains "$P/maui-graphics/App.cs" "entry-text" "maui-graphics reports Entry text input"
+check_contains "$P/maui-graphics/App.cs" "OpenHarmonyAccessibility.Nodes" "maui-graphics reads accessibility shadow nodes"
+check_contains "$P/maui-graphics/App.cs" "OpenWindow" "maui-graphics opens a secondary window"
+check_contains "$P/maui-graphics/App.cs" "PixelProbe.Run" "maui-graphics runs app-side pixel readback"
 check_contains "$P/maui-graphics/Program.cs" "UseOpenHarmony" "maui-graphics uses UseOpenHarmony"
 check_contains "$P/maui-graphics/Program.cs" "OpenHarmonyMauiAppHost" "maui-graphics uses OpenHarmonyMauiAppHost"
+check_contains "$P/maui-graphics/Program.cs" "OpenHarmonySubWindow.Changed" "maui-graphics reports subwindow events"
+check_contains "$P/maui-graphics/PixelProbe.cs" "OH_Drawing_BitmapGetPixels" "pixel probe reads Drawing bitmap pixels"
 check_contains "$P/maui-graphics/resources/rawfile/app.json" '"assembly":"x64hap-maui.dll"' "maui-graphics app.json names x64hap-maui.dll"
+check_contains "$P/Directory.Build.targets" "OpenHarmonyNetCoreRuntimePackVersion" "probe Directory.Build.targets aligns runtime pack version for Linux SDK builds"
 
 check_contains "$P/build-probes.sh" "packs/Microsoft.OpenHarmony.Sdk/\$SDK_PACK_VERSION/templates/ets/modules.ui.abc" "build-probes verifies the active UI shell abc"
 check_contains "$P/build-probes.sh" "Microsoft.AspNetCore.App.Internal.Assets.12.0.0-dev.nupkg" "build-probes requires the offline Internal.Assets package"
@@ -75,6 +89,10 @@ check_contains "$P/build-probes.sh" "libs/x86_64/.dotnet-payload.json" "build-pr
 check_contains "$P/build-probes.sh" "X64_MAUI_LIBS" "build-probes supports optional MAUI probe input"
 check_contains "$P/build-probes.sh" "OpenHarmonyCaBundle" "build-probes wires tls-diag custom CA fixture"
 check_contains "$P/build-probes.sh" "OpenHarmonyTzDataDir" "build-probes supports tzdata probe option"
+check_contains "$W/.github/workflows/ohos-dockerharmony-matrix.yml" "x64 probe HAP build gate" "matrix workflow defines the x64 probe HAP build gate"
+check_contains "$W/.github/workflows/ohos-dockerharmony-matrix.yml" "OpenHarmony 7.0 public SDK x64 packaging toolchain" "x64 probe build gate installs the native x64 packaging toolchain"
+check_contains "$W/.github/workflows/ohos-dockerharmony-matrix.yml" "sh test/x64-probes/build-probes.sh" "x64 probe build gate runs build-probes.sh"
+check_contains "$W/.github/workflows/ohos-dockerharmony-matrix.yml" "ohos-x64-probe-haps" "x64 probe build gate uploads unsigned HAPs"
 check_contains "$W/.github/workflows/ohos-workload-selftest.yml" "selftest-x64-probes.sh" "selftest workflow runs x64 probe contract"
 
 printf '\nselftest-x64-probes: checks: %d, failed: %d\n' "$CHECKS" "$FAILED"

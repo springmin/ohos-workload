@@ -17,5 +17,6 @@
   <ItemGroup>
     <EmbeddedResource Include="certs/*.pem" LogicalName="probe.%(Filename).pem" />
     <EmbeddedResource Include="certs/*.key" LogicalName="probe.%(Filename).key" />
+    <EmbeddedResource Include="certs/*.crl" LogicalName="probe.%(Filename).crl" />
   </ItemGroup>
 </Project>

@@ -37,6 +37,20 @@ public static class Program
                     App.Report("surface", $"state={info.State}");
                 }
             };
+            var seenSubSurfaces = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>();
+            OpenHarmonyBridge.WindowSurfaceChanged += (id, info) =>
+            {
+                if (id != "main" && seenSubSurfaces.TryAdd($"{id}:{info.State}", 0))
+                {
+                    App.Report("subsurface", $"{id}:state={info.State}:{info.Width}x{info.Height}");
+                }
+            };
+            OpenHarmonySubWindow.Changed += (_, e) =>
+            {
+                string text = e.Text is null ? "" : ":text=" + e.Text.Replace(' ', '_');
+                App.Report("subwindow",
+                    $"{e.Kind}:surface={e.SurfaceId}:id={e.WindowId}:bounds={e.Bounds.Width:F0}x{e.Bounds.Height:F0}:code={e.Code}{text}");
+            };
             OpenHarmonyBridge.LifecycleChanged += e =>
             {
                 App.Report("lifecycle", e.ToString());
