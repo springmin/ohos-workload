@@ -1495,9 +1495,9 @@ build-time bundle and fails with `Load Page Failed` after the bundle changes.
   `templates/ets/modules.abc` in preview.22/23/24 in lockstep and refreshes the
   `templates/ets/abc-provenance.json` record (schema 1: per-variant size, sha256, abc version and
   the source hashes; plus the pinned compiler identity).
-  The active 12.0 Sdk pack `1.0.9` has its own TZDIR-aware template set and provenance record:
-  build its UI shell with `ARKTS_TEMPLATE_PACK_VERSION=1.0.9 ARKTS_SHELL_VARIANT=ui` and install
-  `dist/ets/modules.abc` as `packs/Microsoft.OpenHarmony.Sdk/1.0.9/templates/ets/modules.ui.abc`
+  The active 12.0 Sdk pack `1.0.10` has its own TZDIR-aware template set and provenance record:
+  build its UI shell with `ARKTS_TEMPLATE_PACK_VERSION=1.0.10 ARKTS_SHELL_VARIANT=ui` and install
+  `dist/ets/modules.abc` as `packs/Microsoft.OpenHarmony.Sdk/1.0.10/templates/ets/modules.ui.abc`
   with the refreshed `abc-provenance.json` (headless `modules.abc` is unchanged unless its
   EntryAbility source changes); `scripts/selftest-12-workload.sh` verifies the active-pack
   provenance digest and source hashes.
@@ -1911,7 +1911,7 @@ Asset materialization uses `scripts/sync-icu-assets.sh` with
 `ICU_X64_ASSET_ROOT=<assets>/OpenHarmony-v6.1-Release/x86_64` and
 `ICU_REQUIRE_X64=1`; `ohos-workload-bundle.yml` takes the pinned
 `icu_x64_asset_url`/`icu_x64_asset_sha256` inputs. The tracked x86_64 manifests are
-`packs/Microsoft.OpenHarmony.Sdk/{1.0.3,1.0.9}/icu/OpenHarmony-v6.1-Release/x86_64/manifest.txt`.
+`packs/Microsoft.OpenHarmony.Sdk/{1.0.3,1.0.9,1.0.10}/icu/OpenHarmony-v6.1-Release/x86_64/manifest.txt`.
 
 The x86_64 workload path was validated end-to-end through HAP packaging/signing (2026-12-25):
 a fresh minimal 12.0 SDK with the x64 workload packs installed publishes a
@@ -1978,14 +1978,31 @@ Further clean-install/launch probes on the same QEMU TCG VM (2026-12-26, boot17-
   `X64_HAP_MAUI_RESULT state=drawn draws=2 ... drawn:rect=420x140,settled,lifecycle:Background,
   lifecycle:Foreground ... pid=4523`, host `window 'main' registered`, surface `857x499`,
   `canvas 857x499 ready` / `canvas presented (857x499)`, `window created (Window),
-  content=ContentPage`, `accessibility provider status=1`.
+  content=ContentPage`, `accessibility provider status=1`. Rebuilt with the 1.0.10 shell as
+  `x64hap-maui-release3.hap` (107,685,323 B, sha256
+  `61b9f8e021325f95b3f22c319e5a681f84caca2cae3318125c1302ba9e63a382`): boot21 passed draw/
+  canvas present again and recorded `tapped` from `uitest uiInput click`; no screenshot JPEG
+  artifact (`snapshot_display` write still failed);
+- a comprehensive local-loopback **ASP.NET Core** signed HAP
+  (`x64hap-webfull-release2.hap`, 116,615,181 B, sha256
+  `b797605a1ed29ee2a021130f1ac9aba270fb20b2649f5dc94d616b5b1ab3b10d`, built with the 1.0.10
+  shell): boot22 clean install/start returned `X64_HAP_WEB_FULL_RESULT ok passed=15 failed=0`
+  covering Kestrel HTTP/1.1, MVC API, Razor views, Blazor `HtmlRenderer` + negotiate,
+  SignalR negotiate + JSON hub invoke over WebSocket, raw WebSocket echo, cookie auth,
+  DataProtection protect/unprotect, h2c HTTP/2, HTTPS HTTP/1.1 and HTTP/2 with a generated
+  self-signed cert, SHA1 and diagnostics; host `run_app exited: 0`. No public network; QUIC/
+  HTTP3 untested (`quic=false`, no x64 libmsquic). Probe used `RequiresAspNetWebAssets=false`
+  (minimal 12 SDK has no offline `Microsoft.AspNetCore.App.Internal.Assets 12.0.0-dev`) and
+  fell back to `<temp>/local-share/dp-keys` because `LocalApplicationData` was empty in the
+  HAP sandbox;
 - diagnostics/`createdump`: the signed `libs/x86_64/createdump.so` launches with `-d -n -f`
   but fails in the app sandbox: `/proc` is mounted `hidepid=invisible,gid=3009`, so a child
   shell cannot see `/proc/<parent>/mem` or `/proc/<parent>/status` and `/proc/self/mem` is
   denied; `createdump` exits 255 with `Invalid process id: open(/proc/3809/mem) FAILED No such
   file or directory (2)` and produces no dump. Needs a platform/privileged-context or
   stock-image check (scoped limitation, not a pass).
-- x64 Sdk shell template gap **fixed** in active Sdk pack `1.0.9`:
+- x64 Sdk shell template gap **fixed** in active Sdk pack `1.0.10` (pack bump from 1.0.9
+  for workload-install replacement):
   `templates/ets/pages/Index.ets` `resolvePayloadDir` now probes `libs/x86_64` alongside
   `arm64-v8a`/`arm64`; `modules.ui.abc` was rebuilt to 650,452 B (sha256
   `c846762b6984ace947ac6bf2a99e852bbb783cfa0cee638d78a8176b3c2dcc96`) and
@@ -2000,10 +2017,12 @@ Further clean-install/launch probes on the same QEMU TCG VM (2026-12-26, boot17-
   bump the Sdk pack version before publishing this fix.
 
 This validates installed JIT and NativeAOT Ability launches plus bundled host/ICU/runtime,
-TZDIR, local trust-chain/TLS 1.3 loopback fixtures, minimal ASP.NET Core Kestrel and
-MAUI/x64 host/window/GraphicsView draw/present in the emulated VM; physical/KVM stock-image
-validation, full `hello-web`/public-network TLS, dump artifacts, official x64 MAUI workload
-packs/pixel readback and long-running behavior remain open. No x64 release/GA claim.
+TZDIR, local trust-chain/TLS 1.3 loopback fixtures, expanded local-loopback ASP.NET Core
+(Kestrel/MVC/Razor/Blazor/SignalR/WebSocket/cookie auth/DataProtection/HTTPS/h2c) and
+MAUI/x64 host/window/GraphicsView draw/canvas present/accessibility/tap input in the emulated
+VM; physical/KVM stock-image validation, production/public-network TLS, DataProtection
+restart persistence, QUIC/HTTP3, dump artifacts, official x64 MAUI workload packs/pixel
+readback and long-running behavior remain open. No x64 release/GA claim.
 The local arm64 host x64 NativeAOT cross-build needed the matching x64 `tools/ilc` package
 run under `qemu-x86_64` with runtime-pack `libclrjit.so` staged as
 `libclrjit_unix_x64_x64.so` (a local feasibility workaround, not a workload change). Full
@@ -2014,7 +2033,7 @@ BCL payloads are git-ignored and can be materialized from
 `runtime-ohos` prerelease `ci-x64-workload-assets` asset
 `ohos-x64-workload-assets-1.tar.gz` (sha256
 `317f33c464a629a3986a4ac332a496794277b228ba0ebcdee425058da3a6c503`) or rebuilt with
-`scripts/build-host.sh --arch x64 --version 1.0.9` plus the feasibility runtime nupkg before
+`scripts/build-host.sh --arch x64 --version 1.0.10` plus the feasibility runtime nupkg before
 packing a bundle.
 
 ## Minimum API and build contracts

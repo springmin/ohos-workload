@@ -138,12 +138,12 @@ if grep -q 'OhosHostApplyTrustPolicyFromPayload' "$HOST/openharmony_host.c" &&
 else
     fail_ "T4 openharmony_host.c does not apply trust.json"
 fi
-if grep -q 'OpenHarmonyTrustMode' "$W/packs/Microsoft.OpenHarmony.Sdk/1.0.9/targets/OpenHarmony.Hap.targets"; then
+if grep -q 'OpenHarmonyTrustMode' "$W/packs/Microsoft.OpenHarmony.Sdk/1.0.10/targets/OpenHarmony.Hap.targets"; then
     pass_ "T4 the HAP target exposes OpenHarmonyTrustMode"
 else
     fail_ "T4 the HAP target has no trust-mode properties"
 fi
-if grep -q 'trust-ca\.pem' "$W/packs/Microsoft.OpenHarmony.Sdk/1.0.9/targets/OpenHarmony.Hap.targets"; then
+if grep -q 'trust-ca\.pem' "$W/packs/Microsoft.OpenHarmony.Sdk/1.0.10/targets/OpenHarmony.Hap.targets"; then
     pass_ "T4 the HAP target stages trust-ca.pem"
 else
     fail_ "T4 the HAP target does not stage trust-ca.pem"
