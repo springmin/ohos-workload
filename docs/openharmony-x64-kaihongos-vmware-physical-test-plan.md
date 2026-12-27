@@ -3,7 +3,7 @@
 **文档状态：** x64 bounded feasibility 验证手册（非 x64 发布/GA 声明）
 **适用对象：** 在 x86_64 物理机上通过 VMware 安装 KaihongOS 桌面版（x86）6.1 社区版并执行测试的验证人员
 **配套测试包：** `x64-kaihongos-test-kit.tar.gz`（本手册 + 签名 HAP + 校验与采集脚本）
-**日期：** 2026-12-26
+**日期：** 2026-12-28（修订：明确 stock 官方镜像 T4 system 证书夹具为预期负向；HAP 与 2026-12-26 测试包相同）
 
 > 本手册用于替换此前 QEMU TCG 测试镜像上的验证条件：**使用官方 KaihongOS 6.1 镜像正常安装的 VMware 虚拟机（或物理机）**，不施加 QEMU 测试镜像的临时补丁（不调整 ability 超时倍率、不关闭应用冻结看门狗、不追加 root test service/额外权限、不注入测试根证书）。所有测试流量均为本地 loopback 或本地文件夹具，**不访问公共互联网**。arm64 API 20/23/26 仍是主发布门槛，本手册不构成 x64 发布、GA 或产品支持承诺。
 
@@ -19,7 +19,7 @@
 | T1 | 测试包完整性与安装签名 | SHA256 校验、HAP 安装/卸载/启动、测试证书 release profile 是否被接受 |
 | T2 | JIT Host/CLI/ICU/基线 | `x64hap-console-jit`：x64 host、JIT 启动、ICU 74.2 全球化、`BaseDirectory`/payload-in-libs、culture 数量 |
 | T3 | NativeAOT Host | `x64hap-console-aot`：同镜像 NativeAOT 启动、`dynamicCode=False`、无 JIT 依赖 |
-| T4 | TLS/信任链/CRL/TZDIR/诊断边界 | `x64hap-tlsdiag`：本地 X.509 链、TLS 1.3 握手、自签/过期/错误主机拒绝、离线 CRL 吊销、TZDIR Europe/Berlin 与 zone 数量、`PROCDIAG`/`SHELLDIAG`/`CREATEDUMP`/`PROCBLOCK` |
+| T4 | TLS/信任链/CRL/TZDIR/诊断边界 | `x64hap-tlsdiag`：本地 X.509 链（custom 正向；stock 镜像 system 私有测试根预期拒绝；自签/过期拒绝）、TLS 1.3 握手、离线 CRL 吊销、TZDIR Europe/Berlin 与 zone 数量、`PROCDIAG`/`SHELLDIAG`/`CREATEDUMP`/`PROCBLOCK` |
 | T5 | ASP.NET Core 本地 loopback 全套 | `x64hap-webfull`：Kestrel HTTP/1.1、h2c、HTTPS h1/h2、MVC/Razor/Blazor/SignalR/WebSocket/cookie auth/DataProtection/persist、静态 Web 资源、HTTP 代理、HTTPS CONNECT 代理、QUIC loopback、Kestrel h3 握手、SocketsHttpHandler HTTP/3、diagnostics |
 | T6 | MAUI 图形/窗口/无障碍/像素 | `x64hap-maui`：窗口/ContentPage、GraphicsView 绘制/canvas present、生命周期、无障碍 shadow tree、native 位图像素回读 |
 | T7 | MAUI 系统输入交互 | 点击空白区（tap）、左滑（swipe）、Probe Button 点击、Probe Entry 输入 `x64probe`、事件上报 |
@@ -342,12 +342,12 @@ sh run-x64-probes.sh all
 
 1. **本地 X.509 链**（仅本地证书夹具，无外网）：
    - `TRUSTPROBE chain custom ok=True status=[]`
-   - `TRUSTPROBE chain system ok=True status=[]`
+   - `TRUSTPROBE chain system`：该探针的 `system-leaf.pem` 由测试包内私有夹具根 `system-root.pem`（`CN=Maui Trust Probe System Root`）签发；该根**不在 HAP 的 `trust-ca.pem` 中，也不在未修改官方镜像的 `/system/etc/security/certificates` 中**。因此 **stock 官方镜像预期**为 `ok=False status=[PartialChain]`（对未信任私有根的正确拒绝，不是运行时失败）。仅当测试镜像明确声明已把 `system-root.pem` 注入系统证书目录时，预期才为 `ok=True status=[]`；必须在记录表中注明环境类型。
    - `TRUSTPROBE chain self ok=False status=[UntrustedRoot]`
    - `TRUSTPROBE chain expired ok=False status=[NotTimeValid]`
 2. **本地 SslStream TLS 1.3**（本地 loopback）：
    - `TRUSTPROBE tls custom ok=True detail=Tls13`
-   - `TRUSTPROBE tls system ok=True detail=Tls13`
+   - `TRUSTPROBE tls system`：与 T4.1 相同的 stock/注入环境规则——stock 官方镜像预期 `ok=False` 且 `detail=AuthenticationException:...`（私有测试根被系统信任库拒绝）；只有明确声明注入 `system-root.pem` 的测试镜像才预期 `ok=True detail=Tls13`。
    - `TRUSTPROBE tls self ok=False detail=AuthenticationException:...`
    - `TRUSTPROBE tls expired ok=False detail=AuthenticationException:...`
    - `TRUSTPROBE tls wrong_host ok=False detail=AuthenticationException:...`
@@ -364,7 +364,7 @@ sh run-x64-probes.sh all
    - `CREATEDUMP ...`：QEMU 镜像预期为 `exit=255 exists=False ... open(/proc/<pid>/mem) FAILED No such file or directory (2)`（app sandbox procfs 限制，**不是** TLS/运行时崩溃）；如果在 VMware 镜像上得到其他结果，记录完整行、dump 文件是否存在、大小和首 4 字节（`DUMP` 表示成功）。**不要**在测试前设置 `PR_SET_DUMPABLE`（已知会导致 createdump suspend/挂起应用）。
    - `PROCBLOCK ... dumpable_before=... prctl_set_rc=... dumpable_after=... self_mem_after=... parent_mem_after=... core_pattern=... ptrace_scope=...`（记录完整行）
 6. status 关键字段：`trust: mode=both ... dir=/system/etc/security/certificates app=1 system=1`、`globalization: invariant=0 icu=1 data=app`、`run_app exited: 0`。
-7. 通过标准：1–4 必须全部符合；5 作为诊断边界证据记录（若 `CREATEDUMP` 失败需记录并以已知平台边界判断，不误判为运行时失败）。
+7. 通过标准：1–4 必须符合上述预期（**stock 官方镜像**：custom 链/TLS 通过；self/expired/wrong_host 拒绝；`chain system` 预期 `PartialChain`、`tls system` 预期 `AuthenticationException`，均按预期负向记录；**仅声明注入了 `system-root.pem` 的测试镜像**才要求 system 正向通过并必须记录注入事实）；CRL 与 TZDIR 必须通过。5 作为诊断边界证据记录（若 `CREATEDUMP` 失败需记录并以已知平台边界判断，不误判为运行时失败）。补充：现有探针无法在未修改 stock 镜像上替代“真实系统 CA 签发链”的系统信任正向验证；如产品验收必须包含该正向路径，应使用单独声明并记录注入的测试镜像，或在获得批准后设计使用真实系统 CA 的离线/受控测试，不能把 stock 上的 `PartialChain` 误判为运行时缺陷。
 
 ### 6.5 T5 ASP.NET Core 本地 loopback 全套（`x64hap-webfull.hap`）
 
@@ -544,7 +544,7 @@ ls -l /data/local/tmp/x64-snapshot* /data/local/tmp/x64-layout* /data/local/tmp/
 
 - T0/T1：官方 VMware 安装环境符合要求，镜像哈希/版本参数记录完整，测试包校验全 OK，HAP 可安装启动。
 - T2/T3：JIT 与 NativeAOT 均 `ok`、`cultures=860`、正确的 `BaseDirectory`/模式标记、`dynamicCode=False`（AOT）。
-- T4：信任链 custom/system 通过、self/expired 拒绝；TLS custom/system TLS1.3 通过、self/expired/wrong_host 拒绝；CRL good/revoked 结果正确；TZDIR `zones=419`、Europe/Berlin 时差正确；记录 `CREATEDUMP`/`PROCBLOCK` 实际结果。
+- T4：stock 官方镜像上 custom 信任链/TLS 1.3 通过；self/expired/wrong_host 拒绝；system 夹具因私有测试根不在 stock 系统证书库中，预期 `chain system ok=False status=[PartialChain]`、`tls system ok=False AuthenticationException` 并记录为预期负向（不因该项本身判运行时失败）。若使用明确声明注入 `system-root.pem` 的测试镜像，则 system 链/TLS 正向必须通过且记录注入事实。CRL good/revoked 结果正确；TZDIR `zones=419`、Europe/Berlin 时差正确；记录 `CREATEDUMP`/`PROCBLOCK` 实际结果。
 - T5：两次运行 `passed=23 failed=0`；run1 `dp-persist=ok(new)`、run2 `ok(reused)`；`https-h3=ok(http/3)`、`quic-loopback=ok(loopback)`、`quic-kestrel=ok(alpn=h3)`、diagnostics 四项符合预期。
 - T6/T7：MAUI 窗口绘制/present、无障碍节点/announce、像素回读、Tap/Swipe/Button/Entry 输入事件全部符合。
 - T8：应用不崩溃且主窗口正常；按实际记录 `code=801`（无子窗口）或成功子窗口行为。
@@ -553,6 +553,7 @@ ls -l /data/local/tmp/x64-snapshot* /data/local/tmp/x64-layout* /data/local/tmp/
 ### 7.2 记录项/预期平台限制（不因这些项本身判运行时失败，但必须如实记录）
 
 - `createdump`：在 app sandbox procfs（已知 QEMU 镜像 `hidepid=invisible,gid=3009`、`dumpable=0`）下通常失败并输出 `open(/proc/<pid>/mem) Failed`；不要通过设置 `PR_SET_DUMPABLE` 或修改系统策略来强行获取 dump。如 VMware 镜像行为不同，记录完整 `CREATEDUMP`/`PROCBLOCK` 行与是否产出 dump。
+- T4 system 证书夹具：stock 官方镜像上 `system-root.pem` 不在系统证书目录中，`PartialChain`/`AuthenticationException` 为预期负向；不要为了通过该项修改系统证书库或向 stock 镜像注入根证书。需要正向 system 验证时使用独立声明并记录的测试镜像。
 - `snapshot_display`/`uitest dumpLayout`/`uitest screenCap`：未加测试权限时可能失败（DMS/RS `nullptr`、权限/超时）；只记录基线结果，不修改镜像权限。
 - x64 多窗口/子窗口：KaihongOS 6.1 x86 已知 `createSubWindowWithOptions` 返回 `undefined`，由 1.0.11 shell guard 诚实返回 `code=801`；如果 VMware 镜像已修复则记录成功行为。
 - `hilog` 中可能出现非致命的 shell chrome 警告（如 `getBundleInfoForSelfSync of undefined`、`window decor ... Capability not supported`、`setWindowTitle` capability），记录但不阻断通过；真正的崩溃/ANR/THREAD_BLOCK 需单独报告。
@@ -590,8 +591,8 @@ ls -l /data/local/tmp/x64-snapshot* /data/local/tmp/x64-layout* /data/local/tmp/
 | T1 | 测试包校验与安装 | 哈希 OK，安装启动成功 | | |
 | T2 | JIT Host/ICU | `X64_HAP_RESULT ok`，`cultures=860` | | |
 | T3 | NativeAOT | `X64_HAP_AOT_RESULT ok`，`dynamicCode=False` | | |
-| T4.1 | X.509 链 | custom/system pass；self/expired 拒绝 | | |
-| T4.2 | TLS 1.3 loopback | custom/system Tls13；negative 拒绝 | | |
+| T4.1 | X.509 链 | custom pass；self/expired 拒绝；stock 镜像 system 预期 `PartialChain`（仅注入环境预期 pass） | | |
+| T4.2 | TLS 1.3 loopback | custom Tls13；self/expired/wrong_host 拒绝；stock 镜像 system 预期 `AuthenticationException`（仅注入环境预期 Tls13） | | |
 | T4.3 | CRL 吊销 | `REVOCATION ok=True`，`crl_requests=good=1,revoked=1` | | |
 | T4.4 | TZDIR | `zones=419`，Berlin DST | | |
 | T4.5 | 诊断/createdump | 记录 `PROCDIAG`/`CREATEDUMP`/`PROCBLOCK` | | |
@@ -622,6 +623,7 @@ ls -l /data/local/tmp/x64-snapshot* /data/local/tmp/x64-layout* /data/local/tmp/
 | `uitest screenCap`/`dumpLayout` 失败 | 在 T9 中如实记录；不要添加测试权限/修改系统镜像 |
 | `createdump` 失败或应用无响应 | 不要启用 `PR_SET_DUMPABLE`/强行 attach；记录 `CREATEDUMP`/`PROCBLOCK` 行 |
 | `https-h3` 失败 | 保存 `webfull` 完整结果行和 `console.log`；检查 `diagnostics` 中 `quic/allowHttp3/isLinux/isOpenHarmony`；作为缺陷证据反馈 |
+| T4 `chain system`/`tls system` 失败（`PartialChain`/`AuthenticationException`） | 未修改 stock 镜像上的预期负向结果：`system-root.pem` 是探针私有夹具根，不在系统证书库中；不要修改系统证书库。按 6.4 节记录环境类型；只有声明注入 `system-root.pem` 的测试镜像才要求 system 正向通过 |
 | 虚拟机图形卡顿/窗口异常 | 确认 UEFI、3D 加速已开启、图形内存 >=2 GB，`.vmx` 中 `guestinfo.vmwgfx.vkms_enable = "TRUE"` |
 | 无法复制文件/拖拽 | 安装 VMware Tools（组件管理，/data 预留空间），或使用 `hdc file send` |
 
