@@ -189,6 +189,10 @@ if mode == 'app':
     require('TRUSTPROBE case revoc_good ok=True')
     require('TRUSTPROBE chain revoc_revoked ok=False status=[Revoked]')
     require('TRUSTPROBE case revoc_revoked ok=False')
+    require('TRUSTPROBE chain revoc_missing ok=False', 'RevocationStatusUnknown')
+    require('TRUSTPROBE chain revoc_timeout ok=False', 'OfflineRevocation')
+    require('TRUSTPROBE chain revoc_ocsp ok=False', 'OfflineRevocation')
+    require('TRUSTPROBE revocation extended', 'missing_crl_requests=1 timeout_accepts=1 ocsp_requests=1')
     require('TRUSTPROBE case public ok=False')
 elif mode == 'both':
     require('trust: mode=both', 'app=1 system=1')
@@ -202,6 +206,10 @@ elif mode == 'both':
     require('TRUSTPROBE case revoc_good ok=True')
     require('TRUSTPROBE chain revoc_revoked ok=False status=[Revoked]')
     require('TRUSTPROBE case revoc_revoked ok=False')
+    require('TRUSTPROBE chain revoc_missing ok=False', 'RevocationStatusUnknown')
+    require('TRUSTPROBE chain revoc_timeout ok=False', 'OfflineRevocation')
+    require('TRUSTPROBE chain revoc_ocsp ok=False', 'OfflineRevocation')
+    require('TRUSTPROBE revocation extended', 'missing_crl_requests=1 timeout_accepts=1 ocsp_requests=1')
     require('TRUSTPROBE case public ok=True')
 else:
     raise SystemExit(f"FAIL unknown mode {mode}")

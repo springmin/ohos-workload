@@ -111,14 +111,19 @@ Result: `PUBLICNET_RESULT ok passed=5 failed=0` with `dns=ok`,
 
 Added after explicit user approval of specific third-party sites: `expired.badssl.com`,
 `self-signed.badssl.com`, `wrong.host.badssl.com`, `untrusted-root.badssl.com`
-(expected rejection only). The rebuilt 9-check arm64 HAP is unsigned 97,660,393 B sha256
-`12a6bf6deebb1cd7fcbe8b28b5ecf41eb4848a1d3ead45e77d796ab9e6cacad8`, signed
-99,562,278 B sha256
-`18f4ab37e0a795af4a2b3a53053dc113bdb6b81fa4f43194ca3e9105f3f69dcc`.
-The first arm64 9-check attempt got 8/9 (expired/self-signed/untrusted-root rejected;
-`wrong.host.badssl.com` hit a transient connection reset); transient retry was added.
-Clean arm64 rerun is pending manual device unlock (`aa start` blocked by locked screen).
-The x64 local QEMU TCG boot40 check passed all 9/9 (`PUBLICNET_RESULT ok passed=9 failed=0`).
+(expected rejection only). The clean arm64 9-check run passed all 9/9 on 2026-12-29:
+`PUBLICNET_RESULT ok passed=9 failed=0` (all four allowlisted badssl endpoints rejected
+via `AuthenticationException`; DNS/TLS/HTTP2/HTTP3 positive checks unchanged).
+- unsigned HAP: 97,660,397 B, sha256
+  `85777ddcee5a113398db3a795a2a282f17c00cb88f46f52089ce88274412b36d`
+- signed HAP: 99,562,303 B, sha256
+  `717ea35ea20af61ad766f6f0b37ca9fdbd438e27bd380529b1b0b821815c2ee2`
+- device hilog dump sha256
+  `e37041e572089b24a76362504a6ddc1d8f6940b782068a5ee3f31fc0b3777f52`
+
+Earlier arm64 9-check attempt got 8/9 due a transient `wrong.host.badssl.com` connection
+reset; transient retry was added before this clean pass. The x64 local QEMU TCG boot40
+check also passed all 9/9.
 
 ## Recorded result (2026-12-28, x64 local QEMU TCG boot40)
 
