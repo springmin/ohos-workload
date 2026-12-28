@@ -9,15 +9,23 @@ and the managed OpenSSL trust-store outcome for `app` and `both` modes:
 | `both` | `SSL_CERT_FILE=<bundle>/trust-ca.pem`, `SSL_CERT_DIR=/system/etc/security/certificates` | custom root + public/system trust; self-signed, expired, wrong-host rejected |
 
 The probe embeds test-only certificate/key fixtures from `certs/` (custom
-root/leaf/wrong-host/expired, system root/leaf, self-signed, plus a controlled
-CRL fixture: root, good/revoked leaves and two distinct CRLs served by a
-loopback HTTP endpoint on port 58080). It runs an in-process TLS server for each
-local fixture and, on the HAP, runs the controlled online-CRL chain/TLS checks
-(`revoc_good` must pass, `revoc_revoked` must fail with `Revoked`, with CRL
-request counters logged) and a public `api.github.com` TLS check. Set
-`TRUSTPROBE_CHAIN_ONLY=1` to run the X.509 chain matrix without sockets (used in
-containers); OCSP and unreachable-CRL endpoint behavior are not covered by this
-fixture.
+root/leaf/wrong-host/expired, system root/leaf, self-signed, plus controlled
+revocation fixtures): a CRL root with good/revoked leaves and distinct CDPs on
+loopback port 58080, and a missing/timeout/OCSP root with leaves whose CDP or
+AIA endpoints are loopback port 58081 (404/OCSP responder) or 58082 (stalled,
+no response). It runs an in-process TLS server for each local fixture and, on
+the HAP, checks:
+- `revoc_good` chain/TLS pass and `revoc_revoked` chain/TLS fail with `[Revoked]`,
+  with `revocation crl_requests good=1 revoked=1`;
+- missing CRL (404) rejects with `[RevocationStatusUnknown,OfflineRevocation]`;
+- stalled CRL endpoint rejects bounded by the 5 s `UrlRetrievalTimeout` with
+  `timeout_accepts=1` and the same offline status;
+- OCSP-only leaf actually issues an OCSP request (`ocsp_requests=1`); the
+  configured 404 response makes the chain reject with
+  `[RevocationStatusUnknown,OfflineRevocation]`.
+
+Set `TRUSTPROBE_CHAIN_ONLY=1` to run the X.509 chain matrix without sockets
+(used in containers); a positive OCSP responder fixture is not yet covered.
 
 ## API 26 device validation
 

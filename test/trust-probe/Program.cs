@@ -55,6 +55,7 @@ internal static class Program
         await RunLocal("expired", "custom-expired", "trustprobe.test");
         await RunLocal("wrong_host", "custom-wrong-host", "trustprobe.test");
         await RunRevocationProbe();
+        await RunExtendedRevocationProbe();
 
         if (Environment.GetEnvironmentVariable("TRUSTPROBE_SKIP_PUBLIC") != "1")
         {
@@ -292,8 +293,126 @@ internal static class Program
         }
     }
 
+    private static async Task RunExtendedRevocationProbe()
+    {
+        var missingOcspListener = new TcpListener(IPAddress.Loopback, 58081);
+        var timeoutListener = new TcpListener(IPAddress.Loopback, 58082);
+        int missingCrlRequests = 0;
+        int ocspRequests = 0;
+        int timeoutAccepts = 0;
+        var timeoutClients = new List<TcpClient>();
+        var timeoutLock = new object();
+        try
+        {
+            missingOcspListener.Start();
+            timeoutListener.Start();
+        }
+        catch (Exception ex)
+        {
+            Emit($"TRUSTPROBE revocation extended setup-error={ErrorCode(ex)}");
+            try { missingOcspListener.Stop(); } catch { }
+            try { timeoutListener.Stop(); } catch { }
+            return;
+        }
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var missingServerTask = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try { client = await missingOcspListener.AcceptTcpClientAsync(cts.Token); }
+                catch { break; }
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using (client)
+                        {
+                            var stream = client.GetStream();
+                            using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                            string requestLine = await reader.ReadLineAsync() ?? "";
+                            string? header;
+                            while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync())) { }
+                            if (requestLine.Contains("/ocsp", StringComparison.OrdinalIgnoreCase))
+                            {
+                                Interlocked.Increment(ref ocspRequests);
+                            }
+                            else if (requestLine.Contains("/revocation-missing.crl", StringComparison.OrdinalIgnoreCase))
+                            {
+                                Interlocked.Increment(ref missingCrlRequests);
+                            }
+                            byte[] body = Encoding.ASCII.GetBytes("missing");
+                            string headers = $"HTTP/1.1 404 Not Found\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
+                            await stream.WriteAsync(Encoding.ASCII.GetBytes(headers));
+                            await stream.WriteAsync(body);
+                            await stream.FlushAsync();
+                        }
+                    }
+                    catch
+                    {
+                    }
+                });
+            }
+        });
+        var timeoutServerTask = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try { client = await timeoutListener.AcceptTcpClientAsync(cts.Token); }
+                catch { break; }
+                lock (timeoutLock) { timeoutClients.Add(client); }
+                Interlocked.Increment(ref timeoutAccepts);
+                // Deliberately do not respond: exercises the CRL retrieval timeout path.
+            }
+        });
+        try
+        {
+            using var root = X509Certificate2.CreateFromPem(Resource("revoc-missing-root.pem"));
+            using var missingLeaf = LoadServerCertificate("revoc-missing-leaf");
+            using var timeoutLeaf = LoadServerCertificate("revoc-timeout-leaf");
+            using var ocspLeaf = LoadServerCertificate("revoc-ocsp-leaf");
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var (missingOk, missingStatus) = await RunChainWithRevocationAsync(root, missingLeaf, TimeSpan.FromSeconds(5));
+            sw.Stop();
+            Emit($"TRUSTPROBE chain revoc_missing ok={missingOk} status=[{missingStatus}] elapsed_ms={sw.ElapsedMilliseconds} crl_requests={Volatile.Read(ref missingCrlRequests)}");
+
+            sw.Restart();
+            var (timeoutOk, timeoutStatus) = await RunChainWithRevocationAsync(root, timeoutLeaf, TimeSpan.FromSeconds(5));
+            sw.Stop();
+            Emit($"TRUSTPROBE chain revoc_timeout ok={timeoutOk} status=[{timeoutStatus}] elapsed_ms={sw.ElapsedMilliseconds} timeout_accepts={Volatile.Read(ref timeoutAccepts)}");
+
+            sw.Restart();
+            var (ocspOk, ocspStatus) = await RunChainWithRevocationAsync(root, ocspLeaf, TimeSpan.FromSeconds(5));
+            sw.Stop();
+            Emit($"TRUSTPROBE chain revoc_ocsp ok={ocspOk} status=[{ocspStatus}] elapsed_ms={sw.ElapsedMilliseconds} ocsp_requests={Volatile.Read(ref ocspRequests)}");
+            Emit($"TRUSTPROBE revocation extended missing_crl_requests={Volatile.Read(ref missingCrlRequests)} timeout_accepts={Volatile.Read(ref timeoutAccepts)} ocsp_requests={Volatile.Read(ref ocspRequests)}");
+        }
+        catch (Exception ex)
+        {
+            Emit($"TRUSTPROBE revocation extended error={ErrorCode(ex)}");
+        }
+        finally
+        {
+            cts.Cancel();
+            try { missingOcspListener.Stop(); } catch { }
+            try { timeoutListener.Stop(); } catch { }
+            lock (timeoutLock)
+            {
+                foreach (var client in timeoutClients)
+                {
+                    try { client.Dispose(); } catch { }
+                }
+                timeoutClients.Clear();
+            }
+            try { await missingServerTask; } catch { }
+            try { await timeoutServerTask; } catch { }
+        }
+    }
+
     private static async Task<(bool ok, string status)> RunChainWithRevocationAsync(
-        X509Certificate2 root, X509Certificate2 leaf)
+        X509Certificate2 root, X509Certificate2 leaf, TimeSpan? retrievalTimeout = null)
     {
         try
         {
@@ -305,7 +424,7 @@ internal static class Program
                 chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
                 chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EndCertificateOnly;
                 chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
-                chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(15);
+                chain.ChainPolicy.UrlRetrievalTimeout = retrievalTimeout ?? TimeSpan.FromSeconds(15);
                 chain.ChainPolicy.DisableCertificateDownloads = false;
                 bool ok = chain.Build(leaf);
                 string status = string.Join(",", chain.ChainStatus.Select(s => s.Status));
