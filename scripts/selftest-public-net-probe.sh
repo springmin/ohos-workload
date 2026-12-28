@@ -25,6 +25,11 @@ check_contains "$P/Program.cs" "X509RevocationMode.Online" "probe records online
 check_contains "$P/Program.cs" "UserAgent.ParseAdd" "GitHub API request sets User-Agent"
 check_contains "$P/Program.cs" "UseProxy = false" "probe disables proxies"
 check_contains "$P/Program.cs" "tls-retry" "probe retries transient TLS failures"
+check_contains "$P/Program.cs" "TlsRejectedProbe" "probe validates expected TLS rejections"
+for endpoint in expired self-signed wrong.host untrusted-root; do
+    check_contains "$P/Program.cs" "$endpoint.badssl.com" "probe allowlists badssl endpoint: $endpoint"
+done
+check_contains "$P/README.md" "badssl.com" "README records the explicit badssl.com allowlist"
 check_contains "$P/Program.cs" "PUBLICNET_RESULT " "probe emits stable result line"
 check_not_contains "$P/Program.cs" "HttpMethod.Post" "public-network probe is read-only (no POST)"
 check_not_contains "$P/Program.cs" "HttpMethod.Put" "public-network probe is read-only (no PUT)"

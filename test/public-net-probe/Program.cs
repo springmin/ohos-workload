@@ -92,6 +92,12 @@ internal static class Program
                 : $"fail(http={response.Version} status={code})";
         });
 
+        // Explicitly allowlisted badssl.com negative TLS endpoints (expected rejection only).
+        await Check("tls-expired-badssl", async () => await TlsRejectedProbe("expired.badssl.com"));
+        await Check("tls-self-signed-badssl", async () => await TlsRejectedProbe("self-signed.badssl.com"));
+        await Check("tls-wrong-host-badssl", async () => await TlsRejectedProbe("wrong.host.badssl.com"));
+        await Check("tls-untrusted-root-badssl", async () => await TlsRejectedProbe("untrusted-root.badssl.com"));
+
         // Diagnostic only (not part of the initial pass count): online revocation status of the
         // public TLS chain. CRL/OCSP support/endpoint behavior is tracked separately.
         try
@@ -138,6 +144,40 @@ internal static class Program
             string detail = "fail(" + DescribeException(ex) + ")";
             Results.Add((name, false, detail));
             Emit($"PUBLICNET check {name} {detail}");
+        }
+    }
+
+    private static async Task<string> TlsRejectedProbe(string host)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                string accepted = await TlsProbeOnce(host);
+                return $"fail(accepted:{accepted})";
+            }
+            catch (AuthenticationException ex)
+            {
+                string message = OneLine(ex.Message);
+                if (message.Length > 80)
+                {
+                    message = message[..80];
+                }
+                return $"ok(rejected:{message.Replace(';', ',')})";
+            }
+            catch (Exception ex) when (IsTransient(ex) && attempt < 3)
+            {
+                Emit($"PUBLICNET info tls-reject-retry host={host} attempt={attempt} err={DescribeException(ex).Replace(';', ',')}");
+                await Task.Delay(1000);
+            }
+            catch (Exception ex) when (IsTransient(ex))
+            {
+                return $"ok(rejected:transport:{DescribeException(ex).Replace(';', ',')})";
+            }
+            catch (Exception ex)
+            {
+                return $"fail(unexpected:{DescribeException(ex).Replace(';', ',')})";
+            }
         }
     }
 
