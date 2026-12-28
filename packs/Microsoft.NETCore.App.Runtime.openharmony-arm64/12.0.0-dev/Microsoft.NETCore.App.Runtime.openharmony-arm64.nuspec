@@ -16,6 +16,6 @@
     <packageTypes>
       <packageType name="DotnetPlatform" />
     </packageTypes>
-    <repository type="git" url="https://github.com/dotnet/runtime" branch="refs/heads/feature/openharmony" commit="2f5a583c519a76cf2fe28572b4ed2b078a3b4704" />
+    <repository type="git" url="https://github.com/dotnet/runtime" branch="refs/heads/feature/openharmony" commit="ba222af572e35167e5e6760d39e25d2f0e6efd8d" />
   </metadata>
 </package>
