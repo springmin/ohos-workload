@@ -20,6 +20,8 @@ checks against explicitly allowlisted public endpoints:
   CRL/OCSP negative/positive fixture and must not be presented as one).
 
 The probe sends no credentials, uses no proxy, and only issues GET requests.
+Adding any new third-party host or endpoint requires explicit approval and an
+allowlist update in this file and the runtime-ohos public-network plan.
 It emits `PUBLICNET check ...` / `PUBLICNET info ...` lines and a final
 `PUBLICNET_RESULT ok|fail passed=N failed=M ...` line to stdout and hilog
 (tag `publicnet`).

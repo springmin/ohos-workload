@@ -66,6 +66,13 @@ test guide, kit verification, probe runner and result collector.
   touch events). Requires a prebuilt `net12.0-openharmony23.0` MAUI slice
   assemblies directory passed as `X64_MAUI_LIBS` (currently from the
   `maui-ohos` proposal checkout; no official x64 MAUI workload pack exists yet).
+  Alternative local experimental path: build the slice and `.buildtasks` with
+  `scripts/build-maui-x64-slice.sh`, generate the unpublished
+  `maui-openharmony` workload bundle with `scripts/make-maui-x64-workload-pack.py`,
+  install it, and build the same probe through
+  `scripts/build-maui-x64-workload-smoke.sh` (`<UseMaui>true</UseMaui>`, no
+  `X64_MAUI_LIBS`). That pack contains no templates and is not published, tagged,
+  CI-pinned or an official MAUI workload pack.
 
 ## Build
 
