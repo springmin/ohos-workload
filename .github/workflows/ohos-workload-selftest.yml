@@ -99,6 +99,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-public-net-probe.sh
 
+      - name: local x64 MAUI workload pack contract
+        if: ${{ !cancelled() }}
+        run: sh scripts/selftest-maui-x64-workload.sh
+
       - name: host sandbox environment contract
         if: ${{ !cancelled() }}
         run: sh scripts/selftest-host-environment.sh
