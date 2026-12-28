@@ -11,6 +11,10 @@ checks against explicitly allowlisted public endpoints:
   (must negotiate HTTP/2 and return 2xx);
 - public HTTP/3 GET `https://cloudflare-quic.com/` over bundled
   `libmsquic.so` (must negotiate HTTP/3 and return 2xx);
+- explicitly allowlisted `badssl.com` negative TLS endpoints, expected to be
+  rejected by system-trust/hostname validation: `expired.badssl.com`,
+  `self-signed.badssl.com`, `wrong.host.badssl.com`,
+  `untrusted-root.badssl.com`;
 - diagnostic-only online revocation chain status for `api.github.com`
   (`X509RevocationMode.Online`, `status=[]` observed; this is not a controlled
   CRL/OCSP negative/positive fixture and must not be presented as one).
@@ -80,7 +84,9 @@ the runtime-ohos public-network plan.
 
 Timeout/retry policy: TLS probe 45 s, HTTP/2 30 s, HTTP/3 45 s, revocation diagnostic 20 s.
 Transient `IOException`/`SocketException`/timeout failures on the direct TLS probe are retried
-up to 3 attempts (logging `PUBLICNET info tls-retry ...`). The wider timeout and retry were
+up to 3 attempts (logging `PUBLICNET info tls-retry ...`); negative-endpoint checks also retry
+transient transport failures up to 3 attempts and count a final transport rejection as rejected
+(logging `PUBLICNET info tls-reject-retry ...` when a retry occurs). The wider timeout and retry were
 added after x64 QEMU TCG runs (boot36 timed out at 15 s; boot37 hit a first cold GitHub TLS
 EOF while the following HTTP/2 request to the same host completed TLS + HTTP/2 200); this is
 probe-robustness for slow/intermittent TCG/NAT networks, not a relaxation of any check.
@@ -97,13 +103,23 @@ probe-robustness for slow/intermittent TCG/NAT networks, not a relaxation of any
   `d2429330fb2ad683e05eda0a726bd1342b2a17c257a79163e9416d8c8c70cdf2`).
 - Device hilog dump sha256
   `1aa2834beccaef770d29385eb08929e3064bfe5a2b532b8f870cbddddbf5c035`.
-- Result:
+- Historical positive-only result (before allowlisted badssl negative checks):
   `PUBLICNET_RESULT ok passed=5 failed=0` with `dns=ok`,
   `tls-api-github=ok(Tls13 cipher=TLS_AES_128_GCM_SHA256)`,
   `tls-cloudflare-quic=ok(Tls13 cipher=TLS_AES_256_GCM_SHA384)`,
   `http2-api-github=ok(http/2 status=200)`,
   `http3-cloudflare-quic=ok(http/3 status=200)`; diagnostic
   `revocation-api-github ok=True status=[]`.
+
+## Allowlisted negative checks (2026-12-28)
+
+Added after explicit user approval of specific third-party sites: `expired.badssl.com`,
+`self-signed.badssl.com`, `wrong.host.badssl.com`, `untrusted-root.badssl.com`
+(expected rejection only). The first arm64 9-check run got 8/9 (expired/self-signed/
+untrusted-root rejected; `wrong.host.badssl.com` hit a transient connection reset);
+transient retry was added and clean arm64 rerun is pending manual device unlock
+(`aa start` blocked by locked screen). x64 QEMU result is recorded in the runtime-ohos
+public-network plan.
 
 ## Recorded result (2026-12-28, x64 local QEMU TCG boot38)
 
