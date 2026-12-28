@@ -93,18 +93,14 @@ probe-robustness for slow/intermittent TCG/NAT networks, not a relaxation of any
 
 ## Recorded result (2026-12-28, arm64 HAD-W32 API 26 real device)
 
-- Unsigned HAP: 97,653,283 B, sha256
-  `bd0fa83c6c3401daa66a7b3456c987a069f0aef690859052901afca425c54173`
-  (embedded `ets/modules.abc` sha256
-  `d5d4dc984469c93090fb2ad4bcbfbd158906bf5381f4d609b40645dc61fe369b`,
-  `libmsquic.so` 6,175,296 B sha256
-  `d0eca6f0b8b69d1002529ff573ecdd239ec9c75217cdda9aad58e8f9a8abd92a`,
-  `System.Net.Http.dll` 579,584 B sha256
-  `d2429330fb2ad683e05eda0a726bd1342b2a17c257a79163e9416d8c8c70cdf2`).
-- Device hilog dump sha256
-  `1aa2834beccaef770d29385eb08929e3064bfe5a2b532b8f870cbddddbf5c035`.
-- Historical positive-only result (before allowlisted badssl negative checks):
-  `PUBLICNET_RESULT ok passed=5 failed=0` with `dns=ok`,
+Positive-only source (before allowlisted badssl negative checks): unsigned HAP
+97,653,283 B sha256
+`bd0fa83c6c3401daa66a7b3456c987a069f0aef690859052901afca425c54173`
+signed HAP 99,555,446 B sha256
+`565c390ff8306f580a0bda5d9cda29c2f52d6ce43d01076630ee905a2061e6b4`;
+device hilog dump sha256
+`1aa2834beccaef770d29385eb08929e3064bfe5a2b532b8f870cbddddbf5c035`.
+Result: `PUBLICNET_RESULT ok passed=5 failed=0` with `dns=ok`,
   `tls-api-github=ok(Tls13 cipher=TLS_AES_128_GCM_SHA256)`,
   `tls-cloudflare-quic=ok(Tls13 cipher=TLS_AES_256_GCM_SHA384)`,
   `http2-api-github=ok(http/2 status=200)`,
@@ -115,28 +111,35 @@ probe-robustness for slow/intermittent TCG/NAT networks, not a relaxation of any
 
 Added after explicit user approval of specific third-party sites: `expired.badssl.com`,
 `self-signed.badssl.com`, `wrong.host.badssl.com`, `untrusted-root.badssl.com`
-(expected rejection only). The first arm64 9-check run got 8/9 (expired/self-signed/
-untrusted-root rejected; `wrong.host.badssl.com` hit a transient connection reset);
-transient retry was added and clean arm64 rerun is pending manual device unlock
-(`aa start` blocked by locked screen). x64 QEMU result is recorded in the runtime-ohos
-public-network plan.
+(expected rejection only). The rebuilt 9-check arm64 HAP is unsigned 97,660,393 B sha256
+`12a6bf6deebb1cd7fcbe8b28b5ecf41eb4848a1d3ead45e77d796ab9e6cacad8`, signed
+99,562,278 B sha256
+`18f4ab37e0a795af4a2b3a53053dc113bdb6b81fa4f43194ca3e9105f3f69dcc`.
+The first arm64 9-check attempt got 8/9 (expired/self-signed/untrusted-root rejected;
+`wrong.host.badssl.com` hit a transient connection reset); transient retry was added.
+Clean arm64 rerun is pending manual device unlock (`aa start` blocked by locked screen).
+The x64 local QEMU TCG boot40 check passed all 9/9 (`PUBLICNET_RESULT ok passed=9 failed=0`).
 
-## Recorded result (2026-12-28, x64 local QEMU TCG boot38)
+## Recorded result (2026-12-28, x64 local QEMU TCG boot40)
 
 Disposable stage-2 test image (`mauidemo.dotnet.springmin.com`, fixed x64 runtime pack,
 x86_64 `libmsquic.so`, 1.0.11 guard shell), not the stock VMware baseline:
 
-- Unsigned HAP: 104,262,907 B, sha256
-  `be371b830d055497efd568f04d8437bec3d93afdaf2b8cde9156808e89050df5`
-- Signed HAP (release test profile): 106,165,996 B, sha256
-  `914c2dc598cc674f2226f9725e0c02ff9feff287b3b409d3b4dd3f760620c10b`
-- Result: `PUBLICNET_RESULT ok passed=5 failed=0` with `Tls13` on both hosts,
+- Unsigned HAP: 104,270,020 B, sha256
+  `b91c11cf73929bf3de461ce8d105db8e89f37188047c04544c096c55456bff48`
+- Signed HAP (release test profile): 106,168,796 B, sha256
+  `de90ae9b307410c28cc8e813d2c82d95acf5237184ecebc3ac2362dc5f119ffc`
+- Result: `PUBLICNET_RESULT ok passed=9 failed=0` with `Tls13` on both hosts,
   `http2-api-github=ok(http/2 status=200)`, `http3-cloudflare-quic=ok(http/3 status=200)`;
+  all four allowlisted badssl endpoints rejected with `AuthenticationException`;
   diagnostic `revocation-api-github ok=True status=[]`; result file sha256
-  `e0eded2b2a6f0dbefa147160a4c0c78de1f2451b08198e91561e95b3418637d8`.
+  `5465875db784c032820dcc48ea96b1bd448e5730872ef4943fa57687e6ca159b`.
 
-Earlier boot36/37 runs failed only the first cold `tls-api-github` attempt (15 s timeout /
-39 s transient EOF) while HTTP/2 to the same host succeeded; the widened timeouts and
-3-attempt transient TLS retry above were added for that QEMU TCG/NAT behavior.
+Historical positive-only boot38 passed 5/5 with unsigned HAP sha256
+`be371b83...e89050df5` / signed `914c2dc5...620c10b` (result file sha256
+`e0eded2b...18637d8`). Earlier boot36/37 runs failed only the first cold
+`tls-api-github` attempt (15 s timeout / 39 s transient EOF) while HTTP/2 to the same host
+succeeded; the widened timeouts and 3-attempt transient TLS retry above were added for that
+QEMU TCG/NAT behavior.
 
 The probe is repeated/validated by `scripts/selftest-public-net-probe.sh`.

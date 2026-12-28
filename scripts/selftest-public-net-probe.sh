@@ -43,7 +43,7 @@ check_contains "$R" 'uninstall "$BUNDLE"' "device script uninstalls after valida
 check_contains "$P/README.md" "separate public-network capability track" "README labels the separate track"
 check_contains "$P/README.md" "api.github.com" "README lists the TLS/HTTP2 allowlist endpoint"
 check_contains "$P/README.md" "cloudflare-quic.com" "README lists the HTTP/3 allowlist endpoint"
-check_contains "$P/README.md" "PUBLICNET_RESULT ok passed=5 failed=0" "README records the arm64 result"
+check_contains "$P/README.md" "PUBLICNET_RESULT ok passed=9 failed=0" "README records the 9-check result"
 
 printf '\nselftest-public-net-probe: checks: %d, failed: %d\n' "$CHECKS" "$FAILED"
 [ "$FAILED" -eq 0 ]
