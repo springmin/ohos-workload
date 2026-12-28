@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 
 namespace TrustProbe;
 
@@ -53,6 +54,7 @@ internal static class Program
         await RunLocal("self", "self-signed", "trustprobe.test");
         await RunLocal("expired", "custom-expired", "trustprobe.test");
         await RunLocal("wrong_host", "custom-wrong-host", "trustprobe.test");
+        await RunRevocationProbe();
 
         if (Environment.GetEnvironmentVariable("TRUSTPROBE_SKIP_PUBLIC") != "1")
         {
@@ -201,6 +203,199 @@ internal static class Program
         {
             return (false, ErrorCode(ex));
         }
+    }
+
+    private static async Task RunRevocationProbe()
+    {
+        const int crlPort = 58080;
+        byte[] goodCrl = ResourceBytes("revoc-good.crl");
+        byte[] revokedCrl = ResourceBytes("revoc-revoked.crl");
+        int goodRequests = 0;
+        int revokedRequests = 0;
+        var listener = new TcpListener(IPAddress.Loopback, crlPort);
+        try
+        {
+            listener.Start();
+        }
+        catch (Exception ex)
+        {
+            Emit($"TRUSTPROBE revocation setup-error={ErrorCode(ex)}");
+            return;
+        }
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var serverTask = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await listener.AcceptTcpClientAsync(cts.Token);
+                }
+                catch
+                {
+                    break;
+                }
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using (client)
+                        {
+                            var stream = client.GetStream();
+                            using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                            string requestLine = await reader.ReadLineAsync() ?? "";
+                            string? header;
+                            while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync())) { }
+                            bool wantRevoked = requestLine.Contains("/revocation-revoked.crl", StringComparison.Ordinal);
+                            if (wantRevoked) Interlocked.Increment(ref revokedRequests);
+                            else Interlocked.Increment(ref goodRequests);
+                            byte[] body = wantRevoked ? revokedCrl : goodCrl;
+                            string headers = $"HTTP/1.1 200 OK\r\nContent-Type: application/pkix-crl\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
+                            await stream.WriteAsync(Encoding.ASCII.GetBytes(headers));
+                            await stream.WriteAsync(body);
+                            await stream.FlushAsync();
+                        }
+                    }
+                    catch
+                    {
+                    }
+                });
+            }
+        });
+        try
+        {
+            using var root = X509Certificate2.CreateFromPem(Resource("revoc-root.pem"));
+            using var goodLeaf = LoadServerCertificate("revoc-good-leaf");
+            using var revokedLeaf = LoadServerCertificate("revoc-revoked-leaf");
+            var (goodChainOk, goodStatus) = await RunChainWithRevocationAsync(root, goodLeaf);
+            Emit($"TRUSTPROBE chain revoc_good ok={goodChainOk} status=[{goodStatus}]");
+            var (goodTlsOk, goodErr) = await ProbeLocalRevocationAsync(goodLeaf, "revocgood.test", root);
+            Emit($"TRUSTPROBE case revoc_good ok={goodTlsOk} err={goodErr}");
+            int goodCount = Volatile.Read(ref goodRequests);
+            var (revokedChainOk, revokedStatus) = await RunChainWithRevocationAsync(root, revokedLeaf);
+            Emit($"TRUSTPROBE chain revoc_revoked ok={revokedChainOk} status=[{revokedStatus}]");
+            var (revokedTlsOk, revokedErr) = await ProbeLocalRevocationAsync(revokedLeaf, "revocrevoked.test", root);
+            Emit($"TRUSTPROBE case revoc_revoked ok={revokedTlsOk} err={revokedErr}");
+            int revokedCount = Volatile.Read(ref revokedRequests);
+            Emit($"TRUSTPROBE revocation crl_requests good={goodCount} revoked={revokedCount}");
+        }
+        catch (Exception ex)
+        {
+            Emit($"TRUSTPROBE revocation error={ErrorCode(ex)}");
+        }
+        finally
+        {
+            cts.Cancel();
+            try { listener.Stop(); } catch { }
+            try { await serverTask; } catch { }
+        }
+    }
+
+    private static async Task<(bool ok, string status)> RunChainWithRevocationAsync(
+        X509Certificate2 root, X509Certificate2 leaf)
+    {
+        try
+        {
+            return await Task.Run(() =>
+            {
+                using var chain = new X509Chain();
+                chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                chain.ChainPolicy.CustomTrustStore.Add(root);
+                chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EndCertificateOnly;
+                chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
+                chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(15);
+                chain.ChainPolicy.DisableCertificateDownloads = false;
+                bool ok = chain.Build(leaf);
+                string status = string.Join(",", chain.ChainStatus.Select(s => s.Status));
+                return (ok, status);
+            }).WaitAsync(TimeSpan.FromSeconds(30));
+        }
+        catch (Exception ex)
+        {
+            return (false, "exception:" + ErrorCode(ex));
+        }
+    }
+
+    private static async Task<(bool ok, string error)> ProbeLocalRevocationAsync(
+        X509Certificate2 serverCert, string targetHost, X509Certificate2 customRoot)
+    {
+        var listener = new TcpListener(IPAddress.Any, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        IPAddress connectAddress = LocalConnectAddress();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var serverTask = Task.Run(async () =>
+        {
+            try
+            {
+                using var client = await listener.AcceptTcpClientAsync(cts.Token);
+                using var ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false);
+                await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                {
+                    ServerCertificate = serverCert,
+                    ClientCertificateRequired = false,
+                    EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                }, cts.Token);
+                await ssl.WriteAsync(new byte[] { (byte)'O', (byte)'K' }, cts.Token);
+                await ssl.FlushAsync(cts.Token);
+            }
+            catch
+            {
+            }
+            finally
+            {
+                try { listener.Stop(); } catch { }
+            }
+        }, cts.Token);
+        try
+        {
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(connectAddress, port, cts.Token);
+            using var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false,
+                (sender, cert, chain, errors) => errors == SslPolicyErrors.None);
+            var policy = new X509ChainPolicy
+            {
+                TrustMode = X509ChainTrustMode.CustomRootTrust,
+                RevocationMode = X509RevocationMode.Online,
+                RevocationFlag = X509RevocationFlag.EndCertificateOnly,
+                VerificationFlags = X509VerificationFlags.NoFlag,
+                UrlRetrievalTimeout = TimeSpan.FromSeconds(15),
+                DisableCertificateDownloads = false,
+            };
+            policy.CustomTrustStore.Add(customRoot);
+            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = targetHost,
+                EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+                CertificateRevocationCheckMode = X509RevocationMode.Online,
+                CertificateChainPolicy = policy,
+            }, cts.Token);
+            return (true, "-");
+        }
+        catch (Exception ex)
+        {
+            return (false, ErrorCode(ex));
+        }
+        finally
+        {
+            cts.Cancel();
+            try { await serverTask; } catch { }
+            try { listener.Stop(); } catch { }
+        }
+    }
+
+    private static byte[] ResourceBytes(string name)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        string resourceName = $"trustprobe.{name}";
+        using var stream = assembly.GetManifestResourceStream(resourceName)
+            ?? throw new InvalidOperationException($"missing embedded resource {resourceName}");
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ms.ToArray();
     }
 
     private static X509Certificate2 LoadServerCertificate(string baseName)

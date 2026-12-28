@@ -9,10 +9,15 @@ and the managed OpenSSL trust-store outcome for `app` and `both` modes:
 | `both` | `SSL_CERT_FILE=<bundle>/trust-ca.pem`, `SSL_CERT_DIR=/system/etc/security/certificates` | custom root + public/system trust; self-signed, expired, wrong-host rejected |
 
 The probe embeds test-only certificate/key fixtures from `certs/` (custom
-root/leaf/wrong-host/expired, system root/leaf, self-signed). It runs an
-in-process TLS server for each local fixture and, on the HAP, a public
-`api.github.com` TLS check. Set `TRUSTPROBE_CHAIN_ONLY=1` to run the X.509
-chain matrix without sockets (used in containers).
+root/leaf/wrong-host/expired, system root/leaf, self-signed, plus a controlled
+CRL fixture: root, good/revoked leaves and two distinct CRLs served by a
+loopback HTTP endpoint on port 58080). It runs an in-process TLS server for each
+local fixture and, on the HAP, runs the controlled online-CRL chain/TLS checks
+(`revoc_good` must pass, `revoc_revoked` must fail with `Revoked`, with CRL
+request counters logged) and a public `api.github.com` TLS check. Set
+`TRUSTPROBE_CHAIN_ONLY=1` to run the X.509 chain matrix without sockets (used in
+containers); OCSP and unreachable-CRL endpoint behavior are not covered by this
+fixture.
 
 ## API 26 device validation
 
