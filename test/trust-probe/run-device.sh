@@ -167,12 +167,16 @@ run_mode() {
         exit 1
     }
     python3 - "$mode" "$log" "$BUNDLE" <<'PY'
-import sys
+import re, sys
 mode, path, bundle = sys.argv[1:4]
 lines = open(path, errors='replace').read().splitlines()
 def require(prefix, suffix=''):
     if not any(prefix in line and suffix in line for line in lines):
         raise SystemExit(f"FAIL mode={mode}: missing [{prefix} {suffix}] in {path}")
+rev_line = next((line for line in lines if 'TRUSTPROBE revocation crl_requests' in line), '')
+m = re.search(r'good=(\d+) revoked=(\d+)', rev_line)
+if not m or int(m.group(1)) < 1 or int(m.group(2)) < 1:
+    raise SystemExit(f"FAIL mode={mode}: missing CRL requests in [{rev_line}]")
 if mode == 'app':
     require('trust: mode=app', 'app=1 system=0')
     require('TRUSTPROBE env', 'trust-ca.pem cert_dir=<empty>')
@@ -181,6 +185,10 @@ if mode == 'app':
     require('TRUSTPROBE case self ok=False')
     require('TRUSTPROBE case expired ok=False')
     require('TRUSTPROBE case wrong_host ok=False')
+    require('TRUSTPROBE chain revoc_good ok=True status=[]')
+    require('TRUSTPROBE case revoc_good ok=True')
+    require('TRUSTPROBE chain revoc_revoked ok=False status=[Revoked]')
+    require('TRUSTPROBE case revoc_revoked ok=False')
     require('TRUSTPROBE case public ok=False')
 elif mode == 'both':
     require('trust: mode=both', 'app=1 system=1')
@@ -190,6 +198,10 @@ elif mode == 'both':
     require('TRUSTPROBE case self ok=False')
     require('TRUSTPROBE case expired ok=False')
     require('TRUSTPROBE case wrong_host ok=False')
+    require('TRUSTPROBE chain revoc_good ok=True status=[]')
+    require('TRUSTPROBE case revoc_good ok=True')
+    require('TRUSTPROBE chain revoc_revoked ok=False status=[Revoked]')
+    require('TRUSTPROBE case revoc_revoked ok=False')
     require('TRUSTPROBE case public ok=True')
 else:
     raise SystemExit(f"FAIL unknown mode {mode}")
