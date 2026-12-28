@@ -57,7 +57,7 @@ internal static class Program
         await Check("http2-api-github", async () =>
         {
             using var handler = new SocketsHttpHandler { UseProxy = false };
-            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
             using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/")
             {
                 Version = HttpVersion.Version20,
@@ -81,7 +81,7 @@ internal static class Program
             using var handler = new SocketsHttpHandler { UseProxy = false };
             using var client = new HttpClient(handler)
             {
-                Timeout = TimeSpan.FromSeconds(30),
+                Timeout = TimeSpan.FromSeconds(45),
                 DefaultRequestVersion = HttpVersion.Version30,
                 DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact,
             };
@@ -97,7 +97,7 @@ internal static class Program
         try
         {
             using var tcp = new TcpClient();
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             await tcp.ConnectAsync("api.github.com", 443, cts.Token);
             using var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false);
             await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
@@ -143,7 +143,7 @@ internal static class Program
 
     private static async Task<string> TlsProbe(string host)
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(host, 443, cts.Token);
         using var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false);

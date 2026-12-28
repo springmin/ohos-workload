@@ -78,10 +78,16 @@ Sign the resulting `public-net-probe-unsigned.hap` with
 the x64 test kit). The x64 HAP used for the local QEMU TCG run is recorded in
 the runtime-ohos public-network plan.
 
+Timeout policy: TLS probe 45 s, HTTP/2 30 s, HTTP/3 45 s, revocation diagnostic 20 s.
+The longer first-TLS timeout was added after the x64 QEMU TCG run (boot36) hit a 15 s
+`TaskCanceledException` on the first cold `api.github.com` TLS handshake while the following
+HTTP/2 request to the same host succeeded; this is a probe-robustness change for slow TCG/NAT
+networks, not a relaxation of any check.
+
 ## Recorded result (2026-12-28, arm64 HAD-W32 API 26 real device)
 
-- Unsigned HAP: 97,651,230 B, sha256
-  `3b322fd882751fea85d1724e26a813d32a6a5a10bc97e2184b70d407ace05b05`
+- Unsigned HAP: 97,651,249 B, sha256
+  `b64edaac97cb6b957490e393598ecd0049bdf8c51c7d5eb37f247a80529c15e4`
   (embedded `ets/modules.abc` sha256
   `d5d4dc984469c93090fb2ad4bcbfbd158906bf5381f4d609b40645dc61fe369b`,
   `libmsquic.so` 6,175,296 B sha256
@@ -89,7 +95,7 @@ the runtime-ohos public-network plan.
   `System.Net.Http.dll` 579,584 B sha256
   `d2429330fb2ad683e05eda0a726bd1342b2a17c257a79163e9416d8c8c70cdf2`).
 - Device hilog dump sha256
-  `cdbd63f1c1c04a7ea0be473d410166895e5bfa8575a58bd017c176635a8beb87`.
+  `911bd1cb76444316cf5afcdf23707cc9cb020eb8d25d22e3c53a0f6109855960`.
 - Result:
   `PUBLICNET_RESULT ok passed=5 failed=0` with `dns=ok`,
   `tls-api-github=ok(Tls13 cipher=TLS_AES_128_GCM_SHA256)`,
