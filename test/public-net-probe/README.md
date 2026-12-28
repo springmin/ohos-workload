@@ -78,16 +78,17 @@ Sign the resulting `public-net-probe-unsigned.hap` with
 the x64 test kit). The x64 HAP used for the local QEMU TCG run is recorded in
 the runtime-ohos public-network plan.
 
-Timeout policy: TLS probe 45 s, HTTP/2 30 s, HTTP/3 45 s, revocation diagnostic 20 s.
-The longer first-TLS timeout was added after the x64 QEMU TCG run (boot36) hit a 15 s
-`TaskCanceledException` on the first cold `api.github.com` TLS handshake while the following
-HTTP/2 request to the same host succeeded; this is a probe-robustness change for slow TCG/NAT
-networks, not a relaxation of any check.
+Timeout/retry policy: TLS probe 45 s, HTTP/2 30 s, HTTP/3 45 s, revocation diagnostic 20 s.
+Transient `IOException`/`SocketException`/timeout failures on the direct TLS probe are retried
+up to 3 attempts (logging `PUBLICNET info tls-retry ...`). The wider timeout and retry were
+added after x64 QEMU TCG runs (boot36 timed out at 15 s; boot37 hit a first cold GitHub TLS
+EOF while the following HTTP/2 request to the same host completed TLS + HTTP/2 200); this is
+probe-robustness for slow/intermittent TCG/NAT networks, not a relaxation of any check.
 
 ## Recorded result (2026-12-28, arm64 HAD-W32 API 26 real device)
 
-- Unsigned HAP: 97,651,249 B, sha256
-  `b64edaac97cb6b957490e393598ecd0049bdf8c51c7d5eb37f247a80529c15e4`
+- Unsigned HAP: 97,653,283 B, sha256
+  `bd0fa83c6c3401daa66a7b3456c987a069f0aef690859052901afca425c54173`
   (embedded `ets/modules.abc` sha256
   `d5d4dc984469c93090fb2ad4bcbfbd158906bf5381f4d609b40645dc61fe369b`,
   `libmsquic.so` 6,175,296 B sha256
@@ -95,7 +96,7 @@ networks, not a relaxation of any check.
   `System.Net.Http.dll` 579,584 B sha256
   `d2429330fb2ad683e05eda0a726bd1342b2a17c257a79163e9416d8c8c70cdf2`).
 - Device hilog dump sha256
-  `911bd1cb76444316cf5afcdf23707cc9cb020eb8d25d22e3c53a0f6109855960`.
+  `1aa2834beccaef770d29385eb08929e3064bfe5a2b532b8f870cbddddbf5c035`.
 - Result:
   `PUBLICNET_RESULT ok passed=5 failed=0` with `dns=ok`,
   `tls-api-github=ok(Tls13 cipher=TLS_AES_128_GCM_SHA256)`,
@@ -103,5 +104,23 @@ networks, not a relaxation of any check.
   `http2-api-github=ok(http/2 status=200)`,
   `http3-cloudflare-quic=ok(http/3 status=200)`; diagnostic
   `revocation-api-github ok=True status=[]`.
+
+## Recorded result (2026-12-28, x64 local QEMU TCG boot38)
+
+Disposable stage-2 test image (`mauidemo.dotnet.springmin.com`, fixed x64 runtime pack,
+x86_64 `libmsquic.so`, 1.0.11 guard shell), not the stock VMware baseline:
+
+- Unsigned HAP: 104,262,907 B, sha256
+  `be371b830d055497efd568f04d8437bec3d93afdaf2b8cde9156808e89050df5`
+- Signed HAP (release test profile): 106,165,996 B, sha256
+  `914c2dc598cc674f2226f9725e0c02ff9feff287b3b409d3b4dd3f760620c10b`
+- Result: `PUBLICNET_RESULT ok passed=5 failed=0` with `Tls13` on both hosts,
+  `http2-api-github=ok(http/2 status=200)`, `http3-cloudflare-quic=ok(http/3 status=200)`;
+  diagnostic `revocation-api-github ok=True status=[]`; result file sha256
+  `e0eded2b2a6f0dbefa147160a4c0c78de1f2451b08198e91561e95b3418637d8`.
+
+Earlier boot36/37 runs failed only the first cold `tls-api-github` attempt (15 s timeout /
+39 s transient EOF) while HTTP/2 to the same host succeeded; the widened timeouts and
+3-attempt transient TLS retry above were added for that QEMU TCG/NAT behavior.
 
 The probe is repeated/validated by `scripts/selftest-public-net-probe.sh`.

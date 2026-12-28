@@ -143,6 +143,22 @@ internal static class Program
 
     private static async Task<string> TlsProbe(string host)
     {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await TlsProbeOnce(host);
+            }
+            catch (Exception ex) when (attempt < 3 && IsTransient(ex))
+            {
+                Emit($"PUBLICNET info tls-retry host={host} attempt={attempt} err={DescribeException(ex)}");
+                await Task.Delay(1000);
+            }
+        }
+    }
+
+    private static async Task<string> TlsProbeOnce(string host)
+    {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(host, 443, cts.Token);
@@ -157,6 +173,18 @@ internal static class Program
         return strong
             ? $"ok({ssl.SslProtocol} cipher={ssl.NegotiatedCipherSuite})"
             : $"fail(unexpected protocol {ssl.SslProtocol})";
+    }
+
+    private static bool IsTransient(Exception ex)
+    {
+        for (Exception? cur = ex; cur is not null; cur = cur.InnerException)
+        {
+            if (cur is IOException or SocketException or TimeoutException or OperationCanceledException)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static string DescribeException(Exception ex)
