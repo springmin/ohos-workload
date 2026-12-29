@@ -2,6 +2,7 @@
 
 **日期：** 2026-12-29
 **文档状态：** x64 bounded feasibility 的独立公网能力验证手册；**不是**离线/loopback stock 镜像门禁的一部分，也不是 x64 发布/GA 声明。
+**当前验证结果（2026-12-29）：** 已在 stock VMware/KaihongOS 6.1.2.00 x86_64（API 23）上完成 9/9 PASS（`PUBLICNET_RESULT ok passed=9 failed=0`）。注意 `tls-expired-badssl` 为传输层拒绝（`rejected:transport`）而非证书过期 `AuthenticationException`，详见第 8 节。
 **适用对象：** 在 x86_64 物理机上的 VMware 虚拟机中安装 **官方 KaihongOS 6.1.2.00 x86 镜像**、并能访问公网互联网的验证人员。
 **独立性：** 本手册只执行 `test/public-net-probe` 的只读公网 9 项检查；不得替代或混入离线 T0–T11 验收（`docs/openharmony-x64-kaihongos-vmware-physical-test-plan.md`）。arm64 API 20/23/26 仍是主发布门槛。
 
@@ -301,9 +302,27 @@ done
 
 ## 7. 附：与本地 QEMU TCG / 既有证据的关系
 
-- 本地 QEMU TCG boot40（`dist/public-net-evidence-20261228/boot40-9check/`）使用同一签名 HAP SHA256 `de90ae9b307410c28cc8e813d2c82d95acf5237184ecebc3ac2362dc5f119ffc` 曾返回 `PUBLICNET_RESULT ok passed=9 failed=0`，但该运行环境是 disposable stage-2 test image（含测试镜像补丁），**不是本次要求的 stock VMware 结果**。
-- 本次要补齐的是：在未修改的 stock VMware/KaihongOS 6.1 镜像和真实公网 NAT/Bridged 环境下运行同一 HAP 的 9 项检查。
+- 本地 QEMU TCG boot40（`dist/public-net-evidence-20261228/boot40-9check/`）使用同一签名 HAP SHA256 `de90ae9b307410c28cc8e813d2c82d95acf5237184ecebc3ac2362dc5f119ffc` 曾返回 `PUBLICNET_RESULT ok passed=9 failed=0`，但该运行环境是 disposable stage-2 test image（含测试镜像补丁），**不是 stock VMware 结果**。
+- 2026-12-29 已在 stock VMware/KaihongOS 6.1.2.00 x86_64 上运行同一 HAP 并回传 9/9 结果，详见第 8 节。
 - 相关文档：
   - `ohos-workload/docs/openharmony-x64-kaihongos-vmware-physical-test-plan.md`（离线 T0–T11 手册）
   - `ohos-workload/test/public-net-probe/README.md`（探针实现与允许端点）
   - `runtime-ohos/docs/plans/2026-12-28-ohos-public-network-capability.md`（独立公网能力轨道）
+
+---
+
+## 8. 2026-12-29 stock VMware 验证结果（已回传）
+
+**总体判定：** 按本手册 §4 的探针契约，**PASS（9/9）**。
+
+- 回传 tarball：`publicnet-probe-results-20261229.tar.gz`，64,046 字节，SHA256 `aef5480a0cd5fd6c5c6674ccc12c7ed7e0a0b5187445e21ef2e07842b849d97c`
+- 环境：stock KaihongOS `6.1.2.00` x86_64，API 23，`OpenHarmony-6.1.0.35`，`x86_64_system`，VMware Workstation 17.6.4（UEFI/3D/NAT），guest `eth0 192.168.72.128`，内核 `6.6.101 x86_64`，时间 `2026-12-29 16:30 CST`
+- HAP：106,168,796 字节，SHA256 `de90ae9b307410c28cc8e813d2c82d95acf5237184ecebc3ac2362dc5f119ffc`；guest 内 `sha256sum -c` 为 `x64hap-publicnet.hap: OK`
+- 最终结果（唯一一条）：
+  `PUBLICNET_RESULT ok passed=9 failed=0 ... framework=.NET 12.0.0-dev`
+- 9 项结果：DNS ok；`tls-api-github` `Tls13 AES128`；`tls-cloudflare-quic` `Tls13 AES256`；HTTP/2 200；HTTP/3 200；`self-signed`、`wrong-host`、`untrusted-root` 均以 `AuthenticationException` 拒绝。
+- **注意：** `tls-expired-badssl` 在两次 `Connection refused` 后以 `ok(rejected:transport:...Connection reset by peer)` 结束，按探针契约计为 PASS，但这是**传输层拒绝，不是证书过期 `AuthenticationException`**；报告已如实记录。若需要更严格的证书过期负向证据，建议后续单独补跑该端点直到得到 `AuthenticationException`。
+- 诊断项：`revocation-api-github ok=True status=[]`（仅诊断，不是受控 CRL/OCSP fixture）。
+- 重试：`expired` 2 次、`self-signed` 1 次、`untrusted-root` 2 次；从首条 check 到最终结果约 **83.46 秒**（16:30:35.342 → 16:31:58.799）。回传报告备注中的“36 秒内”不准确。
+- 回传报告声明未修改 stock 镜像/系统证书库/权限；tarball 本身没有独立的分区/证书库审计清单，这一点依赖报告声明。
+- 本地证据归档：`ohos-workload/dist/public-net-evidence-20261229-stock-vmware/`（含原始 tarball、`env.txt`、`publicnet-result.txt`、`publicnet-hilog.txt`、报告与 `SHA256SUMS`）。

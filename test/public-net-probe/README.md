@@ -157,8 +157,11 @@ as the prerelease asset
 `https://github.com/springmin/ohos-workload/releases/download/x64-kaihongos-publicnet-probe-20261229/x64hap-publicnet.hap`.
 Detailed stock VMware/KaihongOS 6.1 x64 instructions, pass criteria, failure
 triage and the evidence return table are in
-`docs/openharmony-x64-vmware-public-network-9check.md`. The local QEMU TCG
-boot40 9/9 result above is bounded feasibility evidence only; the stock VMware
-run remains external validation and is separate from the offline T0–T11 gate.
+`docs/openharmony-x64-vmware-public-network-9check.md`. The stock VMware run
+completed on 2026-12-29 with `PUBLICNET_RESULT ok passed=9 failed=0` on stock
+KaihongOS 6.1.2.00 x86_64 / API 23 (tarball sha256
+`aef5480a0cd5fd6c5c6674ccc12c7ed7e0a0b5187445e21ef2e07842b849d97c`); see the
+runbook §8 for the `tls-expired-badssl` transport-rejection caveat and the
+evidence archive under `dist/public-net-evidence-20261229-stock-vmware/`.
 
 The probe is repeated/validated by `scripts/selftest-public-net-probe.sh`.
