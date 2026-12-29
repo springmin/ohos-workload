@@ -149,4 +149,16 @@ Historical positive-only boot38 passed 5/5 with unsigned HAP sha256
 succeeded; the widened timeouts and 3-attempt transient TLS retry above were added for that
 QEMU TCG/NAT behavior.
 
+## Stock VMware x64 validation handoff (2026-12-29)
+
+The signed 9-check x64 HAP (106,168,796 B, sha256
+`de90ae9b307410c28cc8e813d2c82d95acf5237184ecebc3ac2362dc5f119ffc`) is published
+as the prerelease asset
+`https://github.com/springmin/ohos-workload/releases/download/x64-kaihongos-publicnet-probe-20261229/x64hap-publicnet.hap`.
+Detailed stock VMware/KaihongOS 6.1 x64 instructions, pass criteria, failure
+triage and the evidence return table are in
+`docs/openharmony-x64-vmware-public-network-9check.md`. The local QEMU TCG
+boot40 9/9 result above is bounded feasibility evidence only; the stock VMware
+run remains external validation and is separate from the offline T0–T11 gate.
+
 The probe is repeated/validated by `scripts/selftest-public-net-probe.sh`.
