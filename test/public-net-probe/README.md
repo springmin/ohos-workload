@@ -161,10 +161,14 @@ triage and the evidence return table are in
 completed on 2026-12-29 with `PUBLICNET_RESULT ok passed=9 failed=0` on stock
 KaihongOS 6.1.2.00 x86_64 / API 23 (tarball sha256
 `aef5480a0cd5fd6c5c6674ccc12c7ed7e0a0b5187445e21ef2e07842b849d97c`); see the
-runbook §8 for the `tls-expired-badssl` transport-rejection caveat and the
-evidence archive under `dist/public-net-evidence-20261229-stock-vmware/`. A
-focused rerun procedure for strict `AuthenticationException` evidence on
-`expired.badssl.com` is in
-`docs/openharmony-x64-vmware-public-network-expired-badssl-rerun.md`.
+runbook §8 for the evidence archives and caveats. A focused rerun on
+2026-12-29 (`docs/openharmony-x64-vmware-public-network-expired-badssl-rerun.md`)
+achieved strict `tls-expired-badssl ok(rejected:Authentication failed, see inner exception.)`
+with `PUBLICNET_RESULT ok passed=9 failed=0` (tarball sha256
+`e7d44fe75cdd3afe6b1eb6e0e1f160ce9ae56e623e24ea1b682b17fd282f2fa5`; archive
+`dist/expired-badssl-rerun-evidence-20261229/`). Rerun `self-signed` and
+`untrusted-root` were transport rejections after retries; combined with the
+first run, each badssl endpoint has at least one strict `AuthenticationException`
+across the two runs, but no single run had all four strict at once.
 
 The probe is repeated/validated by `scripts/selftest-public-net-probe.sh`.

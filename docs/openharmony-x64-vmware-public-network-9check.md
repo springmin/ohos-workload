@@ -321,7 +321,7 @@ done
 - 最终结果（唯一一条）：
   `PUBLICNET_RESULT ok passed=9 failed=0 ... framework=.NET 12.0.0-dev`
 - 9 项结果：DNS ok；`tls-api-github` `Tls13 AES128`；`tls-cloudflare-quic` `Tls13 AES256`；HTTP/2 200；HTTP/3 200；`self-signed`、`wrong-host`、`untrusted-root` 均以 `AuthenticationException` 拒绝。
-- **注意：** `tls-expired-badssl` 在两次 `Connection refused` 后以 `ok(rejected:transport:...Connection reset by peer)` 结束，按探针契约计为 PASS，但这是**传输层拒绝，不是证书过期 `AuthenticationException`**；报告已如实记录。若需要更严格的证书过期负向证据，请按补跑手册 `docs/openharmony-x64-vmware-public-network-expired-badssl-rerun.md` 使用同一 HAP 重跑，目标取得 `ok(rejected:Authentication failed, see inner exception.)` 且非 `rejected:transport`。
+- **注意与补跑结果：** 首轮 `tls-expired-badssl` 在两次 `Connection refused` 后以 `ok(rejected:transport:...Connection reset by peer)` 结束（按探针契约计 PASS，但不是证书过期 `AuthenticationException`）。按补跑手册 `docs/openharmony-x64-vmware-public-network-expired-badssl-rerun.md` 于 2026-12-29 用同一 HAP 补跑，`attempt1` 已取得严格 `tls-expired-badssl ok(rejected:Authentication failed, see inner exception.)`，最终仍为 `PUBLICNET_RESULT ok passed=9 failed=0`（tarball sha256 `e7d44fe75cdd3afe6b1eb6e0e1f160ce9ae56e623e24ea1b682b17fd282f2fa5`）。补跑中 `self-signed`/`untrusted-root` 因重试后连接重置记为 `ok(rejected:transport:...)`；两轮合计四个 badssl 端点均至少各取得一次严格 `AuthenticationException`（expired 补跑；self-signed/untrusted-root 首轮；wrong-host 两轮），但尚无一单轮四项全部 strict；两轮均符合探针契约 PASS。补跑证据归档 `dist/expired-badssl-rerun-evidence-20261229/`。
 - 诊断项：`revocation-api-github ok=True status=[]`（仅诊断，不是受控 CRL/OCSP fixture）。
 - 重试：`expired` 2 次、`self-signed` 1 次、`untrusted-root` 2 次；从首条 check 到最终结果约 **83.46 秒**（16:30:35.342 → 16:31:58.799）。回传报告备注中的“36 秒内”不准确。
 - 回传报告声明未修改 stock 镜像/系统证书库/权限；tarball 本身没有独立的分区/证书库审计清单，这一点依赖报告声明。

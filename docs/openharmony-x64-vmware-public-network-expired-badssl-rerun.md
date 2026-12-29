@@ -185,3 +185,17 @@ tar -czf expired-badssl-rerun-results-YYYYMMDD.tar.gz \
 - 探针实现与允许端点：`test/public-net-probe/README.md`
 - 首轮结果归档（本地）：`dist/public-net-evidence-20261229-stock-vmware/`
 - 独立公网能力轨道：`runtime-ohos/docs/plans/2026-12-28-ohos-public-network-capability.md`
+
+---
+
+## 6. 2026-12-29 补跑结果（已回传）
+
+- 回传 tarball：59,272 字节，SHA256 `e7d44fe75cdd3afe6b1eb6e0e1f160ce9ae56e623e24ea1b682b17fd282f2fa5`（仅 `attempt1`）；原始文件名 `.tar.gz.gz_tmp` 实为有效单层 gzip tar。
+- 环境：stock KaihongOS 6.1.2.00 x86_64、API 23、`x86_64_system`、内核 6.6.101、VMware NAT `192.168.72.128`，时间 2026-12-29 19:55 CST；HAP SHA256 `de90ae9b...`，`sha256sum -c` OK。
+- **attempt1 严格目标达成：**
+  `PUBLICNET check tls-expired-badssl ok(rejected:Authentication failed, see inner exception.)`
+  （非 `rejected:transport`），最终 `PUBLICNET_RESULT ok passed=9 failed=0`，从首条 check 到最终结果约 **64.9 秒**。
+- 本轮其他负向项：`wrong-host` 为 `AuthenticationException`；`self-signed`、`untrusted-root` 在重试后最终为 `ok(rejected:transport:...)`。诊断 `revocation-api-github ok=True status=[]` 仅记录。
+- **两轮合计：** 四个 badssl 端点均至少各有一次严格 `AuthenticationException`（`expired` 在补跑；`self-signed`/`untrusted-root` 在首轮；`wrong-host` 两轮均有），但尚无一单轮四项全部 strict；两轮均符合探针契约的 `PUBLICNET_RESULT ok passed=9 failed=0`。
+- 本地证据归档：`ohos-workload/dist/expired-badssl-rerun-evidence-20261229/`（含 tarball、`env.txt`、`attempt1-publicnet-{hilog,result}.txt`、报告、`NOTES.md`、`SHA256SUMS`）。
+- 报告声明 stock 镜像/系统证书库/权限未修改；tarball 不含独立的证书库审计清单。
