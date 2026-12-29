@@ -297,8 +297,10 @@ internal static class Program
     {
         var missingOcspListener = new TcpListener(IPAddress.Loopback, 58081);
         var timeoutListener = new TcpListener(IPAddress.Loopback, 58082);
+        var ocspGoodListener = new TcpListener(IPAddress.Loopback, 58083);
         int missingCrlRequests = 0;
         int ocspRequests = 0;
+        int ocspGoodRequests = 0;
         int timeoutAccepts = 0;
         var timeoutClients = new List<TcpClient>();
         var timeoutLock = new object();
@@ -306,12 +308,14 @@ internal static class Program
         {
             missingOcspListener.Start();
             timeoutListener.Start();
+            ocspGoodListener.Start();
         }
         catch (Exception ex)
         {
             Emit($"TRUSTPROBE revocation extended setup-error={ErrorCode(ex)}");
             try { missingOcspListener.Stop(); } catch { }
             try { timeoutListener.Stop(); } catch { }
+            try { ocspGoodListener.Stop(); } catch { }
             return;
         }
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
@@ -366,12 +370,75 @@ internal static class Program
                 // Deliberately do not respond: exercises the CRL retrieval timeout path.
             }
         });
+        byte[] ocspGoodResponse = ResourceBytes("revoc-ocsp-good.ocsp");
+        var ocspGoodServerTask = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try { client = await ocspGoodListener.AcceptTcpClientAsync(cts.Token); }
+                catch { break; }
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using (client)
+                        {
+                            var stream = client.GetStream();
+                            using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                            string requestLine = await reader.ReadLineAsync() ?? "";
+                            int contentLength = 0;
+                            string? header;
+                            while (!string.IsNullOrEmpty(header = await reader.ReadLineAsync()))
+                            {
+                                const string prefix = "Content-Length:";
+                                if (header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    _ = int.TryParse(header[prefix.Length..].Trim(), out contentLength);
+                                }
+                            }
+                            if (contentLength > 0)
+                            {
+                                var requestBody = new byte[contentLength];
+                                int read = 0;
+                                while (read < contentLength)
+                                {
+                                    int n = await stream.ReadAsync(requestBody.AsMemory(read, contentLength - read));
+                                    if (n <= 0)
+                                    {
+                                        break;
+                                    }
+                                    read += n;
+                                }
+                            }
+                            bool isOcsp = requestLine.Contains("/ocsp", StringComparison.OrdinalIgnoreCase);
+                            if (isOcsp)
+                            {
+                                Interlocked.Increment(ref ocspGoodRequests);
+                            }
+                            byte[] body = isOcsp ? ocspGoodResponse : Encoding.ASCII.GetBytes("missing");
+                            string statusLine = isOcsp ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 404 Not Found\r\n";
+                            string headers = statusLine +
+                                (isOcsp ? "Content-Type: application/ocsp-response\r\n" : "") +
+                                $"Content-Length: {body.Length}\r\nConnection: close\r\n\r\n";
+                            await stream.WriteAsync(Encoding.ASCII.GetBytes(headers));
+                            await stream.WriteAsync(body);
+                            await stream.FlushAsync();
+                        }
+                    }
+                    catch
+                    {
+                    }
+                });
+            }
+        });
         try
         {
             using var root = X509Certificate2.CreateFromPem(Resource("revoc-missing-root.pem"));
             using var missingLeaf = LoadServerCertificate("revoc-missing-leaf");
             using var timeoutLeaf = LoadServerCertificate("revoc-timeout-leaf");
             using var ocspLeaf = LoadServerCertificate("revoc-ocsp-leaf");
+            using var ocspGoodLeaf = LoadServerCertificate("revoc-ocsp-good-leaf");
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var (missingOk, missingStatus) = await RunChainWithRevocationAsync(root, missingLeaf, TimeSpan.FromSeconds(5));
@@ -387,7 +454,14 @@ internal static class Program
             var (ocspOk, ocspStatus) = await RunChainWithRevocationAsync(root, ocspLeaf, TimeSpan.FromSeconds(5));
             sw.Stop();
             Emit($"TRUSTPROBE chain revoc_ocsp ok={ocspOk} status=[{ocspStatus}] elapsed_ms={sw.ElapsedMilliseconds} ocsp_requests={Volatile.Read(ref ocspRequests)}");
-            Emit($"TRUSTPROBE revocation extended missing_crl_requests={Volatile.Read(ref missingCrlRequests)} timeout_accepts={Volatile.Read(ref timeoutAccepts)} ocsp_requests={Volatile.Read(ref ocspRequests)}");
+
+            sw.Restart();
+            var (ocspGoodOk, ocspGoodStatus) = await RunChainWithRevocationAsync(root, ocspGoodLeaf, TimeSpan.FromSeconds(5));
+            sw.Stop();
+            Emit($"TRUSTPROBE chain revoc_ocsp_good ok={ocspGoodOk} status=[{ocspGoodStatus}] elapsed_ms={sw.ElapsedMilliseconds} ocsp_good_requests={Volatile.Read(ref ocspGoodRequests)}");
+            var (ocspGoodTlsOk, ocspGoodErr) = await ProbeLocalRevocationAsync(ocspGoodLeaf, "revococspgood.test", root);
+            Emit($"TRUSTPROBE case revoc_ocsp_good ok={ocspGoodTlsOk} err={ocspGoodErr}");
+            Emit($"TRUSTPROBE revocation extended missing_crl_requests={Volatile.Read(ref missingCrlRequests)} timeout_accepts={Volatile.Read(ref timeoutAccepts)} ocsp_requests={Volatile.Read(ref ocspRequests)} ocsp_good_requests={Volatile.Read(ref ocspGoodRequests)}");
         }
         catch (Exception ex)
         {
@@ -398,6 +472,7 @@ internal static class Program
             cts.Cancel();
             try { missingOcspListener.Stop(); } catch { }
             try { timeoutListener.Stop(); } catch { }
+            try { ocspGoodListener.Stop(); } catch { }
             lock (timeoutLock)
             {
                 foreach (var client in timeoutClients)
@@ -408,6 +483,7 @@ internal static class Program
             }
             try { await missingServerTask; } catch { }
             try { await timeoutServerTask; } catch { }
+            try { await ocspGoodServerTask; } catch { }
         }
     }
 

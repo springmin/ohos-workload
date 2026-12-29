@@ -22,10 +22,15 @@ the HAP, checks:
   `timeout_accepts=1` and the same offline status;
 - OCSP-only leaf actually issues an OCSP request (`ocsp_requests=1`); the
   configured 404 response makes the chain reject with
-  `[RevocationStatusUnknown,OfflineRevocation]`.
+  `[RevocationStatusUnknown,OfflineRevocation]`;
+- positive OCSP leaf (`revoc-ocsp-good-leaf`, AIA loopback port 58083) fetches
+  an embedded signed OCSP `good` response and passes both chain and TLS
+  revocation checks (`revoc_ocsp_good`, `ocsp_good_requests>=1`), alongside the
+  existing CRL positive/negative and missing/stalled endpoint cases.
 
 Set `TRUSTPROBE_CHAIN_ONLY=1` to run the X.509 chain matrix without sockets
-(used in containers); a positive OCSP responder fixture is not yet covered.
+(used in containers); the positive OCSP responder fixture is port 58083 and
+is embedded as `revoc-ocsp-good.ocsp`.
 
 ## API 26 device validation
 
@@ -58,6 +63,16 @@ Validated on 2026-12-21 against HAD-W32 API 26 / HarmonyOS 7.0.0.130:
 wrong-host failed. `both` logged `trust: mode=both ... app=1 system=1` and
 exposed `/system/etc/security/certificates`; custom and public passed, while
 self/expired/wrong-host failed.
+
+Positive OCSP fixture validated on 2026-12-29 against the same HAD-W32 API 26
+device in both `app` and `both` modes (`trust-probe matrix (app both) OK`):
+`TRUSTPROBE chain revoc_ocsp_good ok=True status=[] ... ocsp_good_requests=1`,
+`TRUSTPROBE case revoc_ocsp_good ok=True err=-`, and
+`TRUSTPROBE revocation extended missing_crl_requests=1 timeout_accepts=1
+ocsp_requests=1 ocsp_good_requests=1`. The embedded positive response
+`revoc-ocsp-good.ocsp` is valid through 2036 (leaf serial
+`3A578320D7C214457E519D720A3ACAD3B07FE4B3`); the existing 404 OCSP leaf remains
+on port 58081 and the positive responder is on loopback port 58083.
 
 ## API 20/23/26 container env validation
 

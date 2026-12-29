@@ -177,6 +177,10 @@ rev_line = next((line for line in lines if 'TRUSTPROBE revocation crl_requests' 
 m = re.search(r'good=(\d+) revoked=(\d+)', rev_line)
 if not m or int(m.group(1)) < 1 or int(m.group(2)) < 1:
     raise SystemExit(f"FAIL mode={mode}: missing CRL requests in [{rev_line}]")
+ext_line = next((line for line in lines if 'TRUSTPROBE revocation extended' in line), '')
+m_good = re.search(r'ocsp_good_requests=(\d+)', ext_line)
+if not m_good or int(m_good.group(1)) < 1:
+    raise SystemExit(f"FAIL mode={mode}: missing positive OCSP requests in [{ext_line}]")
 if mode == 'app':
     require('trust: mode=app', 'app=1 system=0')
     require('TRUSTPROBE env', 'trust-ca.pem cert_dir=<empty>')
@@ -192,6 +196,8 @@ if mode == 'app':
     require('TRUSTPROBE chain revoc_missing ok=False', 'RevocationStatusUnknown')
     require('TRUSTPROBE chain revoc_timeout ok=False', 'OfflineRevocation')
     require('TRUSTPROBE chain revoc_ocsp ok=False', 'OfflineRevocation')
+    require('TRUSTPROBE chain revoc_ocsp_good ok=True status=[]')
+    require('TRUSTPROBE case revoc_ocsp_good ok=True')
     require('TRUSTPROBE revocation extended', 'missing_crl_requests=1 timeout_accepts=1 ocsp_requests=1')
     require('TRUSTPROBE case public ok=False')
 elif mode == 'both':
@@ -209,6 +215,8 @@ elif mode == 'both':
     require('TRUSTPROBE chain revoc_missing ok=False', 'RevocationStatusUnknown')
     require('TRUSTPROBE chain revoc_timeout ok=False', 'OfflineRevocation')
     require('TRUSTPROBE chain revoc_ocsp ok=False', 'OfflineRevocation')
+    require('TRUSTPROBE chain revoc_ocsp_good ok=True status=[]')
+    require('TRUSTPROBE case revoc_ocsp_good ok=True')
     require('TRUSTPROBE revocation extended', 'missing_crl_requests=1 timeout_accepts=1 ocsp_requests=1')
     require('TRUSTPROBE case public ok=True')
 else:

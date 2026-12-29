@@ -17,5 +17,6 @@
     <EmbeddedResource Include="certs\*.pem" LogicalName="trustprobe.%(Filename).pem" />
     <EmbeddedResource Include="certs\*.key" LogicalName="trustprobe.%(Filename).key" />
     <EmbeddedResource Include="certs\revoc-*.crl" LogicalName="trustprobe.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="certs\revoc-*.ocsp" LogicalName="trustprobe.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
