@@ -170,3 +170,13 @@ Exit conditions:
   `ohos-build-openharmony-arm64-50229413714` (528,358,256 bytes, SHA-256
   `841f64e6393e7282f58154b974b7e1494a2284cac6449f05ceea4d3f788faf54`) was uploaded. The
   earlier run `50200969199` had used the pre-repack 1.0.15 artifact.
+
+## 2026-12-30 L7 cleanup gate
+
+- Upstream `dotnet/runtime#139424`/`#139965`, `dotnet/sdk#57753`, and
+  `dotnet/arcade#17963` merged (2026-12-29/30); sdk/runtime fork ports and `#17948` rollout
+  verification are already in place.
+- Keep pack `ridgraph/` mirrors and `scripts/sync-ridgraph.sh` byte-sync checks until
+  in-tree R2R/Crossgen2 defaulting is validated on API 26 / API 22 / containers; workload
+  side cleanup remains gated with sdk-ohos L7 work. No release/tag or frozen branch rewrite
+  was performed.
