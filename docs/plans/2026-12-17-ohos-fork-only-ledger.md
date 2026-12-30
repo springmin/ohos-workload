@@ -180,3 +180,7 @@ Exit conditions:
   in-tree R2R/Crossgen2 defaulting is validated on API 26 / API 22 / containers; workload
   side cleanup remains gated with sdk-ohos L7 work. No release/tag or frozen branch rewrite
   was performed.
+- L7 reference run `52852790072` (11.0.1 temp branches) built successfully but runtime
+  framework stayed PureIL (pack 31.1 MB vs 39.9 MB overlay baseline), so in-tree R2R is not
+  validated; keep RID graph mirrors/stock-crossgen2 and investigate runtime sfxproj R2R
+  packaging first.
