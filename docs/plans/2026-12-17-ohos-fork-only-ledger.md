@@ -172,3 +172,27 @@ Exit conditions:
   (`DEL-AL20`, `canvas presented`, PID alive, present 479 ms) and selftests
   (verify-kit 135/135, host-environment 12/12, host-icu 9/9, host-a11y-table 14/14,
   host-export 167/167). Bundle 1.0.8 remains awaiting official 11.0.2 packs.
+
+## Cloud API 20/23 device validation (2026-12-31)
+
+- The release gate accepts a cloud physical device with AGC Cloud Debug logs/screenshots and
+  signed HAP SHA-256 hashes as physical-device validation. AGC Cloud Debugging on API 20/23
+  physical devices with registered `mauidemo.dotnet.springmin.com` debug-signed HAPs passed
+  HostApp AOT product smoke+benchmark (`image/maps/blazor/draw` all true, PlatformImage benchmark
+  `overall=ok`), ICU 72.1/74.2 (`cultures=819`/`860`), TZDIR (`Europe/Berlin` offsets, 419 zones),
+  trust/TLS `app`/`both` (API 23 `both` uses `/system/etc/security/certificates` and public HTTPS
+  returned 200; API 20 image has no app-visible system CA directory so `both` degrades to app CA),
+  and L7 baseline vs in-tree R2R (181/246 vs 101/246; Main→present medians 451.0→459.5 ms +1.9%
+  API 20 and 501.0→506.5 ms +1.1% API 23, all `canvas presented`, within 5%).
+- Evidence: runtime-ohos `docs/plans/2026-12-31-ohos-api20-api23-device-results.md`; archive
+  `runtime-ohos/artifacts/evidence/cloud-api20-api23-20261231/cloud-api20-api23-evidence-20261231.tar.gz`
+  (SHA-256 `c87414bab10c5175b350e8faaddea6c526ba2e1ef7048d1dee49d8fcbf55591d`), with
+  `haps-final.json`, `SIGNED-HAPS.sha256` and the 12 final signed HAPs preserved under `haps/`.
+  Ten old/failed cloud test cards were removed and the 12 final cards retained; all sessions were
+  released (remaining quota 339 minutes).
+- Bundle 1.0.8 still awaits official 11.0.2 runtime/aspnetcore packs (expected 2027-01-12; tags
+  `v11.0.2`/`v11.0.102`/`v11.0.2-openharmony` returned 404 on 2026-12-31). The pinned host archive
+  `workload-host-11.0.2` (`55f525cf...`, host `9680fd0d...`) is unchanged, the bundle must be
+  rebuilt/repinned and API 20/23 revalidated after official packs; L7 cleanup gate remains
+  unchanged. Extended cloud-untested matrices (Controls UI/Appium, a11y, clipboard, permissions,
+  persistence, soak, hello-web) remain unmeasured rather than assumed passed.

@@ -1,9 +1,11 @@
 # OpenHarmony workload bundle 11.0.2 — runner checklist
 
 **Date:** 2026-12-08
-**Updated:** 2026-12-23 (candidate branch `prep/11.0.102` prepared from frozen
+**Updated:** 2026-12-31 (candidate branch `prep/11.0.102` prepared from frozen
 `prep/11.0.2`; sdk-ohos candidate `prep/11.0.102` referenced; ICU asset step and
-offline selftest evidence recorded)
+offline selftest evidence recorded; 2026-12-31 AGC cloud physical API 20/23 core
+device validation passed and gate policy accepts cloud physical-device evidence;
+official 11.0.2 packs still awaited)
 **Scope:** build and publish the `openharmony-workload-1.0.8.tar.gz` bundle that
 carries the 11.0.2 runtime/ASP.NET Core packs and the Sdk pack 1.0.4.
 
@@ -440,3 +442,26 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
 - Bundle 1.0.8 was not built or published in this pass; it waits for official
   runtime/aspnetcore `v11.0.2-openharmony` packs (expected 2027-01-12). Build it from
   this branch so the pinned fixed host is included in Sdk pack 1.0.4.
+
+
+## 2026-12-31 device-gate status
+
+- The release gate accepts a cloud physical device with AGC Cloud Debug logs/screenshots and
+  signed HAP SHA-256 hashes as physical-device validation. On 2026-12-31 the registered app
+  `mauidemo.dotnet.springmin.com` (debug-signed with `maui demo` cert/profile) passed the API 20
+  and API 23 cloud physical-device core checks: HostApp AOT product smoke+benchmark
+  (`image/maps/blazor/draw` all true, PlatformImage `overall=ok`), ICU 72.1/74.2
+  (`cultures=819`/`860`), TZDIR (`Europe/Berlin`, 419 zones), trust/TLS `app`/`both`
+  (API 23 `both` uses the system CA dir and public HTTPS returned 200; API 20 has no app-visible
+  system CA dir so `both` degrades to app CA), and L7 baseline vs in-tree R2R (181/246 vs
+  101/246; startup medians +1.9% API 20 / +1.1% API 23, within 5%).
+- Evidence and signed HAP hashes: runtime-ohos
+  `docs/plans/2026-12-31-ohos-api20-api23-device-results.md` and archive
+  `runtime-ohos/artifacts/evidence/cloud-api20-api23-20261231/cloud-api20-api23-evidence-20261231.tar.gz`
+  (SHA-256 `c87414bab10c5175b350e8faaddea6c526ba2e1ef7048d1dee49d8fcbf55591d`).
+- This run used SDK/workload 12.0.100 (Sdk pack 1.0.10) for probes/HostApp and 11.0.1 packs for
+  L7; it does not replace the official 11.0.2 artifact revalidation. Official 11.0.2 packs remain
+  awaited (expected 2027-01-12; official tags `v11.0.2`/`v11.0.102` returned 404 on 2026-12-31);
+  after publishing, rebuild workload 1.0.8 with the pinned API 22-compatible host
+  (`workload-host-11.0.2`, host sha256 `9680fd0d...`), refresh the bundle digest in
+  `sdk-ohos/prep/11.0.102`, and re-run API 20/23 cloud, API 22/26 local and container validation.
