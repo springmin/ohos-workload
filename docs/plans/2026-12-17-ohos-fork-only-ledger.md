@@ -158,3 +158,17 @@ Exit conditions:
   `ohos-build-openharmony-arm64-50229413714` (528,358,256 bytes, SHA-256
   `841f64e6393e7282f58154b974b7e1494a2284cac6449f05ceea4d3f788faf54`) was uploaded. The
   earlier run `50200969199` had used the pre-repack 1.0.15 artifact.
+- API 22 host dlsym backport (2026-12-31): cherry-picked `2102b2b` as `de51784` on
+  `prep/11.0.102`; `host_napi.cpp` resolves
+  `OH_ArkUI_NativeModule_GetNativeAccessibilityProvider` via dlsym and degrades only
+  the custom-node a11y provider on API 22; `host-deps.conf` + `verify-kit.sh` embedded
+  policy deny direct imports; `scripts/check-host-api22.sh` + `prepare-servicing-packs.sh`
+  / `pack-workload-bundle.sh` guards fail closed on a stale host. Rebuilt host:
+  392,016 B / sha256 `9680fd0d0e6d3da143e325b36d36bc2164a3134ddff39acf63a9cb71cfc54ffe`,
+  all 167 exports, self-signed. Pinned archive `workload-host-11.0.2`
+  (`openharmony-host-11.0.2-arm64.tar.gz`, sha256
+  `55f525cf86a41cfcc68aa362526004376f90942ed6c1fc7c58ed5960cd07e751`) is now the
+  workflow default host source. Verified rebuilt host + 11.0.2 shell abc on API 22
+  (`DEL-AL20`, `canvas presented`, PID alive, present 479 ms) and selftests
+  (verify-kit 135/135, host-environment 12/12, host-icu 9/9, host-a11y-table 14/14,
+  host-export 167/167). Bundle 1.0.8 remains awaiting official 11.0.2 packs.

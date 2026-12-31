@@ -46,6 +46,14 @@ on:
         description: aspnetcore-ohos release tag (empty = v<runtime_version>-openharmony)
         required: false
         default: ''
+      host_asset_url:
+        description: Pinned arm64 host archive (hosts/arm64-v8a/libopenharmonyhost.so)
+        required: false
+        default: 'https://github.com/springmin/sdk-ohos/releases/download/workload-host-11.0.2/openharmony-host-11.0.2-arm64.tar.gz'
+      host_asset_sha256:
+        description: sha256 pin for host_asset_url
+        required: false
+        default: '55f525cf86a41cfcc68aa362526004376f90942ed6c1fc7c58ed5960cd07e751'
       icu_asset_url:
         description: ICU asset tarball (OpenHarmony-v6.0.0.1-Release/ + OpenHarmony-v6.1-Release/)
         required: false
@@ -78,6 +86,8 @@ jobs:
           NEW_RUNTIME_VERSION: ${{ inputs.runtime_version }}
           RUNTIME_RELEASE_TAG: ${{ inputs.runtime_release_tag }}
           ASPNETCORE_RELEASE_TAG: ${{ inputs.aspnetcore_release_tag }}
+          HOST_ARCHIVE_URL: ${{ inputs.host_asset_url }}
+          HOST_ARCHIVE_SHA256: ${{ inputs.host_asset_sha256 }}
         run: sh scripts/prepare-servicing-packs.sh
 
       - name: Materialize ICU assets

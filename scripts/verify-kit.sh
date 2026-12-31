@@ -192,6 +192,10 @@ OH_Huks_
 # hilog (hilog/log.h): libhilog_ndk.z.so absent on the reduced test image; OH_LOG_* falls
 # back to stderr via host_optional_log.h.
 OH_LOG_
+# ArkUI accessibility provider (arkui/native_interface_accessibility.h): API 22
+# libace_ndk.z.so does not export this newer symbol; host_napi.cpp resolves it with dlsym
+# and degrades only the custom-node provider when it is absent.
+OH_ArkUI_NativeModule_GetNativeAccessibilityProvider
 # Pasteboard + UDMF (database/pasteboard/oh_pasteboard.h, database/udmf/udmf.h;
 # host_clipboard.c): libpasteboard.so and libudmf.so are resolved on demand, and a missing
 # library degrades the clipboard read to the documented UNAVAILABLE failure.

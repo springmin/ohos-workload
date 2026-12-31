@@ -28,6 +28,14 @@ sh "$W/scripts/sync-icu-assets.sh" --check || {
     exit 1
 }
 
+log "== verifying host library (Sdk pack $SDKVER) =="
+HOST_SO="$W/packs/Microsoft.OpenHarmony.Sdk/$SDKVER/hosts/arm64-v8a/libopenharmonyhost.so"
+[ -f "$HOST_SO" ] || {
+    echo "pack-workload-bundle: missing $HOST_SO; run scripts/prepare-servicing-packs.sh or build it with HOST_PACK_VERSION=$SDKVER sh scripts/build-host.sh" >&2
+    exit 1
+}
+sh "$W/scripts/check-host-api22.sh" "$HOST_SO"
+
 log "== packing the workload feed =="
 sh "$W/scripts/pack-local-workload.sh" "$W/.feed"
 

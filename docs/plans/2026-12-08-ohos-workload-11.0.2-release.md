@@ -402,3 +402,41 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
   - `sh scripts/selftest-repo-hygiene.sh`: checks=25 failed=0.
 - Bundle build remains blocked until runtime/aspnetcore `v11.0.2-openharmony`
   releases exist (expected 2027-01-12); do not dispatch the workflow early.
+
+## 2026-12-31 API 22 host dlsym backport (bundle 1.0.8)
+
+- Backported the API 22 host compatibility fix to `prep/11.0.102`: cherry-picked
+  `2102b2b` as local commit `de51784` (`fix: resolve optional ArkUI accessibility
+  provider at runtime`). `host_napi.cpp` now resolves
+  `OH_ArkUI_NativeModule_GetNativeAccessibilityProvider` with
+  `dlsym(RTLD_DEFAULT, ...)` and degrades only the custom-node accessibility provider
+  when API 22 `libace_ndk.z.so` lacks the newer symbol. Added the symbol to
+  `src/OpenHarmonyHost/host-deps.conf` and the embedded copy in
+  `scripts/verify-kit.sh` so `scripts/build-host.sh` fails closed if a direct import
+  returns.
+- Rebuilt the source pack host from `prep/11.0.102` with
+  `HOST_PACK_VERSION=1.0.3 sh scripts/build-host.sh` (OpenHarmony NDK 6.0.0.1):
+  `libopenharmonyhost.so` 392,016 B / sha256
+  `9680fd0d0e6d3da143e325b36d36bc2164a3134ddff39acf63a9cb71cfc54ffe`;
+  DT_NEEDED whitelist clean, `nm -D -u` has no direct accessibility-provider import,
+  all 167 host exports present and the ELF is self-signed.
+- Published the pinned fixed-host archive on `sdk-ohos` release
+  `workload-host-11.0.2`: `openharmony-host-11.0.2-arm64.tar.gz` sha256
+  `55f525cf86a41cfcc68aa362526004376f90942ed6c1fc7c58ed5960cd07e751` (contains
+  `hosts/arm64-v8a/libopenharmonyhost.so`). `ohos-workload-bundle.yml` now has
+  `host_asset_url`/`host_asset_sha256` inputs defaulting to it;
+  `scripts/prepare-servicing-packs.sh` seeds the ignored source pack host from this
+  archive instead of the historical workload-1.0.6 host, and
+  `scripts/check-host-api22.sh` fails closed when the host directly imports the
+  symbol. `scripts/pack-workload-bundle.sh` rechecks the final Sdk pack host.
+- API 22 validation (`DEL-AL20`, OpenHarmony-6.0.2.130): the existing invariant-mode
+  20-band JIT test HAP with the rebuilt host and 11.0.2 shell abc (`e12f5535...`)
+  installed and started; `canvas presented`, PID alive, managed Main→present 479 ms,
+  no module-load error. The pre-fix host fails to load on the same device with
+  `OH_ArkUI_NativeModule_GetNativeAccessibilityProvider: symbol not found`.
+  Selftests: `selftest-verify-kit.sh` 135/135, `selftest-host-environment.sh` 12/12,
+  `selftest-host-icu.sh` 9/9, `selftest-host-a11y-table.sh` 14/14, host-export gate
+  167/167.
+- Bundle 1.0.8 was not built or published in this pass; it waits for official
+  runtime/aspnetcore `v11.0.2-openharmony` packs (expected 2027-01-12). Build it from
+  this branch so the pinned fixed host is included in Sdk pack 1.0.4.
