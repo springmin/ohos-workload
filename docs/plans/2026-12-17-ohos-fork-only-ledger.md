@@ -188,3 +188,12 @@ Exit conditions:
   runtime pack 43,823,508 B vs 31.1 MB PureIL / 39.9 MB overlay baseline, aspnetcore R2R
   132/132. Keep workload `ridgraph/` mirrors until API26/API22/container R2R header/startup/
   perf validation passes and official 11.0.2 is revalidated.
+- L7 device/container validation passed on artifact `18290096302` (2026-12-31): runtime R2R
+  headers 101/181 (CoreLib + 100 implementation assemblies; 80 type-forwarding facades
+  PureIL, 706,048 B) and ASP.NET Core 132/132; API26 HAD-W32 Main→present median 443→447 ms
+  (+0.9%) / AMS→present 1424→1441 ms (+1.2%); API22 DEL-AL20 band-compat harness 393.5→394.5
+  ms (+0.25%) / 1856→1831 ms (-1.3%); DockerHarmony API20/23/26 controlled startup medians
+  within 5% regression bound (-6.1%/+3.8%/+1.5%) with in-tree full ICU/TZ smoke green
+  (`cultures=819/860`, `tzid=Europe/Berlin`). Keep `ridgraph/` mirrors and `sync-ridgraph.sh`
+  checks until official 11.0.2 packs (expected 2027-01-12) and formal 11.0.2 rerun; no
+  cleanup/release/tag change.
