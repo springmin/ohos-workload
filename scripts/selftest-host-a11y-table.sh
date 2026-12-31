@@ -228,6 +228,7 @@ if grep -q 'OH_ArkUI_AccessibilityProviderRegisterCallbackWithInstance' "$HOST/h
     grep -q 'ohos_host_accessibility_release_for' "$HOST/host_napi.cpp" &&
     grep -q "released the closed window's provider state" "$HOST/host_napi.cpp" &&
     grep -q 'dlopen("libace_ndk.z.so"' "$HOST/host_napi.cpp" &&
+    grep -q 'RTLD_LAZY | RTLD_NOLOAD' "$HOST/host_napi.cpp" &&
     grep -q 'accessibilityDiagnostic' "$HOST/host_napi.cpp"; then
     pass_ "T5 host_napi.cpp registers the WithInstance callbacks, resolves the API 23 provider handle and reports the attach diagnostic"
 else

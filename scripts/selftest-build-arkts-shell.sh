@@ -852,6 +852,32 @@ assert_rc 1 "$_rc" "T19 a missing lazy import line is refused"
 assert_contains "T19 names the lazy import contract failure" "the lazy @kit import contract is missing" "$WORK/T19-missing.log"
 assert_contains "T19 names the removed module" "notificationManager" "$WORK/T19-missing.log"
 
+# ---- T20: print URI source contract ---------------------------------------------------
+section "T20 print URI contract"
+T20_TPL="$WORK/T20-templates"
+cp -R "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.0-preview.24/templates" "$T20_TPL"
+cp "$T20_TPL/ets/pages/Index.ets" "$WORK/T20-Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T20_TPL" > "$WORK/T20-ok.log" 2>&1
+assert_rc 0 $? "T20 the shipped templates pass --check-sources"
+assert_contains "T20 reports the checked templates" "shell source contract clean" "$WORK/T20-ok.log"
+# Red control 1: the raw-path print.print call is rejected.
+python3 - "$WORK/T20-Index.ets" "$T20_TPL/ets/pages/Index.ets" <<'PY'
+import sys
+src, dst = sys.argv[1:3]
+text = open(src, encoding='utf-8').read()
+old = 'await print.print([printUri], context);'
+assert text.count(old) == 1
+open(dst, 'w', encoding='utf-8').write(text.replace(old, 'await print.print([path], context);'))
+PY
+sh "$BUILD_SCRIPT" --check-sources "$T20_TPL" > "$WORK/T20-raw.log" 2>&1 && _rc=0 || _rc=$?
+assert_rc 1 "$_rc" "T20 a raw-path print.print call is refused"
+assert_contains "T20 names the raw-path print call" "raw-path print.print call" "$WORK/T20-raw.log"
+# Red control 2: removing the fileUri conversion fails the positive marker check.
+sed '/const printUri: string = fileUri.getUriFromPath(path);/d' "$WORK/T20-Index.ets" > "$T20_TPL/ets/pages/Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T20_TPL" > "$WORK/T20-missing.log" 2>&1 && _rc=0 || _rc=$?
+assert_rc 1 "$_rc" "T20 a missing printUri conversion is refused"
+assert_contains "T20 names the missing PRINT-URI contract" "the PRINT-URI contract is missing" "$WORK/T20-missing.log"
+
 # ---- summary -------------------------------------------------------------------------
 section "summary"
 log "checks: $CHECKS, failed: $FAILED"

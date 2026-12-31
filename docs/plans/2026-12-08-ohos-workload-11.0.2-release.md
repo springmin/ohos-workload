@@ -465,3 +465,46 @@ of the runtime/aspnetcore tags, so a failed SDK packaging run does not block the
   after publishing, rebuild workload 1.0.8 with the pinned API 22-compatible host
   (`workload-host-11.0.2`, host sha256 `9680fd0d...`), refresh the bundle digest in
   `sdk-ohos/prep/11.0.102`, and re-run API 20/23 cloud, API 22/26 local and container validation.
+
+
+## 2027-01-01 pre-release refresh (bundle 1.0.8 still blocked on official packs)
+
+- Checked `https://api.github.com/repos/springmin/runtime-ohos/releases/tags/v11.0.2-openharmony`
+  and the matching `aspnetcore-ohos` tag on 2027-01-01: both still return 404; official 11.0.2
+  runtime/ASP.NET Core packs are still awaited (expected 2027-01-12). Do not dispatch the
+  bundle workflow or publish/tag yet.
+- Source `packs/Microsoft.OpenHarmony.Sdk/1.0.3` is refreshed with the final API 26/22 fixes:
+  - host `hosts/arm64-v8a/libopenharmonyhost.so` sha256
+    `714d4e685f4a60ba23b2c709a152a1e24deef306b71619e60ee6effc6c7d90c1` (RTLD_NOLOAD-only
+    accessibility provider lookup; API 22 ArkWeb-safe);
+  - UI `templates/ets/modules.ui.abc` sha256
+    `f31060d65e6cd86aeec4163ef2343e6e0b0d06fa3e95829f4b65a5d376d199f4` (print URI +
+    accessibility diagnostic; lazy imports);
+  - headless `templates/ets/modules.abc` sha256
+    `79d6ac15ec7dc1b9354ad756744689dca51926db6e6d6aa237dcd40246f37d8a`;
+  - `targets/OpenHarmony.Hap.targets` default `network` feature declares `INTERNET` +
+    `GET_NETWORK_INFO`, with `$string:permission_reason_network_info` in the template strings.
+- Verified the release packaging path locally without committing generated 1.0.4: copied 1.0.3
+  to a temp 1.0.4, ran `scripts/pack-local-workload.sh`, and confirmed the generated
+  `Microsoft.OpenHarmony.Sdk.1.0.4.nupkg` (47,718,621 B) carries the final host, both abc files,
+  GET_NETWORK_INFO matrix and reason string; removed the temp 1.0.4 dir/feed afterwards.
+- Item-4 regression pins added: `build-arkts-shell.sh --check-sources` now enforces the
+  `printUri = fileUri.getUriFromPath(path)` contract and rejects raw-path `print.print([path])`
+  with T20 red controls in `selftest-build-arkts-shell.sh` (233/0);
+  `selftest-hap-targets.sh` pins GET_NETWORK_INFO in all four packs' matrix/string and resolves
+  it in T5 (139/0, 1 skip).
+- MTP device test host rebuilt with final host/abc and externally signed:
+  `OpenHarmonyTest1.hap` sha256
+  `f48d33ccbf657baa41bb6b38239cc23ce35466632649b440ad144b1110e9f1ce`; PASS 2/2 on API 26 PC
+  (`mtp-final-pc.log`, 5.8 s) and API 22 phone (`mtp-final-phone.log`, 9.2 s).
+- After official 11.0.2 packs arrive:
+  1. fetch the two assets from `v11.0.2-openharmony` on runtime-ohos/aspnetcore-ohos and record
+     the AspNetCore nupkg sha256; add the `Microsoft.AspNetCore.App.Runtime.openharmony-arm64/11.0.2`
+     tag `v11.0.2-openharmony` + sha256 row to `scripts/cut-kit.sh`
+     (`known_payload_release_tag` / `known_payload_release_sha256`);
+  2. run `scripts/selftest-packs.sh` (T9 must pass);
+  3. build the 1.0.8 bundle via `scripts/prepare-servicing-packs.sh` (with `NEW_WORKLOAD_VERSION=1.0.8`,
+     `NEW_SDK_PACK=1.0.4`, `OLD_SDK_PACK=1.0.3`) then `scripts/pack-workload-bundle.sh` and
+     `scripts/release-checksums.sh`; verify the Sdk 1.0.4 nupkg host/abc/targets/strings and run
+     `selftest-verify-kit.sh`;
+  4. only after review/approval publish or create tags; do not alter frozen `prep/11.0.2`.

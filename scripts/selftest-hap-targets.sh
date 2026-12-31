@@ -17,7 +17,7 @@
 #                  toolchains/lib, naming the property or the missing file (no $HOME probe)
 #   T5 features    the feature -> permission matrix resolves to module.json entries with
 #                  reason/usedScene, an unknown feature id and the strict request-point mode fail,
-#                  'all' emits the eight non-ACL permissions (the webview-media camera/microphone
+#                  'all' emits the nine non-ACL permissions (including GET_NETWORK_INFO; the webview-media camera/microphone
 #                  pair joined in 7cb1f31; the ACL-marked clipboard/READ_PASTEBOARD and
 #                  contacts/READ_CONTACTS entries are skipped - both are system_basic and would
 #                  fail the install), an explicitly named ACL feature still declares with a
@@ -213,6 +213,31 @@ then
     pass_ "T1 every pack's bundled shell matches OpenHarmonyBundledArktsShellBundle"
 else
     fail_ "T1 a pack's bundled shell and OpenHarmonyBundledArktsShellBundle disagree"
+fi
+
+# GET_NETWORK_INFO source pin: Connectivity reads the default network through the NetConn NDK
+# and needs this system_grant permission; every shipped pack's matrix and reason string must
+# keep the network feature entry (T5 also proves the resolved module.json output).
+if python3 - "$W" "$PACK_VERSIONS 1.0.3" <<'PY'
+import json, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+versions = sys.argv[2].split()
+for v in versions:
+    pack = root / 'packs' / 'Microsoft.OpenHarmony.Sdk' / v
+    text = (pack / 'targets' / 'OpenHarmony.Hap.targets').read_text(encoding='utf-8')
+    m = re.search(r'<_OpenHarmonyFeaturePermission Include="ohos\.permission\.GET_NETWORK_INFO">(.*?)</_OpenHarmonyFeaturePermission>', text, re.S)
+    assert m, f'{v}: GET_NETWORK_INFO matrix entry missing'
+    block = m.group(1)
+    assert '<Feature>network</Feature>' in block, f'{v}: GET_NETWORK_INFO is not in the network feature'
+    assert '<GrantMode>system_grant</GrantMode>' in block, f'{v}: GET_NETWORK_INFO must be system_grant'
+    assert '<Reason>$string:permission_reason_network_info</Reason>' in block, f'{v}: network reason missing'
+    strings = json.loads((pack / 'templates' / 'resources' / 'base' / 'element' / 'string.json').read_text(encoding='utf-8'))['string']
+    assert any(s['name'] == 'permission_reason_network_info' for s in strings), f'{v}: permission_reason_network_info missing'
+PY
+then
+    pass_ "T1 every shipped pack keeps the network GET_NETWORK_INFO matrix entry and reason string"
+else
+    fail_ "T1 a shipped pack is missing the network GET_NETWORK_INFO matrix entry/reason string"
 fi
 
 # ---- T2/T3: the functional fixture -------------------------------------------------------

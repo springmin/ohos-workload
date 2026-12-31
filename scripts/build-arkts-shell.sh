@@ -729,6 +729,30 @@ check_lazy_kit_contract() { # <templates-dir>
     return 0
 }
 
+# PRINT-URI: print.print needs a sandbox file URI, not the raw path (the system print UI
+# rejected the raw path with "unsupported file format"). Pins the fileUri conversion and the
+# exact print call, and rejects the old raw-path call.
+check_print_uri_contract() { # <templates-dir>
+    _index="$1/ets/pages/Index.ets"
+    if grep -nF 'print.print([path]' "$_index" >/dev/null 2>&1; then
+        printf 'ERROR: %s still has the raw-path print.print call:\n' "$_index" >&2
+        grep -nF 'print.print([path]' "$_index" | sed 's/^/  /' >&2
+        return 1
+    fi
+    _missing=""
+    for _marker in \
+        "const printUri: string = fileUri.getUriFromPath(path);" \
+        "const task: print.PrintTask = await print.print([printUri], context);"; do
+        grep -Fq -- "$_marker" "$_index" 2>/dev/null || _missing="$_missing
+  $_marker"
+    done
+    if [ -n "$_missing" ]; then
+        printf 'ERROR: the PRINT-URI contract is missing from %s:%s\n' "$_index" "$_missing" >&2
+        return 1
+    fi
+    return 0
+}
+
 # AOT-STARTUP: the shell must keep the first-use ArkWeb mount gate. Instantiating a Web
 # component starts the ArkWeb engine synchronously on the UI thread (~0.25 s on the device
 # 2in1); at page build that init sat between the XComponent AttachToMainTree and its surface
@@ -1022,6 +1046,7 @@ check_sources_contract() { # [<templates-dir>]
     if [ -n "${1:-}" ]; then
         check_source_tokens "$1" || return 1
         check_lazy_kit_contract "$1" || return 1
+        check_print_uri_contract "$1" || return 1
         check_aot_startup_gate "$1" || return 1
         check_slot_capacity_contract "$1" || return 1
         check_loaddata_encoding_contract "$1" || return 1
@@ -1037,6 +1062,7 @@ check_sources_contract() { # [<templates-dir>]
         _tpl="$_root/packs/Microsoft.OpenHarmony.Sdk/$_v/templates"
         check_source_tokens "$_tpl" || return 1
         check_lazy_kit_contract "$_tpl" || return 1
+        check_print_uri_contract "$_tpl" || return 1
         check_aot_startup_gate "$_tpl" || return 1
         check_slot_capacity_contract "$_tpl" || return 1
         check_loaddata_encoding_contract "$_tpl" || return 1
@@ -1053,7 +1079,7 @@ check_sources_contract() { # [<templates-dir>]
             return 1
         fi
     done
-    printf '    shell sources clean (no @ohos import, no dynamic @kit import, getContext(), decodeWithStream() or focusControl, no READ_PASTEBOARD request point), lazy @kit import contract, AOT-STARTUP mount gate, E4-CAPACITY8 derived-slot-table/switch, C5 loadData-encoding, SEC7-F ask-rate/pending, N-SUBWINDOW capacity-switch, L7-M2 deferred-create-replay and TOUCH-PASTE default-on paste-entry contracts present, and byte-identical across preview.22/23/24 and 1.0.3 (sources %s)\n' "$_hash"
+    printf '    shell sources clean (no @ohos import, no dynamic @kit import, getContext(), decodeWithStream() or focusControl, no READ_PASTEBOARD request point), lazy @kit import contract, PRINT-URI printUri contract, AOT-STARTUP mount gate, E4-CAPACITY8 derived-slot-table/switch, C5 loadData-encoding, SEC7-F ask-rate/pending, N-SUBWINDOW capacity-switch, L7-M2 deferred-create-replay and TOUCH-PASTE default-on paste-entry contracts present, and byte-identical across preview.22/23/24 and 1.0.3 (sources %s)\n' "$_hash"
 }
 
 # pack_abc_provenance_json <dist-dir>: prints the provenance document for the two dist

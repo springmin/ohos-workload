@@ -67,13 +67,11 @@ GetNativeAccessibilityProviderFn GetNativeAccessibilityProviderFnPtr() {
         const char* name = "OH_ArkUI_NativeModule_GetNativeAccessibilityProvider";
         void* symbol = dlsym(RTLD_DEFAULT, name);
         if (symbol == nullptr) {
-            // The host is itself dlopen'ed by the ArkTS runtime; on some images its DT_NEEDED
-            // libraries are not in the caller's RTLD_DEFAULT scope even though libace_ndk.z.so
-            // exports the symbol. Resolve through a direct handle to the loaded library.
+            // On some images (e.g. API 26 PC) the host is dlopen'ed by the ArkTS runtime and
+            // RTLD_DEFAULT does not see libace_ndk.z.so's exported symbol. Re-resolve through
+            // the already-loaded handle only (RTLD_NOLOAD): on API 22 the symbol is absent, and
+            // loading a fresh libace_ndk copy there breaks the ArkWeb network path.
             void* handle = dlopen("libace_ndk.z.so", RTLD_LAZY | RTLD_NOLOAD);
-            if (handle == nullptr) {
-                handle = dlopen("libace_ndk.z.so", RTLD_LAZY | RTLD_LOCAL);
-            }
             if (handle != nullptr) {
                 symbol = dlsym(handle, name);
             }
