@@ -789,9 +789,11 @@ explicit `-p:OpenHarmonyBundleName=<name>` is validated too.
 on always ships with the declaration, the request reason and the `usedScene` the platform
 requires. Set `OpenHarmonyFeatures` to a `;` or `,` separated list of feature ids (or `all`);
 each selected feature expands to the permission entries below. The default feature set is
-`network` (LAUNCHER-IDENTITY / A, 2026-10-12): every build declares `ohos.permission.INTERNET`,
-because an app that talks to a real endpoint (WebAuth, HTTP) fails every socket call with EPERM
-without it. `-p:OpenHarmonyFeatures=none` restores the previous declare-nothing behaviour; a
+`network` (LAUNCHER-IDENTITY / A, 2026-10-12; CONNECTIVITY-INFO, 2026-12-31): every build
+declares `ohos.permission.INTERNET`, because an app that talks to a real endpoint (WebAuth, HTTP)
+fails every socket call with EPERM without it, plus `ohos.permission.GET_NETWORK_INFO` because
+the managed Connectivity implementation reads the default network through the NetConn NDK
+(`OH_NetConn_HasDefaultNet`/`GetDefaultNetSync` return 201 without it). `-p:OpenHarmonyFeatures=none` restores the previous declare-nothing behaviour; a
 value that combines features (e.g. `network;bluetooth`) stays a plain list.
 
 | Feature | Permission | Grant mode | Request point in the shell |
@@ -803,7 +805,7 @@ value that combines features (e.g. `network;bluetooth`) stays a plain list.
 | `calendar-read` | `ohos.permission.READ_CALENDAR` | user_grant | calendar list sink |
 | `calendar` | `ohos.permission.READ_CALENDAR` + `ohos.permission.WRITE_CALENDAR` | user_grant | calendar list + add sinks |
 | `print` | `ohos.permission.PRINT` | system_grant | print sink (`canIUse('SystemCapability.Print.PrintFramework')` gate) |
-| `network` | `ohos.permission.INTERNET` | system_grant | scenario permission: declare it when the app loads network content or calls web services (the shell's network observer and the managed network stack need it) |
+| `network` | `ohos.permission.INTERNET` + `ohos.permission.GET_NETWORK_INFO` | system_grant | scenario permissions: declare them when the app loads network content or calls web services (the shell's network observer and the managed network stack need `INTERNET`; the managed Connectivity default-network/type reads need `GET_NETWORK_INFO`) |
 
 > **Clipboard ACL profile (ACL-PROFILE, 2026-10-15)**: `ohos.permission.READ_PASTEBOARD` is
 > ACL-level (`availableLevel system_basic`), so its matrix entry is Acl-marked - the default
@@ -873,7 +875,7 @@ declare. The manifest describes the shipped shell; an app that passes a custom
 Verification status (2026-09-25, no device attached to the build host):
 
 - `scripts/selftest-hap-targets.sh` T5 drives the real pack targets: the bluetooth feature
-  resolves to the asserted `module.json` bytes (name/reason/usedScene), `all` emits the eight
+  resolves to the asserted `module.json` bytes (name/reason/usedScene), `all` emits the nine
   non-ACL permissions once each (the ACL features `contacts` and `clipboard` are skipped and
   named; an explicit `contacts` still declares READ_CONTACTS with the install-hazard warning,
   PASTEBOARD-FIX, and an explicit `clipboard` declares READ_PASTEBOARD the same way - the
@@ -881,10 +883,10 @@ Verification status (2026-09-25, no device attached to the build host):
   would then declare it, the mutation red control), the unknown
   feature id and the strict mode fail, and the raw
   `OpenHarmonyExtraPermissions` path keeps its minimal form plus the warning. The default
-  feature set (`network`, no `-p`) declares INTERNET with reason/usedScene and
-  `-p:OpenHarmonyFeatures=none` restores the declare-nothing manifest; T11 additionally packs a
+  feature set (`network`, no `-p`) declares INTERNET and GET_NETWORK_INFO with reason/usedScene
+  and `-p:OpenHarmonyFeatures=none` restores the declare-nothing manifest; T11 additionally packs a
   fixture hap through the real targets and asserts the `RestoolV2` index, the resolved
-  `labelId`/`iconId` fields, STORED `resources**` entries and the default INTERNET declaration
+  `labelId`/`iconId` fields, STORED `resources**` entries and the default network declarations
   on the packed manifest (LAUNCHER-IDENTITY, 2026-10-12).
 - The generated `module.json` and the `permission_reason_*` strings compile through the SDK
   `restool` (a `resources.index` is produced), so the resource side of the chain accepts the
@@ -1895,7 +1897,8 @@ Device execution (xunit-v3) is a real MTP test run, not just `aa start`:
   at build time. `OpenHarmonyTestFramework=xunit-v3` and package references
   `xunit.v3.extensibility.core`, `xunit.v3.assert` and `xunit.v3.runner.common` (xUnit v3 4.0.4)
   are required (the `ohostest` template carries them); the xunit v2 adapter is not shipped. Default
-  `OpenHarmonyFeatures=network` declares `ohos.permission.INTERNET` for the loopback listener.
+  `OpenHarmonyFeatures=network` declares `ohos.permission.INTERNET` and
+  `ohos.permission.GET_NETWORK_INFO` for the loopback listener and Connectivity queries.
 - Verified on the API 26 device with xUnit v3 4.0.4 and MTP 2.5.3: `dotnet test`
   ran a two-test xunit-v3 HAP (`bundle demo.example.com`, Huawei-signed) through the proxy and
   reported `total: 2, failed: 0, succeeded: 2`; `--check` and `--dry-run` are covered by the

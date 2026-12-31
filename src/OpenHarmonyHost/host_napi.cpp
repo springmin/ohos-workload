@@ -36,6 +36,7 @@ napi_value AttachAccessibilityNode(napi_env env, napi_callback_info info);
 static int AttachAccessibilityValue(napi_env env, napi_value value);
 napi_value AccessibilityStatus(napi_env env, napi_callback_info info);
 napi_value AccessibilityNodeCount(napi_env env, napi_callback_info info);
+napi_value AccessibilityDiagnostic(napi_env env, napi_callback_info info);
 // MULTIWINDOW-L2 a: the per-instance provider entries.
 napi_value AttachAccessibilityNodeFor(napi_env env, napi_callback_info info);
 napi_value AccessibilityStatusFor(napi_env env, napi_callback_info info);
@@ -63,7 +64,20 @@ using GetNativeAccessibilityProviderFn =
 
 GetNativeAccessibilityProviderFn GetNativeAccessibilityProviderFnPtr() {
     static GetNativeAccessibilityProviderFn fn = []() -> GetNativeAccessibilityProviderFn {
-        void* symbol = dlsym(RTLD_DEFAULT, "OH_ArkUI_NativeModule_GetNativeAccessibilityProvider");
+        const char* name = "OH_ArkUI_NativeModule_GetNativeAccessibilityProvider";
+        void* symbol = dlsym(RTLD_DEFAULT, name);
+        if (symbol == nullptr) {
+            // The host is itself dlopen'ed by the ArkTS runtime; on some images its DT_NEEDED
+            // libraries are not in the caller's RTLD_DEFAULT scope even though libace_ndk.z.so
+            // exports the symbol. Resolve through a direct handle to the loaded library.
+            void* handle = dlopen("libace_ndk.z.so", RTLD_LAZY | RTLD_NOLOAD);
+            if (handle == nullptr) {
+                handle = dlopen("libace_ndk.z.so", RTLD_LAZY | RTLD_LOCAL);
+            }
+            if (handle != nullptr) {
+                symbol = dlsym(handle, name);
+            }
+        }
         return reinterpret_cast<GetNativeAccessibilityProviderFn>(symbol);
     }();
     return fn;
@@ -5141,6 +5155,7 @@ napi_value Init(napi_env env, napi_value exports) {
 
         {"accessibilityStatus", nullptr, AccessibilityStatus, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"accessibilityNodeCount", nullptr, AccessibilityNodeCount, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"accessibilityDiagnostic", nullptr, AccessibilityDiagnostic, nullptr, nullptr, nullptr, napi_default, nullptr},
 
 
 
@@ -5346,6 +5361,8 @@ static int A11yIndexOfId(const char* instance, int64_t elementId) {
 }
 
 static ArkUI_AccessibilityProvider* g_a11y_provider = nullptr;
+// Human-readable result of the last provider attach, exposed to the shell self-check dialog.
+static std::string g_a11y_diagnostic = "not attached";
 // Provider attach state, readable from ArkTS through host.accessibilityStatus() and from the
 // managed side through ohos_host_accessibility_provider_status() (logged as
 // "[maui] accessibility provider status=N"):
@@ -5989,11 +6006,13 @@ static int AttachAccessibilityValue(napi_env env, napi_value value) {
         g_a11y_custom_node = api->createNode(ARKUI_NODE_CUSTOM);
     }
     if (g_a11y_custom_node == nullptr) {
+        g_a11y_diagnostic = "createNode(ARKUI_NODE_CUSTOM) failed";
         OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: createNode(ARKUI_NODE_CUSTOM) failed");
         return g_a11y_status;
     }
     if (!g_a11y_custom_added) {
         if (OH_ArkUI_NodeContent_AddNode(content, g_a11y_custom_node) != 0) {
+            g_a11y_diagnostic = "NodeContent_AddNode failed";
             OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: NodeContent_AddNode failed");
             return g_a11y_status;
         }
@@ -6004,22 +6023,41 @@ static int AttachAccessibilityValue(napi_env env, napi_value value) {
 
     if (g_a11y_provider != nullptr) {
         g_a11y_status = 1;  // provider stays attached to the same CUSTOM node across the rebind
+        g_a11y_diagnostic = "provider attached";
         return g_a11y_status;
     }
     ArkUI_NodeHandle custom = g_a11y_custom_node;
     ArkUI_AccessibilityProvider* provider = nullptr;
     GetNativeAccessibilityProviderFn getProvider = GetNativeAccessibilityProviderFnPtr();
-    if (getProvider == nullptr || getProvider(&custom, &provider) != 0 ||
-        provider == nullptr) {
-        OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: provider refused the CUSTOM node");
+    if (getProvider == nullptr) {
+        g_a11y_diagnostic = "provider API unavailable (OH_ArkUI_NativeModule_GetNativeAccessibilityProvider not exported)";
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD000F00, "OHOS_DOTNET",
+                     "[openharmony-host] accessibility: provider API unavailable (OH_ArkUI_NativeModule_GetNativeAccessibilityProvider not exported)");
         return g_a11y_status;
     }
-    if (OH_ArkUI_AccessibilityProviderRegisterCallback(provider, &g_a11y_callbacks) != 0) {
+    int32_t provider_rc = getProvider(&custom, &provider);
+    if (provider_rc != 0 || provider == nullptr) {
+        char diagnostic[128] = {0};
+        snprintf(diagnostic, sizeof(diagnostic), "provider refused (rc=%d provider=%s)",
+                 (int)provider_rc, provider == nullptr ? "null" : "non-null");
+        g_a11y_diagnostic = diagnostic;
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD000F00, "OHOS_DOTNET",
+                     "[openharmony-host] accessibility: provider refused the CUSTOM node (rc=%{public}d provider=%{public}s)",
+                     (int)provider_rc, provider == nullptr ? "null" : "non-null");
+        return g_a11y_status;
+    }
+    int32_t register_rc = OH_ArkUI_AccessibilityProviderRegisterCallback(provider, &g_a11y_callbacks);
+    if (register_rc != 0) {
+        char diagnostic[128] = {0};
+        snprintf(diagnostic, sizeof(diagnostic), "provider callback registration failed (rc=%d)",
+                 (int)register_rc);
+        g_a11y_diagnostic = diagnostic;
         OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: provider callback registration failed");
         return g_a11y_status;
     }
     g_a11y_provider = provider;
     g_a11y_status = 1;  // provider attached
+    g_a11y_diagnostic = "provider attached";
     OH_LOG_INFO(LOG_APP, "[openharmony-host] accessibility: provider attached to the CUSTOM node");
     return g_a11y_status;
 }
@@ -6085,9 +6123,21 @@ static int AttachAccessibilityValueFor(napi_env env, const char* instance, napi_
     ArkUI_NodeHandle custom = entry->customNode;
     ArkUI_AccessibilityProvider* provider = nullptr;
     GetNativeAccessibilityProviderFn getProvider = GetNativeAccessibilityProviderFnPtr();
-    if (getProvider == nullptr || getProvider(&custom, &provider) != 0 ||
-        provider == nullptr) {
-        OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: provider refused the instance CUSTOM node");
+    if (getProvider == nullptr) {
+        g_a11y_diagnostic = "provider API unavailable for instance";
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD000F00, "OHOS_DOTNET",
+                     "[openharmony-host] accessibility: provider API unavailable for instance");
+        return entry->status;
+    }
+    int32_t provider_rc = getProvider(&custom, &provider);
+    if (provider_rc != 0 || provider == nullptr) {
+        char diagnostic[128] = {0};
+        snprintf(diagnostic, sizeof(diagnostic), "instance provider refused (rc=%d provider=%s)",
+                 (int)provider_rc, provider == nullptr ? "null" : "non-null");
+        g_a11y_diagnostic = diagnostic;
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD000F00, "OHOS_DOTNET",
+                     "[openharmony-host] accessibility: provider refused the instance CUSTOM node (rc=%{public}d provider=%{public}s)",
+                     (int)provider_rc, provider == nullptr ? "null" : "non-null");
         return entry->status;
     }
     if (OH_ArkUI_AccessibilityProviderRegisterCallbackWithInstance(instance, provider,
@@ -6160,6 +6210,14 @@ napi_value AccessibilityStatus(napi_env env, napi_callback_info info) {
     (void)info;
     napi_value result = nullptr;
     napi_create_int32(env, g_a11y_status, &result);
+    return result;
+}
+
+// Detailed result of the last provider attach for the shell's accessibility self-check.
+napi_value AccessibilityDiagnostic(napi_env env, napi_callback_info info) {
+    (void)info;
+    napi_value result = nullptr;
+    napi_create_string_utf8(env, g_a11y_diagnostic.c_str(), NAPI_AUTO_LENGTH, &result);
     return result;
 }
 

@@ -6635,7 +6635,9 @@ struct Index {
         try {
           try {
             const context = this.hostContext();
-            const task: print.PrintTask = await print.print([path], context);
+            // print.print expects a sandbox URI (fileUri.getUriFromPath), not a raw path.
+            const printUri: string = fileUri.getUriFromPath(path);
+            const task: print.PrintTask = await print.print([printUri], context);
             task.on('fail', (): void => {
               this.logError('[maui] print task reported failure');
             });
@@ -7211,6 +7213,9 @@ struct Index {
       // runtime typeof check and simply omitted when the library has no such export.
       if (typeof host !== 'undefined' && typeof host.accessibilityNodeCount === 'function') {
         message += `\naccessibilityNodeCount: ${host.accessibilityNodeCount() as number}`;
+      }
+      if (typeof host !== 'undefined' && typeof host.accessibilityDiagnostic === 'function') {
+        message += `\nprovider: ${host.accessibilityDiagnostic() as string}`;
       }
     } catch {
       message += '\naccessibilityNodeCount: unavailable';

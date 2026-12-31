@@ -831,6 +831,27 @@ assert_contains "T18 the harmony branch patches its Index.ets copy" 'patch_harmo
 assert_contains "T18 the build gates the harmony ui abc record" 'check_harmony_overlay_abc "$OUT_FILE"' "$BUILD_SCRIPT"
 assert_contains "T18 the CI workflow requires the map overlay" "HARMONY_REQUIRE_MAP_OVERLAY: '1'" "$SELFTEST_DIR/../.github/workflows/harmony-flavor.yml"
 
+# ---- T19: lazy @kit import source contract ------------------------------------------
+section "T19 lazy @kit import contract"
+T19_TPL="$WORK/T19-templates"
+cp -R "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.0-preview.24/templates" "$T19_TPL"
+cp "$T19_TPL/ets/pages/Index.ets" "$WORK/T19-Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T19_TPL" > "$WORK/T19-ok.log" 2>&1
+assert_rc 0 $? "T19 the shipped templates pass --check-sources"
+assert_contains "T19 reports the checked templates" "shell source contract clean:" "$WORK/T19-ok.log"
+# Red control 1: a dynamic @kit import is rejected with the lazy-import guidance.
+printf "\nconst t19Broken = await import('@kit.NotificationKit');\n" >> "$T19_TPL/ets/pages/Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T19_TPL" > "$WORK/T19-dynamic.log" 2>&1 && _rc=0 || _rc=$?
+assert_rc 1 "$_rc" "T19 a dynamic @kit import is refused"
+assert_contains "T19 names the dynamic @kit import" "a dynamic @kit import (use import lazy)" "$WORK/T19-dynamic.log"
+# Red control 2: removing one lazy import marker is refused (no silent type-only/static fallback).
+cp "$WORK/T19-Index.ets" "$T19_TPL/ets/pages/Index.ets"
+sed "/import lazy { notificationManager }/d" "$WORK/T19-Index.ets" > "$T19_TPL/ets/pages/Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T19_TPL" > "$WORK/T19-missing.log" 2>&1 && _rc=0 || _rc=$?
+assert_rc 1 "$_rc" "T19 a missing lazy import line is refused"
+assert_contains "T19 names the lazy import contract failure" "the lazy @kit import contract is missing" "$WORK/T19-missing.log"
+assert_contains "T19 names the removed module" "notificationManager" "$WORK/T19-missing.log"
+
 # ---- summary -------------------------------------------------------------------------
 section "summary"
 log "checks: $CHECKS, failed: $FAILED"
