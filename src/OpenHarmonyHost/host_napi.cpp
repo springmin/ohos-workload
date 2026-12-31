@@ -242,6 +242,10 @@ struct HostSink {
     // the web/picker/vibration/text-input paths; the dispatch keeps that per sink.
     bool global_this = false;
     napi_threadsafe_function tsfn = nullptr;
+    // Reference to the shell callback for same-JS-thread synchronous calls (HostCallJs): the
+    // managed host callbacks (touch/text/lifecycle) run on the ArkTS/JS thread, where queueing
+    // a TSFN call and waiting for it would deadlock until the timeout. Deleted by HostSinkReset.
+    napi_ref callback_ref = nullptr;
     bool queue_full_logged = false;
     std::mutex lock;
     std::vector<SinkCall*> pending;
@@ -653,11 +657,17 @@ static void HostSinkDispatch(napi_env env, napi_value js_callback, void* context
 // executing there; aborting drops the pending items without calling the dispatch, hence the
 // explicit free. Every queued synchronous call is completed with napi_closing first, so a
 // waiting managed thread never has to wait out its timeout.
-static void HostSinkReset(HostSink& sink) {
+static void HostSinkReset(HostSink& sink, napi_env env) {
     std::lock_guard<std::mutex> guard(sink.lock);
     if (sink.tsfn != nullptr) {
         napi_release_threadsafe_function(sink.tsfn, napi_tsfn_abort);
         sink.tsfn = nullptr;
+    }
+    if (sink.callback_ref != nullptr) {
+        if (env != nullptr) {
+            napi_delete_reference(env, sink.callback_ref);
+        }
+        sink.callback_ref = nullptr;
     }
     for (SinkCall* call : sink.pending) {
         HostJsReplyComplete(call->reply, napi_closing, false, false, false, 0);
@@ -732,6 +742,36 @@ static napi_status HostCallJs(HostSink& sink, SinkCall* call, bool* bool_out, in
         return napi_invalid_arg;
     }
     call->result_kind = bool_out != nullptr ? HostJsResult::kBool : HostJsResult::kInt;
+    // Same-thread path: managed callbacks (touch, text, lifecycle, frame) run on the ArkTS/JS
+    // thread. Queueing a synchronous call back to that same JS thread through the TSFN would
+    // self-deadlock until kHostCallTimeoutMs, blocking input dispatch (THREAD_BLOCK_3S /
+    // APP_INPUT_BLOCK). Invoke the retained shell callback directly on this thread instead,
+    // filling a local reply synchronously through the ordinary HostSinkDispatch path.
+    if (HostIsJsThread()) {
+        napi_env env = g_host != nullptr ? g_host->env : nullptr;
+        napi_ref callback_ref = nullptr;
+        {
+            std::lock_guard<std::mutex> guard(sink.lock);
+            callback_ref = sink.callback_ref;
+        }
+        napi_value callback = nullptr;
+        if (env == nullptr || callback_ref == nullptr ||
+            napi_get_reference_value(env, callback_ref, &callback) != napi_ok || callback == nullptr) {
+            delete call;
+            return napi_generic_failure;
+        }
+        call->reply = std::make_shared<HostJsReply>();
+        std::shared_ptr<HostJsReply> reply = call->reply;
+        HostSinkDispatch(env, callback, &sink, call);
+        napi_status direct_status = reply->status;
+        if (bool_out != nullptr) {
+            *bool_out = reply->has_bool && reply->bool_value;
+        }
+        if (int_out != nullptr) {
+            *int_out = reply->has_int ? reply->int_value : 0;
+        }
+        return direct_status;
+    }
     bool posted = false;
     napi_status status = napi_generic_failure;
     std::shared_ptr<HostJsReply> reply;
@@ -831,12 +871,22 @@ static void HostSinkRegister(napi_env env, HostSink& sink, napi_value function) 
         OH_LOG_WARN(LOG_APP, "[openharmony-host] %{public}s: sink is not a function, ignored", sink.name);
         return;
     }
-    HostSinkReset(sink);
+    HostSinkReset(sink, env);
     napi_value resource_name = nullptr;
     napi_create_string_utf8(env, sink.name, NAPI_AUTO_LENGTH, &resource_name);
     if (resource_name == nullptr) {
         OH_LOG_WARN(LOG_APP, "[openharmony-host] %{public}s: could not name the callback queue", sink.name);
         return;
+    }
+    napi_ref callback_ref = nullptr;
+    napi_status ref_status = napi_create_reference(env, function, 1, &callback_ref);
+    if (ref_status != napi_ok || callback_ref == nullptr) {
+        if (callback_ref != nullptr) {
+            napi_delete_reference(env, callback_ref);
+        }
+        callback_ref = nullptr;
+        OH_LOG_WARN(LOG_APP, "[openharmony-host] %{public}s: could not retain the callback (%{public}d)",
+                    sink.name, (int)ref_status);
     }
     std::lock_guard<std::mutex> guard(sink.lock);
     napi_status status = napi_create_threadsafe_function(
@@ -844,9 +894,14 @@ static void HostSinkRegister(napi_env env, HostSink& sink, napi_value function) 
         HostSinkDispatch, &sink.tsfn);
     if (status != napi_ok) {
         sink.tsfn = nullptr;
+        if (callback_ref != nullptr) {
+            napi_delete_reference(env, callback_ref);
+            callback_ref = nullptr;
+        }
         OH_LOG_WARN(LOG_APP, "[openharmony-host] %{public}s: callback queue unavailable (%{public}d)",
                     sink.name, (int)status);
     } else {
+        sink.callback_ref = callback_ref;
         OH_LOG_INFO(LOG_APP, "[openharmony-host] %{public}s sink registered", sink.name);
     }
 }
@@ -967,9 +1022,9 @@ static void HostChildWebWindowReset(HostBinding* binding, const std::string& win
             }
         }
     }
-    HostSinkReset(sinks->command);
-    HostSinkReset(sinks->eval);
-    HostSinkReset(sinks->hybrid_result);
+    HostSinkReset(sinks->command, binding->env);
+    HostSinkReset(sinks->eval, binding->env);
+    HostSinkReset(sinks->hybrid_result, binding->env);
 }
 
 // Splits a window-tagged child payload ("<window>|<payload>", the rest after kChildWebMarker).
@@ -993,7 +1048,7 @@ static int HostSplitChildWindowTag(const char* rest, std::string* window_out,
 
 // Releases every threadsafe function a binding owns (and any queued call).
 static void HostResetAllSinks(HostBinding& binding) {
-    HostForEachSink(binding, [](HostSink& sink) { HostSinkReset(sink); });
+    HostForEachSink(binding, [&binding](HostSink& sink) { HostSinkReset(sink, binding.env); });
     std::vector<std::shared_ptr<ChildWebWindowSinks>> child_windows;
     {
         std::lock_guard<std::mutex> guard(binding.child_web_lock);
@@ -1004,9 +1059,9 @@ static void HostResetAllSinks(HostBinding& binding) {
         binding.child_web_index.clear();
     }
     for (const auto& sinks : child_windows) {
-        HostSinkReset(sinks->command);
-        HostSinkReset(sinks->eval);
-        HostSinkReset(sinks->hybrid_result);
+        HostSinkReset(sinks->command, binding.env);
+        HostSinkReset(sinks->eval, binding.env);
+        HostSinkReset(sinks->hybrid_result, binding.env);
     }
 }
 
