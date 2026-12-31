@@ -184,3 +184,7 @@ Exit conditions:
   framework stayed PureIL (pack 31.1 MB vs 39.9 MB overlay baseline), so in-tree R2R is not
   validated; keep RID graph mirrors/stock-crossgen2 and investigate runtime sfxproj R2R
   packaging first.
+- L7 fixes (`88c5e3bb51`/`3cec361c99`) + run `52863614749` succeeded: `sdk-artifact PASS`,
+  runtime pack 43,823,508 B vs 31.1 MB PureIL / 39.9 MB overlay baseline, aspnetcore R2R
+  132/132. Keep workload `ridgraph/` mirrors until API26/API22/container R2R header/startup/
+  perf validation passes and official 11.0.2 is revalidated.
