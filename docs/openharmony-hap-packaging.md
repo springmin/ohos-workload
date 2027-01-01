@@ -1517,9 +1517,12 @@ build-time bundle and fails with `Load Page Failed` after the bundle changes.
   templates in addition to preview.22/23/24 and 1.0.3. Historical `1.0.10` source/abc remain
   unchanged.
 - **Gates** (`--check-sources` / `--check-pack-abc`, both wired into the build):
-  - source contract: no `@ohos` module/dynamic import, no global `getContext()`, no
-    `decodeWithStream()`, no global `focusControl` in `templates/ets/**/*.ets`, and the three
-    packs' sources must be byte-identical (the fixture harness pins them too);
+  - source contract: no `@ohos` module/dynamic import, no literal dynamic `@kit` import
+    (optional kits must use `import lazy`, with the lazy lines pinned), no global
+    `getContext()`, no `decodeWithStream()`, no global `focusControl`, and the print URI
+    conversion (`fileUri.getUriFromPath` -> `print.print([printUri], context)`) is pinned in
+    `templates/ets/**/*.ets`; preview.22/23/24 and 1.0.3 must be byte-identical, while the
+    active 1.0.11 templates are checked individually (the fixture harness pins them too);
   - abc provenance: per variant the recorded size/sha256/abc version, the payload literals
     (`dotnet-payload`/`bundleCodeDir`/`payload-in-libs`/`dotnet.marker`) and the UI literals
     (`ohos_dotnet_surface`/`ohos_dotnet_input`/`__hwvInvokeDotNet`/`./map/MapOverlay`/
