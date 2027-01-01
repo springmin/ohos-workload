@@ -73,6 +73,19 @@ test guide, kit verification, probe runner and result collector.
   `scripts/build-maui-x64-workload-smoke.sh` (`<UseMaui>true</UseMaui>`, no
   `X64_MAUI_LIBS`). That pack contains no templates and is not published, tagged,
   CI-pinned or an official MAUI workload pack.
+- `webview/` (`x64hap-webview`): durable form of the V7 supplemental WebView
+  smoke probe. It uses the same MAUI host wiring and resources as
+  `maui-graphics`, first loads an inline `HtmlWebViewSource`
+  (`V7-HTML-OK` / `V7_offline_HtmlWebViewSource`), reads the DOM back with
+  `EvaluateJavaScriptAsync`, holds the offline document for ~20s for
+  screenshots, then switches to `UrlWebViewSource https://example.com/` and
+  reads title/href/body back. It writes
+  `X64_HAP_WEBVIEW_RESULT phase=offline-hold ...` and a final
+  `phase=done offline=ok https=ok done=True` line to
+  `x64hap-webview-result.txt` (plus `x64hap-webview-html-result.txt` for the
+  offline snapshot). **The HTTPS phase accesses the public network
+  (`https://example.com/`), so the kit keeps `webview` as a separate mode
+  outside the offline `all` run.**
 
 ## Build
 
@@ -100,6 +113,9 @@ X64_TZDATA_DIR=/path/to/tzdata/zoneinfo X64_LOCAL_FEED=.feed \
 # optional MAUI probe and HAP signing:
 X64_MAUI_LIBS=/path/to/maui-net12-openharmony23.0-libs X64_LOCAL_FEED=.feed \
   sh test/x64-probes/build-probes.sh --with-maui --sign
+# optional durable V7 WebView probe (also requires X64_MAUI_LIBS):
+X64_MAUI_LIBS=/path/to/maui-net12-openharmony23.0-libs X64_LOCAL_FEED=.feed \
+  sh test/x64-probes/build-probes.sh --with-webview --sign
 # optional x86_64 libmsquic.so for QUIC/HTTP3 in web-full:
 X64_MSQUIC_LIB=/path/to/x86_64/libmsquic.so X64_LOCAL_FEED=.feed \
   sh test/x64-probes/build-probes.sh
@@ -147,7 +163,8 @@ artifact id `17899081147` (100,573,795 B, zip sha256
 `6ae272b44c889c959c4e37c73006d7dd0baaf285e2942b55381a801cbb7dc788`).
 
 `scripts/selftest-x64-probes.sh` is the offline contract gate wired into
-`ohos-workload-selftest` (105 checks).
+`ohos-workload-selftest` (now 137 checks, including the durable V7 WebView
+probe source and kit mode).
 
 ## Runtime expectations
 
@@ -319,6 +336,14 @@ accommodations; see the runtime-ohos stage-2 plan):
   Capability not supported`, and `set window title failed: ... setWindowTitle
   Capability not supported`; these degrade to managed fallbacks without
   blocking window creation, draw, input, or accessibility.
+
+The V7 supplemental WebView smoke (`x64hap-webview` on the stock KaihongOS
+6.1.2.00 VMware VM: offline `V7-HTML-OK` / `V7_offline_HtmlWebViewSource`
+success, HTTPS `https://example.com/` title/href/DOM readback success,
+`offline=ok;https=ok`, fatal/crash/ANR markers 0) is now reproducible from the
+durable `webview/` source above; run it with the kit's separate `webview` mode
+(`sh run-x64-probes.sh webview`) because it uses the documented public-network
+exception.
 
 Runtime execution on the QEMU TCG guest is driven by the disposable
 vendor-service scripts described in the stage-2 plan; these probe sources and

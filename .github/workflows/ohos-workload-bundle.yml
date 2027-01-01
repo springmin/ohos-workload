@@ -63,6 +63,26 @@ on:
         description: sha256 pin for icu_x64_asset_url
         required: false
         default: 'f5dd2cbe5785511f94c431b88be0526905f8035c07691452128d56fbeab2de5b'
+      sdk_band:
+        description: Workload manifest band (12.0.100 for the x64 dev band)
+        required: false
+        default: '11.0.100'
+      x64_host_so_url:
+        description: Optional x86_64 libopenharmonyhost.so URL (required only for x64 manifests)
+        required: false
+        default: ''
+      x64_host_so_sha256:
+        description: sha256 pin for x64_host_so_url
+        required: false
+        default: ''
+      x64_runtime_nupkg_url:
+        description: Optional x86_64 Microsoft.NETCore.App.Runtime nupkg URL (required only for x64 manifests)
+        required: false
+        default: ''
+      x64_runtime_nupkg_sha256:
+        description: sha256 pin for x64_runtime_nupkg_url
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -77,8 +97,35 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Materialize x64 host/runtime inputs
+        if: ${{ inputs.x64_host_so_url != '' || inputs.x64_runtime_nupkg_url != '' }}
+        env:
+          X64_HOST_URL: ${{ inputs.x64_host_so_url }}
+          X64_HOST_SHA256: ${{ inputs.x64_host_so_sha256 }}
+          X64_NUPKG_URL: ${{ inputs.x64_runtime_nupkg_url }}
+          X64_NUPKG_SHA256: ${{ inputs.x64_runtime_nupkg_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/x64-inputs"
+          if [ -n "$X64_HOST_URL" ]; then
+            out="$RUNNER_TEMP/x64-inputs/libopenharmonyhost.so"
+            curl -fsSL --retry 3 --connect-timeout 20 -o "$out" "$X64_HOST_URL"
+            [ -n "$X64_HOST_SHA256" ] || { echo "::error::x64_host_so_sha256 is required with x64_host_so_url"; exit 1; }
+            echo "$X64_HOST_SHA256  $out" | sha256sum -c -
+            echo "X64_HOST_SO=$out" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$X64_NUPKG_URL" ]; then
+            out="$RUNNER_TEMP/x64-inputs/$(basename "${X64_NUPKG_URL%%\?*}")"
+            curl -fsSL --retry 3 --connect-timeout 20 -o "$out" "$X64_NUPKG_URL"
+            [ -n "$X64_NUPKG_SHA256" ] || { echo "::error::x64_runtime_nupkg_sha256 is required with x64_runtime_nupkg_url"; exit 1; }
+            echo "$X64_NUPKG_SHA256  $out" | sha256sum -c -
+            echo "RUNTIME_X64_NUPKG=$out" >> "$GITHUB_ENV"
+            echo "RUNTIME_X64_NUPKG_SHA256=$X64_NUPKG_SHA256" >> "$GITHUB_ENV"
+          fi
+
       - name: Prepare versioned packs
         env:
+          SDK_BAND: ${{ inputs.sdk_band }}
           NEW_WORKLOAD_VERSION: ${{ inputs.workload_version }}
           NEW_SDK_PACK: ${{ inputs.sdk_pack_version }}
           OLD_SDK_PACK: ${{ inputs.old_sdk_pack }}
@@ -121,10 +168,37 @@ jobs:
           tar -xzf "$icu_x64_tar" -C "$icu_x64_dir"
           ICU_ASSET_ROOT="$icu_dir" ICU_X64_ASSET_ROOT="$icu_x64_dir" ICU_REQUIRE_X64=1 sh scripts/sync-icu-assets.sh
 
+      - name: Fetch offline ASP.NET Core Internal.Assets package (x64 manifests)
+        env:
+          SDK_BAND: ${{ inputs.sdk_band }}
+        run: |
+          set -euo pipefail
+          manifest="manifests/$SDK_BAND/microsoft.net.sdk.openharmony/WorkloadManifest.json"
+          if python3 - "$manifest" <<'PY'
+          import json, sys
+          packs = json.load(open(sys.argv[1], encoding='utf-8')).get('packs', {})
+          sys.exit(0 if 'Microsoft.AspNetCore.App.Runtime.openharmony-x64' in packs else 1)
+          PY
+          then
+            sh scripts/fetch-aspnetcore-internal-assets.sh
+          else
+            echo "x64 ASP.NET Core runtime pack not in manifest; skipping Internal.Assets"
+          fi
+
       - name: Build the workload bundle
         env:
+          SDK_BAND: ${{ inputs.sdk_band }}
           ICU_REQUIRE_X64: '1'
         run: sh scripts/pack-workload-bundle.sh dist
+
+      - name: Verify x64 workload bundle payload
+        env:
+          REQUIRE_X64: ${{ inputs.x64_runtime_nupkg_url != '' && '1' || '' }}
+        run: |
+          set -euo pipefail
+          args=""
+          [ -z "$REQUIRE_X64" ] || args="--require-x64"
+          sh scripts/verify-x64-workload-bundle.sh $args dist/openharmony-workload-*.tar.gz
 
       - name: Write checksums
         run: |

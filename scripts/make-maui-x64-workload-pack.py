@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -26,6 +27,26 @@ from pathlib import Path
 def die(message: str) -> None:
     print(f"make-maui-x64-workload-pack: {message}", file=sys.stderr)
     raise SystemExit(1)
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def zip_timestamp() -> tuple[int, int, int, int, int, int]:
+    raw = os.environ.get("SOURCE_DATE_EPOCH")
+    if raw:
+        try:
+            t = time.gmtime(int(raw))
+            if t.tm_year >= 1980:
+                return (t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec)
+        except (ValueError, OverflowError):
+            pass
+    return (2020, 1, 1, 0, 0, 0)
 
 
 HERE = Path(__file__).resolve().parent
@@ -46,12 +67,14 @@ ARTIFACTS = MAUI / "artifacts" / "bin"
 BUILDTASKS = MAUI / ".buildtasks"
 FEED = OUT / "feed"
 MANIFEST = OUT / "manifests" / "microsoft.net.sdk.maui"
+BASE_TEMPLATES: dict[str, tuple[str, str]] = {}
 
 
 def official_files(pkg: str) -> dict[str, bytes]:
     path = NUGET / pkg.lower() / BASE_VERSION / f"{pkg.lower()}.{BASE_VERSION}.nupkg"
     if not path.is_file():
         die(f"missing cached official package template: {path}")
+    BASE_TEMPLATES[pkg] = (BASE_VERSION, sha256_file(path))
     with zipfile.ZipFile(path) as z:
         return {
             n: z.read(n)
@@ -102,9 +125,13 @@ def write_nupkg(pkg_id: str, files: dict[str, bytes], nuspec: str) -> None:
     files["_rels/.rels"] = rels(f"{pkg_id}.nuspec")
     files[f"{pkg_id}.nuspec"] = nuspec.encode()
     out = FEED / f"{pkg_id}.{VERSION}.nupkg"
+    ts = zip_timestamp()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for name in sorted(files):
-            z.writestr(name, files[name])
+            info = zipfile.ZipInfo(name, date_time=ts)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = (0o644 & 0xFFFF) << 16
+            z.writestr(info, files[name])
     print(f"  packed {pkg_id} {VERSION} -> {out} ({out.stat().st_size} B)")
 
 
@@ -187,6 +214,7 @@ def build_library_pack(pkg_id: str, groups: list[tuple[str, list[tuple[str, str,
 
 
 def main() -> None:
+    BASE_TEMPLATES.clear()
     if not ARTIFACTS.is_dir():
         die(f"missing MAUI artifacts directory: {ARTIFACTS} (build the net12.0-openharmony23.0 slice first; set MAUI_ROOT)")
     if not (MAUI / "src/Workload/Microsoft.Maui.Sdk/Sdk").is_dir():
@@ -479,7 +507,9 @@ target SDK.
 
 Regenerate the slice artifacts and `.buildtasks` first with
 `ohos-workload/scripts/build-maui-x64-slice.sh`; input commit and hashes are
-recorded in `SOURCE.txt`.
+recorded in `SOURCE.txt`. `SHA256SUMS` covers this bundle's generated files,
+and the feed nupkgs use fixed ZIP timestamps so repeated runs from identical
+inputs produce identical package hashes.
 
 Packages: Microsoft.Maui.Sdk, Microsoft.Maui.Core, Microsoft.Maui.Controls,
 Controls.Core, Controls.Xaml, Controls.Build.Tasks, Essentials, Graphics,
@@ -491,13 +521,6 @@ Install:
     ./install-maui-x64-workload.sh --dotnet <sdk>/dotnet .
 """
     )
-
-    def sha256_file(path: Path) -> str:
-        h = hashlib.sha256()
-        with path.open("rb") as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(chunk)
-        return h.hexdigest()
 
     def git_value(*args: str) -> str:
         try:
@@ -550,9 +573,24 @@ Install:
         source_lines.append(
             f"feed/{nupkg.name} size={nupkg.stat().st_size} sha256={sha256_file(nupkg)}"
         )
+    source_lines.append("")
+    source_lines.append("# official base package templates")
+    for pkg in sorted(BASE_TEMPLATES):
+        ver, digest = BASE_TEMPLATES[pkg]
+        source_lines.append(f"{pkg} {ver} sha256={digest}")
+    source_lines.append("generator=scripts/make-maui-x64-workload-pack.py")
     (OUT / "SOURCE.txt").write_text("\n".join(source_lines) + "\n")
+
+    checksums = []
+    for path in sorted(OUT.rglob("*")):
+        if path.is_file() and path.name != "SHA256SUMS":
+            rel = path.relative_to(OUT).as_posix()
+            checksums.append(f"{sha256_file(path)}  {rel}")
+    (OUT / "SHA256SUMS").write_text("\n".join(checksums) + "\n")
+
     print(f"manifest: {MANIFEST}/WorkloadManifest.json")
     print(f"source:   {OUT}/SOURCE.txt")
+    print(f"checksums: {OUT}/SHA256SUMS")
     print("done")
 
 

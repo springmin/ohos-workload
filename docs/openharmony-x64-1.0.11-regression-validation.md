@@ -132,6 +132,9 @@ sh test/x64-probes/build-probes.sh --sign
   后取得 `x64hap-maui` HAP）。MAUI 探针是验证新 UI abc 绘制/输入/a11y/子窗口 guard 的
   必选项；若构建机确实没有 MAUI 库，请明确记录该项未执行，不要用旧 2026-12-28 kit 的
   `x64hap-maui.hap` 冒充新 shell 结果。
+- V7 WebView 补充探针：同一 `X64_MAUI_LIBS` 下增加 `--with-webview` 构建
+  `x64hap-webview.hap`；目标机用 `sh run-x64-probes.sh webview` 运行（离线
+  `HtmlWebViewSource` 后访问 `https://example.com/`，单独记录，不并入离线 `all`）。
 - 构建完成后核对新 HAP 内嵌信息（每个 HAP 都应一致）：
   ```sh
   unzip -p dist/x64-probes-1.0.11/x64hap-webfull.hap libs/x86_64/libopenharmonyhost.so | sha256sum
@@ -179,12 +182,13 @@ sh test/x64-probes/build-probes.sh --sign
 | V4 | 新 host a11y 策略 | 记录 `accessibilityStatus` 与 provider 诊断：若 API 23 镜像导出 provider 且 attach 成功应为 status 1/provider attached；若 API 23 缺符号/拒绝则为 status 4 + 明确 `provider API unavailable/refused`（fail-closed，不得崩溃/不得影响 WebView）；同时 `webfull` 正常证明未引入新故障 |
 | V5 | 子窗口 guard | 约 300 s 后 `OpenWindow` 不崩溃；已知 KaihongOS 6.1 x86 镜像预期 `subwindow:Failed:...code=801`（`createSubWindowWithOptions` 返回 undefined、`window.findWindow` 失败）；如当前镜像已支持则如实记录成功行为 |
 | V6 | 采集/长稳 | 无本应用 `APP_FREEZE`/`CppCrash`/`JsError`/`THREAD_BLOCK`/`LIFECYCLE_TIMEOUT`；10 分钟运行稳定；`snapshot_display`/`uitest dumpLayout`/`screenCap` 基线如实记录；结果包可回传 |
-| V7 | 离线/联网 WebView 冒烟（可选补充） | 若有新 x64 kit probe，可在 x64 上确认离线 `HtmlWebViewSource` 与 HTTPS WebView 正常；本项不属于现有 `test/x64-probes` 的必跑探针，未执行时明确标注 |
+| V7 | 离线/联网 WebView 冒烟（可选补充） | 可在 x64 上确认离线 `HtmlWebViewSource` 与 HTTPS WebView 正常；**2027-01-01 起已有 durable 探针** `test/x64-probes/webview/`（`build-probes.sh --with-webview`，kit `webview` 模式，HTTPS 阶段访问 `https://example.com/` 属公网例外，不纳入离线 `all`）；未执行时明确标注 |
 
 ### 4.2 结果回传格式
 
 回传 `collect-x64-results.sh` 生成的 `x64-kit-results-<timestamp>.tar.gz`（内含
 `env.txt`、`tlsdiag-result.txt`、`webfull-run1/2-result.txt`、`maui-result-*.txt`、
+`webview-offline-result.txt`/`webview-final-result.txt`（执行 V7 时）、
 `*-status.txt`、`capture/`、失败日志等），并在记录中填写：
 
 - 测试机信息、KaihongOS 镜像版本/SHA256、内核/API/型号；
@@ -266,5 +270,8 @@ sh test/x64-probes/build-probes.sh --sign
 - hilog 中平台 `Ace SegmentButton getAccessibilityDescription` 的已有 `TypeError` 噪声在
   tlsdiag/webfull/maui/v7 启动时均出现，与 V5 子窗口 guard 无关；guard 本身为受控
   `code=801` 无异常。
+- V7 当时为自建补充探针；2027-01-01 已将源码/构建/kit 模式固化到
+  `test/x64-probes/webview/`（`--with-webview` / kit `webview`），并用离线契约测试与
+  bundle/API 契约测试固定（见 `docs/openharmony-x64-support-matrix.md`）。
 - 范围仍为 bounded x64 feasibility 回归，不构成 x64 发布/GA 声明；官方 11.0.2 packs 仍按
   计划等待（预计 2027-01-12），冻结分支与已发布资产未改动。

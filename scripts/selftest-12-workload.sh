@@ -219,6 +219,17 @@ check('#nullable enable' in initializer and 'CA2255' in initializer,
 build_contracts = (sdk_root / 'targets' / 'OpenHarmony.BuildContracts.targets').read_text(encoding='utf-8')
 check('Microsoft.NET.ILLink.targets' in build_contracts and 'Exists(' in build_contracts,
       'T3 BuildContracts gates the local ILLink fallback warning on the targets file existing')
+minapi = (sdk_root / 'targets' / 'OpenHarmony.MinApi.targets').read_text(encoding='utf-8')
+check('_OpenHarmonyX64Requested' in minapi
+      and "'$(RuntimeIdentifier)' == 'openharmony-x64'" in minapi
+      and "Contains('openharmony-x64')" in minapi
+      and "'$(OpenHarmonyAbi)' == 'x86_64'" in minapi
+      and 'requires API 23 or later' in minapi
+      and "$(_OpenHarmonyTargetPlatformApiLevel) &lt; 23" in minapi,
+      'T3 MinApi.targets fails closed for x64 (RID/ABI) targets below API 23')
+icu_targets = (sdk_root / 'targets' / 'OpenHarmony.Icu.targets').read_text(encoding='utf-8')
+check('OpenHarmony x86_64 requires API 23+' in icu_targets,
+      'T3 Icu.targets retains the x64 API 23+ ICU asset-band guard')
 
 # T4 BundledVersions + TestHost metadata.
 bundled = (sdk_root / 'targets' / 'OpenHarmony.BundledVersions.targets').read_text(encoding='utf-8')
@@ -290,11 +301,27 @@ check('refusing to pack incomplete openharmony-x64 payload' in packer_local
       'T5 pack-local-workload fails closed on incomplete x64 payloads')
 fetch = w / 'scripts' / 'fetch-x64-workload-assets.sh'
 fetch_text = fetch.read_text(encoding='utf-8') if fetch.is_file() else ''
-check('ci-x64-workload-assets/ohos-x64-workload-assets-1.tar.gz' in fetch_text
-      and '317f33c464a629a3986a4ac332a496794277b228ba0ebcdee425058da3a6c503' in fetch_text
-      and '09ec86391c0207acf80445a22c116a29dbabe3f715cf431ddfc765d209d25bd0' in fetch_text
-      and '15dec18e79048858c1d0e6f65185b012a848b846ae931ab754caaabb8c8e523d' in fetch_text,
-      'T5 fetch-x64-workload-assets pins the published x64 host/BCL asset and payload hashes')
+asset_pack = w / 'scripts' / 'pack-x64-workload-assets.sh'
+asset_pack_text = asset_pack.read_text(encoding='utf-8') if asset_pack.is_file() else ''
+check('ci-x64-workload-assets-2/ohos-x64-workload-assets-2.tar.gz' in fetch_text
+      and '60fbd610a33281efcfed47fee6069bb94f5688befcfa12019021a9b5d5578990' in fetch_text
+      and '466297ea2383c90c8bef884d6fa8129a767a965dc231cd7f3df2d3f924e56077' in fetch_text
+      and '2d1871424168b0c703f84472dc1ceebf69e72b2f7a88c67fb34b027424a19af0' in fetch_text
+      and 'OPENHARMONY_X64_WORKLOAD_ASSET_URL' in fetch_text
+      and 'OPENHARMONY_X64_HOST_SO' in fetch_text,
+      'T5 fetch-x64-workload-assets pins asset set 2 (synced host + HTTP/3-fixed BCL) with local overrides')
+check('TARBALL_SHA256' in asset_pack_text and 'TrySendUsingHttp3Async' in asset_pack_text
+      and 'OpenSSL 3.5.10' in asset_pack_text and '.codesign' in asset_pack_text,
+      'T5 pack-x64-workload-assets validates inputs and emits a deterministic asset tarball')
+verify_bundle = w / 'scripts' / 'verify-x64-workload-bundle.sh'
+check(verify_bundle.is_file() and 'X64_BUNDLE_OK' in verify_bundle.read_text(encoding='utf-8'),
+      'T5 verify-x64-workload-bundle validates complete x64 bundles / skips arm64-only ones')
+check('X64_HOST_SO' in prepare and 'X64_HOST_SHA256' in prepare,
+      'T5 prepare-packs stages/verifies the x64 native host on a clean checkout')
+bundle_wf = (w / '.github' / 'workflows' / 'ohos-workload-bundle.yml').read_text(encoding='utf-8')
+check('x64_runtime_nupkg_url' in bundle_wf and 'x64_host_so_url' in bundle_wf
+      and 'sdk_band' in bundle_wf and 'verify-x64-workload-bundle.sh' in bundle_wf,
+      'T5 bundle workflow accepts clean-checkout x64 inputs and verifies x64 payloads')
 assets_fetch = w / 'scripts' / 'fetch-aspnetcore-internal-assets.sh'
 assets_text = assets_fetch.read_text(encoding='utf-8') if assets_fetch.is_file() else ''
 check('12.0.0-alpha.1.26624.101' in assets_text

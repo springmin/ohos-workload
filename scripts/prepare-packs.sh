@@ -245,6 +245,29 @@ if [ -n "$X64_RT_VER" ]; then
 </FileList>
 XML
   echo "   placed x86_64 OpenHarmony.Runtime.26.0 managed assemblies into $X64_RT"
+
+  # The x86_64 native host is git-ignored. Seed it from X64_HOST_SO on a clean
+  # checkout (with optional X64_HOST_SHA256 verification) and fail closed if both
+  # the pack and the override are absent instead of emitting an incomplete bundle.
+  HOST_X64="$W/packs/Microsoft.OpenHarmony.Sdk/$VER/hosts/x86_64/libopenharmonyhost.so"
+  if [ -n "${X64_HOST_SO:-}" ]; then
+    [ -f "$X64_HOST_SO" ] || { echo "X64_HOST_SO not found: $X64_HOST_SO" >&2; exit 1; }
+    if [ -n "${X64_HOST_SHA256:-}" ]; then
+      _host_got="$(digest_artifact "$X64_HOST_SO")"
+      [ "$_host_got" = "$X64_HOST_SHA256" ] || {
+        echo "sha256 mismatch for $X64_HOST_SO: expected $X64_HOST_SHA256, got $_host_got" >&2
+        exit 1
+      }
+    fi
+    mkdir -p "$(dirname "$HOST_X64")"
+    cp -f "$X64_HOST_SO" "$HOST_X64"
+    echo "   staged x86_64 host from $X64_HOST_SO"
+  fi
+  [ -f "$HOST_X64" ] || {
+    echo "missing x86_64 native host: $HOST_X64" >&2
+    echo "  set X64_HOST_SO=/path/to/hosts/x86_64/libopenharmonyhost.so (or run scripts/fetch-x64-workload-assets.sh / scripts/build-host.sh --arch x64 --version $VER)" >&2
+    exit 1
+  }
 fi
 
 echo "== 1d/2 packaging task assembly =="

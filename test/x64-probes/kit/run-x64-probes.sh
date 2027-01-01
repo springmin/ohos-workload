@@ -2,7 +2,9 @@
 # Drives the OpenHarmony x64 / KaihongOS 6.1 feasibility probes inside the guest.
 # Run from the extracted kit on a root/developer shell (bm/aa are in /system/bin):
 #   sh run-x64-probes.sh all
-# Individual modes: env baseline tls webfull maui maui-collect capture
+# Individual modes: env baseline tls webfull maui maui-collect capture webview
+# NOTE: the webview mode accesses https://example.com/ (public network smoke, V7)
+# and is intentionally not part of "all" so the main suite stays offline.
 set -u
 export PATH=/system/bin:/vendor/bin:/bin:$PATH
 KIT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -74,7 +76,8 @@ remove_results() { # <name>
     done
 }
 cleanup_known_results() {
-    for _n in x64hap-result.txt x64hap-tlsdiag-result.txt x64hap-webfull-result.txt x64hap-maui-result.txt; do
+    for _n in x64hap-result.txt x64hap-tlsdiag-result.txt x64hap-webfull-result.txt x64hap-maui-result.txt \
+              x64hap-webview-result.txt x64hap-webview-html-result.txt; do
         remove_results "$_n"
     done
 }
@@ -161,6 +164,18 @@ do_maui_collect() {
     copy_app_sidecars maui
     log "MAUI result snapshot saved; copy the whole results directory back to the test owner."
 }
+do_webview() {
+    install_hap x64hap-webview.hap webview
+    start_app webview
+    wait_result_contains x64hap-webview-result.txt "offline=ok" 180 "$OUT/webview-offline-result.txt" || true
+    collect_path x64hap-webview-html-result.txt "$OUT/webview-html-result.txt" || true
+    copy_app_sidecars webview
+    # The probe holds the offline document for ~20s for screenshots, then loads
+    # https://example.com/ (V7 network smoke). Wait for the final phase.
+    wait_result_contains x64hap-webview-result.txt "done=True" 180 "$OUT/webview-final-result.txt" || true
+    copy_app_sidecars webview
+    log "webview probe finished (offline + HTTPS example.com public-network smoke)"
+}
 do_capture() {
     mkdir -p "$OUT/capture"
     log "snapshot_display attempt"
@@ -183,6 +198,7 @@ main() {
         webfull) need_cmds; do_webfull ;;
         maui) need_cmds; do_maui ;;
         maui-collect) do_maui_collect ;;
+        webview) need_cmds; do_webview ;;
         capture) do_capture ;;
         all)
             need_cmds
@@ -192,10 +208,10 @@ main() {
             do_webfull
             do_maui
             do_capture
-            log "ALL requested steps finished. Interact with MAUI, wait for the 6-minute subwindow marker, then run maui-collect."
+            log "ALL requested steps finished. Interact with MAUI, wait for the 6-minute subwindow marker, then run maui-collect. Run the separate 'webview' mode explicitly for the public-network V7 smoke (https://example.com/)."
             ;;
         *)
-            echo "usage: sh $0 {all|env|baseline|tls|webfull|maui|maui-collect|capture}" >&2
+            echo "usage: sh $0 {all|env|baseline|tls|webfull|maui|maui-collect|webview|capture}" >&2
             exit 2 ;;
     esac
     log "done: $OUT"

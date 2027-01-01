@@ -4,7 +4,7 @@
 # build half; the resulting unsigned (or signed) HAPs can be installed on a
 # KaihongOS 6.1 x86 / OpenHarmony x64 target for the runtime probes.
 #
-# Usage: test/x64-probes/build-probes.sh [--with-maui] [--sign]
+# Usage: test/x64-probes/build-probes.sh [--with-maui] [--with-webview] [--sign]
 # Env:
 #   X64_DOTNET         dotnet muxer (default: dotnet on PATH)
 #   OpenHarmonySdkRoot / OHOS_SDK_ROOT  OpenHarmony SDK root (native tools)
@@ -15,7 +15,7 @@
 #   X64_TZDATA_DIR     optional tzdata zoneinfo directory to bundle into tls-diag
 #   X64_MSQUIC_LIB     optional x86_64 OHOS libmsquic.so to bundle into web-full (QUIC/HTTP3)
 #   X64_ARKTS_SHELL_ABC optional UI shell modules.abc override (default active Sdk pack shell)
-#   X64_MAUI_LIBS      net12.0-openharmony23.0 MAUI slice assemblies dir (--with-maui)
+#   X64_MAUI_LIBS      net12.0-openharmony23.0 MAUI slice assemblies dir (--with-maui/--with-webview)
 #   X64_HAP_SIGN       with --sign: optional explicit sign (default unsigned)
 set -e
 W="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -27,12 +27,14 @@ SDK_PACK_VERSION="${OPENHARMONY_SDK_PACK_VERSION:-1.0.10}"
 TFM="net12.0-openharmony23.0"
 RID="openharmony-x64"
 WITH_MAUI=0
+WITH_WEBVIEW=0
 SIGN=0
 for arg in "$@"; do
     case "$arg" in
         --with-maui) WITH_MAUI=1 ;;
+        --with-webview) WITH_WEBVIEW=1 ;;
         --sign) SIGN=1 ;;
-        -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "build-probes: unknown argument $arg" >&2; exit 2 ;;
     esac
 done
@@ -117,6 +119,11 @@ build_probe tls-diag "$W/test/x64-probes/tls-diag" x64hap-tlsdiag \
 if [ "$WITH_MAUI" = 1 ] || [ -n "${X64_MAUI_LIBS:-}" ]; then
     [ -n "${X64_MAUI_LIBS:-}" ] || { echo "build-probes: --with-maui needs X64_MAUI_LIBS" >&2; exit 1; }
     build_probe maui-graphics "$W/test/x64-probes/maui-graphics" x64hap-maui \
+        -p:MauiLibsDir="$X64_MAUI_LIBS"
+fi
+if [ "$WITH_WEBVIEW" = 1 ]; then
+    [ -n "${X64_MAUI_LIBS:-}" ] || { echo "build-probes: --with-webview needs X64_MAUI_LIBS" >&2; exit 1; }
+    build_probe webview "$W/test/x64-probes/webview" x64hap-webview \
         -p:MauiLibsDir="$X64_MAUI_LIBS"
 fi
 echo "==> x64 probe build complete: $OUT"
