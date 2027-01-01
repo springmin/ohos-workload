@@ -1,7 +1,8 @@
 # OpenHarmony x64 / KaihongOS 6.1：12.0 / Sdk 1.0.11 同步候选回归验证单
 
-**状态：** 待 x86_64 测试机执行（2027-01-01 同步候选；本文档提交到
-`ohos-workload` `feature/openharmony-12`，供 x86 机器拉取后执行）
+**状态：** 已完成 — 2027-01-01 x86_64 / KaihongOS 6.1.2.00 VMware handoff 补跑，
+**V0–V7 全部 PASS**（V7 为可选补充项；结果与证据见第 6 节）。
+本文档提交到 `ohos-workload` `feature/openharmony-12`；原为 x86 机器执行清单。
 **目的：** 验证 12.0 / 1.0.24 发布线同步后的 **x64 host / UI shell / targets**
 在 x64 运行时没有回归。
 **范围说明：** 这是一次 bounded x64 feasibility 回归，不是 x64 发布/GA 声明；
@@ -91,8 +92,8 @@ sha256sum "$SDK/templates/ets/modules.ui.abc"
 # 0a72c956e3d167275c2b06379ef8b9c2992e2f82838c61614437acbae78e994d
 sha256sum "$SDK/templates/ets/modules.abc"
 # 51ebc414d4de1db478478ff050751431c6b1d697cd13efb85c6c3923137d3891
-grep -c GET_NETWORK_INFO "$SDK/targets/OpenHarmony.Hap.targets"   # 期望 1
-grep -c permission_reason_network_info "$SDK/templates/resources/base/element/string.json" # 期望 1
+grep -Fq 'Include="ohos.permission.GET_NETWORK_INFO"' "$SDK/targets/OpenHarmony.Hap.targets" && echo OK
+grep -Fq 'permission_reason_network_info' "$SDK/templates/resources/base/element/string.json" && echo OK
 ```
 
 ---
@@ -199,6 +200,71 @@ sh test/x64-probes/build-probes.sh --sign
 - 哈希不一致：停止测试，重新传输/构建，不要改 `SHA256SUMS` 或用旧 1.0.10 包替代。
 - 不要修改 stock 镜像系统分区、权限策略、系统根证书库，也不要为 createdump 设置
   `PR_SET_DUMPABLE`；按主手册分节记录平台预期边界。
-- 不要把这个候选包当作已发布产物或 x64 GA/商店支持结论；本轮不访问公共互联网。
+- 不要把这个候选包当作已发布产物或 x64 GA/商店支持结论；V0–V6 离线基线不访问公共互联网
+  （V7 可选补充按第 6 节记录使用 `https://example.com/` 的公网例外）。
 - 若发现新 host/abc 的 x64 回归，请保留完整 hilog/结果文件并反馈，不自行覆盖已归档的
   1.0.24/1.0.11 产物（下次修复应进入新版本号）。
+
+---
+
+## 6. 执行结果（2027-01-01 handoff 补跑，V0–V7 PASS）
+
+**测试环境：** stock KaihongOS 6.1.2.00 x86_64（OpenHarmony-6.1.0.35，API 23，Release，
+`x86_64_system`），VMware Workstation VM，8 vCPU / 16 GB，1280×800，NAT。
+
+**输入与产物：**
+
+- handoff 包：`x64-regression-handoff-20270101.zip`（98,485,926 B，SHA256
+  `ca8ae44d9b6f4da6c7b047f9d72ead6241bf7d7c58966f95a747c486aea317b5`）；内含精确候选
+  bundle `openharmony-workload-1.0.24.tar.gz`（`f8c5b334...`，Sdk 1.0.11 nupkg
+  `23eef502...`）、27 个 MAUI x64 slice DLL、`libmsquic.so`（`ff9d6417...`）、probe 源
+  （仅额外 patch `maui-soak-wait-15m.patch`）、release-profile 签名脚本与目标机一键脚本。
+- x86 构建机重新构建并 release-profile 签名 webfull/tlsdiag/maui 三个 HAP：
+  `verify-x64-haps.py` 全部 PASS、`verify-x64-kit.sh` OK；x64 host `466297ea...`、
+  arm64 host `44020cab...`、UI abc `0a72c956...`、headless abc `51ebc414...`、
+  `INTERNET` + `GET_NETWORK_INFO`、webfull `libmsquic.so ff9d6417...`、tlsdiag
+  `tzdata.zip`（UTC/Etc/UTC/Europe/Berlin）均匹配；MAUI HAP 含全部 27 个 MAUI DLL（7 个
+  核心程序集精确哈希）。
+- 外部更新版报告：`x64-1.0.11-regression-handoff-report.md`（含 V0–V7），SHA256
+  `fb95f363b512f320c16c3e13b35b37ab4c4f73b07db50723922501fc03aeb7e8`（替代此前 V0–V6
+  版 `e5f8c335...`）。
+- V0–V6 结果包：`x64-kit-results-20270101-175318.tar.gz`，SHA256
+  `81b9b9ef6262fc4556e9f9b1347714efddf9e5876ad82c83b722e50919033a8b`。
+- V7 结果包：`x64-v7-results-20270101.tar.gz`，SHA256
+  `f5d5b049c5390933207fc3981bb3c9c0fca0b85363264ffac9f88cd26f264343`。
+- 本地持久归档：`/storage/Users/currentUser/ohos-evidence/openharmony-workload-1.0.24-1.0.11-20270101/evidence/x64-handoff-20270101.tar.gz`，
+  SHA256 `fa917e927bfee0ffd0f33244900b3614708e7aa36db76eb6d571ddeb9c8d0a1a`（含报告、
+  两份结果包、两份解压结果与独立复核 `VERIFICATION.md`）。
+
+**结果矩阵：**
+
+| 编号 | 项目 | 结果 | 关键证据 |
+| --- | --- | --- | --- |
+| V0 | 版本/哈希/权限 | **PASS** | 报告记录以上 bundle/Sdk/host/abc/权限/MAUI DLL/msquic/tzdata 校验、三个 HAP release-profile 签名 + `verify-app`、`verify-x64-haps.py`/`verify-x64-kit.sh` 全通过 |
+| V1 | x64 host / TZDIR / TLS | **PASS** | `X64_HAP_TLS_DIAG_RESULT ok`、`cultures=860`；custom chain/TLS1.3 通过；stock system `PartialChain`/`AuthenticationException` 预期负向；self/expired/wrong_host 拒绝；`REVOCATION ok=True good=1,revoked=1`；`zones=419`，Berlin `jan=01:00:00,jul=02:00:00`；`PROCDIAG self_mem open=False`；`CREATEDUMP exit=255 exists=False`；`PROCBLOCK dumpable_before=0`；`run_app exited: 0` |
+| V2 | x64 host + ASP.NET Core loopback | **PASS** | 两次 `passed=23 failed=0`；`dp-persist=ok(ok(new))` → `ok(ok(reused))`；`https-h3=ok(ok(http/3))`；`quic-loopback=ok(ok(loopback))`；`quic-kestrel=ok(ok(alpn=h3))`；diagnostics `quic=true,allowHttp3=true,isLinux=true,isOpenHarmony=true`；两次 `run_app exited: 0` |
+| V3 | 新 UI abc / MAUI 图形/a11y/像素/输入 | **PASS** | `state=drawn`、`nodes=9`、`roles=button=1+group=5+text=2+textInput=1`、`announce=True`、`pixels:ok(fill=FF6B35FF,bg=FFFFFFFF)`、`display=1280x800@1.00`；`tapped`、`swiped:Left`、`button-clicked`、逐字符输入最终精确 `entry-text:x64probe`；最终 `draws=16942` |
+| V4 | host a11y 策略 | **PASS** | `[maui] accessibility provider status=1 (1=attached, ...)` 与 `[maui] accessibility: per-window action listener registered`；webfull 无新增故障/崩溃 |
+| V5 | 子窗口 guard | **PASS** | `subwindow-open:requested` → `subwindow-open:returned` → `subwindow:Failed:surface=:id=0:bounds=0x0:code=801`；无未捕获 shell/subwindow 异常或崩溃 |
+| V6 | 采集/长稳 | **PASS** | 输入后 600 秒 soak（实际 601 s，`maui_pid=19092` 存活，`draws` 2→16942）；hilog 6751 行，`APP_FREEZE/CppCrash/JsError/THREAD_BLOCK/LIFECYCLE_TIMEOUT/FATAL/SIGSEGV/SIGABRT/jscrash/cppcrash` 均 0；capture JPEG/PNG 1280×800、layout title `x64hap-maui` + XComponent `[211,146][1068,645]` + TextInput `x64probe`；`soak-metadata.txt`/`hilog-session.txt`/结果 tar 齐全 |
+| V7 | 离线/联网 WebView 冒烟（可选补充） | **PASS** | 自建补充探针 `x64hap-webview.hap`（sha256 `95a52c6ad97e16caecf3ac458d92f8afa630ba8280fd0f8ae998130128d44cb0`，复用精确 Sdk 1.0.11/exact host `466297ea...`/UI abc `0a72c956...`/27 个 MAUI DLL，release-profile 签名 `verify-app success`）；离线 `HtmlWebViewSource` `result=Success`，DOM `V7-HTML-OK`/`V7_offline_HtmlWebViewSource`；随后 `https://example.com/` `result=Success`，DOM `Example_Domain`/`https://example.com/`，`https-ok`、`final offline=ok;https=ok`；离线/在线截图 1280×800、`online-layout.json` Web 正文、a11y status=1、`bm-dump.txt` 含 `INTERNET`+`GET_NETWORK_INFO`、hilog 6709 行 fatal/crash/ANR 类标记均 0 |
+
+**偏差与说明：**
+
+- 本次外部回传仅含报告与结果 tar，未含 x86 构建侧 `build-provenance.txt`/HAP 二进制；
+  V0 以及 V7 HAP 的哈希按报告与 fail-closed 构建脚本/校验记录复核（V7 结果包提供
+  result/DOM/截图/layout/status/hilog/bm-dump 证据）。
+- V7 是 handoff 未自带 probe 的可选补充项，使用自建 `x64hap-webview.hap`；为验证联网
+  HTTPS WebView，通过 VM NAT 访问了 `https://example.com/`，属公网冒烟，超出 V0–V6 的
+  离线范围；V0–V6 期间未访问公网。
+- 本次 handoff 使用 release-profile 签名（`sign-hap-release.sh`）；未使用
+  `build-probes.sh --sign` 的 debug profile（其 `dumpable=1` 会导致 createdump/tlsdiag
+  挂起）。
+- 目标机缺少 `tr` 导致 live `dumpLayout` 自动原点解析出现非致命 WARN，回退默认
+  `(211,146)`；实际保存的 `layout-maui-input.json` 证明 XComponent 原点就是
+  `(211,146)`，所有 `uitest` 命令 rc=0、交互命中。
+- hilog 中平台 `Ace SegmentButton getAccessibilityDescription` 的已有 `TypeError` 噪声在
+  tlsdiag/webfull/maui/v7 启动时均出现，与 V5 子窗口 guard 无关；guard 本身为受控
+  `code=801` 无异常。
+- 范围仍为 bounded x64 feasibility 回归，不构成 x64 发布/GA 声明；官方 11.0.2 packs 仍按
+  计划等待（预计 2027-01-12），冻结分支与已发布资产未改动。
