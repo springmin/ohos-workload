@@ -1502,11 +1502,20 @@ build-time bundle and fails with `Load Page Failed` after the bundle changes.
   with the refreshed `abc-provenance.json` (headless `modules.abc` is unchanged unless its
   EntryAbility source changes); `scripts/selftest-12-workload.sh` verifies the active-pack
   provenance digest and source hashes. Pack `1.0.11` adds the `createShellSubWindow` guard
-  (`Index.ets`, abc 652,472 B sha256 `32e40841...80979`) that recovers a child via
+  (`Index.ets`, pre-sync abc 652,472 B sha256 `32e40841...80979`) that recovers a child via
   `window.findWindow(name)` if `createSubWindowWithOptions` resolves `undefined` and reports
   `801` instead of crashing when the runtime creates no child; boot30 on KaihongOS 6.1 x86
   confirmed the runtime creates no child (`findWindow` 1300002), so x64 multi-window remains
-  unsupported on that image. Historical `1.0.10` source/abc remain unchanged.
+  unsupported on that image. On 2027-01-01 the 12.0/1.0.24 line was synced with the batch 2/3
+  fixes: the active 1.0.11 `Index.ets` gains `import lazy` optional kits, the print URI
+  conversion (`fileUri.getUriFromPath`) and the `accessibilityDiagnostic` display, its targets
+  and string resources gain `GET_NETWORK_INFO` / `permission_reason_network_info`, and its
+  rebuilt UI shell is 647,516 B sha256 `0a72c956...8e994d` (source
+  `db96a43b...713076`); the headless `modules.abc` is unchanged (32,908 B sha256
+  `51ebc414...d3891`). The active pack's host binaries are arm64
+  `44020cab...3fc823` and x64 `466297ea...e56077`; `--check-sources` checks the active 1.0.11
+  templates in addition to preview.22/23/24 and 1.0.3. Historical `1.0.10` source/abc remain
+  unchanged.
 - **Gates** (`--check-sources` / `--check-pack-abc`, both wired into the build):
   - source contract: no `@ohos` module/dynamic import, no global `getContext()`, no
     `decodeWithStream()`, no global `focusControl` in `templates/ets/**/*.ets`, and the three
@@ -2161,7 +2170,7 @@ behavior, createdump boundaries and direct QUIC loopback, and attempted HTTP/3:
   still fails: `.png` is rejected (`suffix must be .jpeg`) and `.jpeg` exits 255 while DMS
   logs `GetScreenSnapshot: Failed to get pixelmap from RS, return nullptr!`.
 - **Subwindow platform limit**: boot30 `x64hap-maui-release8.hap` (107,717,900 B, sha256
-  `061198feeaf21ea9feb7a192e1c3021880f955f7b64083b0cf91316c55566d8a`, embedded guard shell
+  `061198feeaf21ea9feb7a192e1c3021880f955f7b64083b0cf91316c55566d8a`, embedded pre-sync guard shell
   abc sha256 `32e4084104f982626a07683543b5d88fe8ebfa15df20d19d5a298110b7980979`) kept
   a11y/pixels unchanged and changed the former `TypeError` into
   `window.findWindow(...) failed: ... The window is not created or destroyed.` (1300002)
