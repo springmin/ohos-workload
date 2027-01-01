@@ -5,6 +5,8 @@
 **配套测试包：** `x64-kaihongos-test-kit.tar.gz`（本手册 + 签名 HAP + 校验与采集脚本）
 **日期：** 2026-12-28（修订：明确 stock 官方镜像 T4 system 证书夹具为预期负向；HAP 与 2026-12-26 测试包相同）
 
+> **2027-01-01 同步候选提示：** 本文档对应的 `x64-kaihongos-test-kit` 是 2026-12-28 的旧包（UI shell `32e40841...`）。验证 12.0 / 1.0.24 同步候选（Sdk 1.0.11，x64 host `466297ea...`、UI shell `0a72c956...`）请使用 `docs/openharmony-x64-1.0.11-regression-validation.md`；环境/安装/采集流程仍可沿用本文档。
+
 > 本手册用于替换此前 QEMU TCG 测试镜像上的验证条件：**使用官方 KaihongOS 6.1 镜像正常安装的 VMware 虚拟机（或物理机）**，不施加 QEMU 测试镜像的临时补丁（不调整 ability 超时倍率、不关闭应用冻结看门狗、不追加 root test service/额外权限、不注入测试根证书）。所有测试流量均为本地 loopback 或本地文件夹具，**不访问公共互联网**。独立的公网能力 9 项检查请使用专用手册 `docs/openharmony-x64-vmware-public-network-9check.md`，与本离线门禁分开执行并单独记录，不混用结果。arm64 API 20/23/26 仍是主发布门槛，本手册不构成 x64 发布、GA 或产品支持承诺。
 
 ---

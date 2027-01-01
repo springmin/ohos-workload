@@ -77,11 +77,17 @@ test guide, kit verification, probe runner and result collector.
 ## Build
 
 Prerequisites: a 12.0 SDK with the OpenHarmony x64-capable workload installed
-(published r9 dev pack 1.0.10 / workload 1.0.23; the repo also stages the
-unpublished 1.0.11 shell-guard pack under manifest 1.0.24 for the next repack),
-an OpenHarmony NDK/toolchain (`OpenHarmonySdkRoot` or `OHOS_SDK_ROOT`), and a local NuGet folder feed with
+(published r9 dev pack 1.0.10 / workload 1.0.23, or the unpublished 2027-01-01
+synced 1.0.11 pack under manifest 1.0.24), an OpenHarmony NDK/toolchain
+(`OpenHarmonySdkRoot` or `OHOS_SDK_ROOT`), and a local NuGet folder feed with
 `Microsoft.AspNetCore.App.Internal.Assets.12.0.0-dev.nupkg` (the workload
 bundle's `feed/` directory works).
+
+For the 12.0 / 1.0.24 synced 1.0.11 x64 regression handoff (x64 host
+`466297ea...`, UI abc `0a72c956...`), follow
+`docs/openharmony-x64-1.0.11-regression-validation.md`; set
+`OPENHARMONY_SDK_PACK_VERSION=1.0.11` and pass the 1.0.11 UI abc explicitly as
+shown there.
 
 ```sh
 sh scripts/fetch-aspnetcore-internal-assets.sh .feed-extra
@@ -106,9 +112,9 @@ The script restores against `X64_LOCAL_FEED`, publishes each probe as an x64
 HAP, verifies that `ets/modules.abc` matches the default Sdk pack 1.0.10 UI
 shell (published r9, sha256 `c846762b6984ace947ac6bf2a99e852bbb783cfa0cee638d78a8176b3c2dcc96`;
 override the pack version with `OPENHARMONY_SDK_PACK_VERSION` or pass an explicit
-`X64_ARKTS_SHELL_ABC` hash/path when validating a pre-repack shell such as
-1.0.11/`32e40841...80979`) and that
-`libs/x86_64/.dotnet-payload.json` is present, then writes unsigned HAPs to
+`X64_ARKTS_SHELL_ABC` hash/path when validating the synced 1.0.11 shell
+`0a72c956...8e994d`; the pre-sync 1.0.11 guard shell was `32e40841...80979`)
+and that `libs/x86_64/.dotnet-payload.json` is present, then writes unsigned HAPs to
 `dist/x64-probes/` (or `X64_PROBE_OUT`). When `X64_MSQUIC_LIB` is set, the
 web-full HAP is checked for an x86-64 ELF `libs/x86_64/libmsquic.so`; the x64
 libmsquic build recipe is in `msquic-ohos/README-ohos.md` (artifact cached at
