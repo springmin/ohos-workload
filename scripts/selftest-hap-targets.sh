@@ -17,7 +17,7 @@
 #                  toolchains/lib, naming the property or the missing file (no $HOME probe)
 #   T5 features    the feature -> permission matrix resolves to module.json entries with
 #                  reason/usedScene, an unknown feature id and the strict request-point mode fail,
-#                  'all' emits the eight non-ACL permissions (the webview-media camera/microphone
+#                  'all' emits the nine non-ACL permissions (including GET_NETWORK_INFO; the webview-media camera/microphone
 #                  pair joined in 7cb1f31; the ACL-marked clipboard/READ_PASTEBOARD and
 #                  contacts/READ_CONTACTS entries are skipped - both are system_basic and would
 #                  fail the install), an explicitly named ACL feature still declares with a
@@ -213,6 +213,31 @@ then
     pass_ "T1 every pack's bundled shell matches OpenHarmonyBundledArktsShellBundle"
 else
     fail_ "T1 a pack's bundled shell and OpenHarmonyBundledArktsShellBundle disagree"
+fi
+
+# GET_NETWORK_INFO source pin: Connectivity reads the default network through the NetConn NDK
+# and needs this system_grant permission; every shipped pack's matrix and reason string must
+# keep the network feature entry (T5 also proves the resolved module.json output).
+if python3 - "$W" "$PACK_VERSIONS 1.0.3 1.0.11" <<'PY'
+import json, pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+versions = sys.argv[2].split()
+for v in versions:
+    pack = root / 'packs' / 'Microsoft.OpenHarmony.Sdk' / v
+    text = (pack / 'targets' / 'OpenHarmony.Hap.targets').read_text(encoding='utf-8')
+    m = re.search(r'<_OpenHarmonyFeaturePermission Include="ohos\.permission\.GET_NETWORK_INFO">(.*?)</_OpenHarmonyFeaturePermission>', text, re.S)
+    assert m, f'{v}: GET_NETWORK_INFO matrix entry missing'
+    block = m.group(1)
+    assert '<Feature>network</Feature>' in block, f'{v}: GET_NETWORK_INFO is not in the network feature'
+    assert '<GrantMode>system_grant</GrantMode>' in block, f'{v}: GET_NETWORK_INFO must be system_grant'
+    assert '<Reason>$string:permission_reason_network_info</Reason>' in block, f'{v}: network reason missing'
+    strings = json.loads((pack / 'templates' / 'resources' / 'base' / 'element' / 'string.json').read_text(encoding='utf-8'))['string']
+    assert any(s['name'] == 'permission_reason_network_info' for s in strings), f'{v}: permission_reason_network_info missing'
+PY
+then
+    pass_ "T1 every shipped pack keeps the network GET_NETWORK_INFO matrix entry and reason string"
+else
+    fail_ "T1 a shipped pack is missing the network GET_NETWORK_INFO matrix entry/reason string"
 fi
 
 # ---- T2/T3: the functional fixture -------------------------------------------------------
@@ -487,14 +512,19 @@ PY
         || fail_ "T5 does not name the unknown feature"
     run_perm
     assert_rc 0 $? "T5 no -p keeps the default feature set working"
-    python3 - "$PERMFIX/out.json" <<'PY' && pass_ "T5 the default set declares INTERNET only, never the ACL clipboard permission (network; LAUNCHER-IDENTITY / A)" || fail_ "T5 the default module.json does not declare INTERNET"
+    python3 - "$PERMFIX/out.json" <<'PY' && pass_ "T5 the default set declares INTERNET + GET_NETWORK_INFO, never the ACL clipboard permission (network; LAUNCHER-IDENTITY / A)" || fail_ "T5 the default module.json does not declare INTERNET + GET_NETWORK_INFO"
 import json, sys
 perms = json.load(open(sys.argv[1]))['module']['requestPermissions']
-assert [p['name'] for p in perms] == ['ohos.permission.INTERNET'], perms
-assert not any(p['name'] == 'ohos.permission.READ_PASTEBOARD' for p in perms), perms
-entry = perms[0]
+by_name = {p['name']: p for p in perms}
+assert len(perms) == 2 and set(by_name) == {
+    'ohos.permission.INTERNET', 'ohos.permission.GET_NETWORK_INFO'}, perms
+assert 'ohos.permission.READ_PASTEBOARD' not in by_name, perms
+entry = by_name['ohos.permission.INTERNET']
 assert entry['reason'] == '$string:permission_reason_internet', entry
 assert entry['usedScene'] == {'abilities': ['EntryAbility'], 'when': 'inuse'}, entry
+netinfo = by_name['ohos.permission.GET_NETWORK_INFO']
+assert netinfo['reason'] == '$string:permission_reason_network_info', netinfo
+assert netinfo['usedScene'] == {'abilities': ['EntryAbility'], 'when': 'inuse'}, netinfo
 PY
     run_perm -p:OpenHarmonyFeatures=none
     assert_rc 0 $? "T5 the none sentinel keeps the legacy build working"
@@ -507,13 +537,14 @@ PY
         || fail_ "T5 no request-point warning"
     run_perm -p:OpenHarmonyFeatures=all
     assert_rc 0 $? "T5 the 'all' feature selection resolves"
-    python3 - "$PERMFIX/out.json" <<'PY' && pass_ "T5 'all' declares the eight non-ACL permissions once each" || fail_ "T5 'all' declaration set is wrong"
+    python3 - "$PERMFIX/out.json" <<'PY' && pass_ "T5 'all' declares the nine non-ACL permissions once each" || fail_ "T5 'all' declaration set is wrong"
 import json, sys
 names = [p['name'] for p in json.load(open(sys.argv[1]))['module']['requestPermissions']]
-assert len(names) == len(set(names)) == 8, names
+assert len(names) == len(set(names)) == 9, names
 for want in ('ohos.permission.ACCESS_BLUETOOTH', 'ohos.permission.APPROXIMATELY_LOCATION',
              'ohos.permission.READ_CALENDAR', 'ohos.permission.WRITE_CALENDAR',
              'ohos.permission.PRINT', 'ohos.permission.INTERNET',
+             'ohos.permission.GET_NETWORK_INFO',
              'ohos.permission.CAMERA', 'ohos.permission.MICROPHONE'):
     assert want in names, (want, names)
 assert 'ohos.permission.READ_PASTEBOARD' not in names, names
@@ -559,11 +590,13 @@ PY
     assert_rc 0 $? "T5 the raw extra-permission escape hatch still works"
     grep -qF 'raw permission' "$WORK/T5-case.log" && pass_ "T5 flags a raw permission without a reason" \
         || fail_ "T5 does not flag the raw permission"
-    python3 - "$PERMFIX/out.json" <<'PY' && pass_ "T5 the raw extra keeps the minimal entry form next to the default INTERNET" || fail_ "T5 the raw extra entry changed"
+    python3 - "$PERMFIX/out.json" <<'PY' && pass_ "T5 the raw extra keeps the minimal entry form next to the default network permissions" || fail_ "T5 the raw extra entry changed"
 import json, sys
 perms = json.load(open(sys.argv[1]))['module']['requestPermissions']
 assert perms == [
     {'name': 'ohos.permission.INTERNET', 'reason': '$string:permission_reason_internet',
+     'usedScene': {'abilities': ['EntryAbility'], 'when': 'inuse'}},
+    {'name': 'ohos.permission.GET_NETWORK_INFO', 'reason': '$string:permission_reason_network_info',
      'usedScene': {'abilities': ['EntryAbility'], 'when': 'inuse'}},
     {'name': 'ohos.permission.VIBRATE'},
 ], perms
@@ -577,7 +610,7 @@ PY
     python3 - "$PERMFIX/out-red.json" <<'PY' && pass_ "T5 the red control: without the Acl mark 'all' declares READ_PASTEBOARD" || fail_ "T5 the red control did not flip the 'all' set (see $WORK/T5-red.log)"
 import json, sys
 names = [p['name'] for p in json.load(open(sys.argv[1]))['module']['requestPermissions']]
-assert len(names) == len(set(names)) == 9, names
+assert len(names) == len(set(names)) == 10, names
 assert 'ohos.permission.READ_PASTEBOARD' in names, names
 assert 'ohos.permission.READ_CONTACTS' not in names, names
 PY

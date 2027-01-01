@@ -678,6 +678,7 @@ check_source_tokens() { # <templates-dir>
     # Each spec is <ERE>|<label>; the parentheses are escaped so every pattern is a valid ERE
     # (an invalid pattern makes grep exit 2, which must never be mistaken for "no match").
     for _spec in "from '@ohos|a module import from '@ohos" "import\('@ohos|a dynamic import from '@ohos" \
+                 "^[[:space:]]*[^/[:space:]].*import\(['\"]@kit\.|a dynamic @kit import (use import lazy)" \
                  "getContext\(|the global getContext()" "decodeWithStream\(|the deprecated decodeWithStream()" \
                  "focusControl\.|the global focusControl" \
                  "'ohos\.permission\.READ_PASTEBOARD'|the ACL-level READ_PASTEBOARD request point (PASTEBOARD-FIX: an install failure; the host reads through the pasteboard NDK instead)"; do
@@ -697,6 +698,62 @@ check_source_tokens() { # <templates-dir>
         fi
     done
     return $_bad
+}
+
+# Device-compat lazy SDK modules: the optional kits must be imported with `import lazy` so the
+# ArkTS compiler emits the concrete @ohos:<module> records. A dynamic import('@kit.X') resolves
+# to a module object without the kit's named exports on device (entry input / notification /
+# geocode / picker failures). Rejecting dynamic @kit imports above is not enough: this positive
+# gate pins every lazy import line so a later edit cannot silently turn one back into a type-only
+# or static import.
+check_lazy_kit_contract() { # <templates-dir>
+    _index="$1/ets/pages/Index.ets"
+    _missing=""
+    for _marker in \
+        "import lazy { camera, cameraPicker } from '@kit.CameraKit';" \
+        "import lazy { contact } from '@kit.ContactsKit';" \
+        "import lazy { calendarManager } from '@kit.CalendarKit';" \
+        "import lazy { media } from '@kit.MediaKit';" \
+        "import lazy { access, ble, connection as btConnection } from '@kit.ConnectivityKit';" \
+        "import lazy { connection } from '@kit.NetworkKit';" \
+        "import lazy { batteryInfo, power, commonEventManager, print } from '@kit.BasicServicesKit';" \
+        "import lazy { geoLocationManager } from '@kit.LocationKit';" \
+        "import lazy { bundleManager } from '@kit.AbilityKit';" \
+        "import lazy { image } from '@kit.ImageKit';" \
+        "import lazy { notificationManager } from '@kit.NotificationKit';" \
+        "import lazy { photoAccessHelper } from '@kit.MediaLibraryKit';"; do
+        grep -Fq -- "$_marker" "$_index" 2>/dev/null || _missing="$_missing
+  $_marker"
+    done
+    if [ -n "$_missing" ]; then
+        printf 'ERROR: the lazy @kit import contract is missing from %s:%s\n' "$_index" "$_missing" >&2
+        return 1
+    fi
+    return 0
+}
+
+# PRINT-URI: print.print needs a sandbox file URI, not the raw path (the system print UI
+# rejected the raw path with "unsupported file format"). Pins the fileUri conversion and the
+# exact print call, and rejects the old raw-path call.
+check_print_uri_contract() { # <templates-dir>
+    _index="$1/ets/pages/Index.ets"
+    if grep -nF 'print.print([path]' "$_index" >/dev/null 2>&1; then
+        printf 'ERROR: %s still has the raw-path print.print call:\n' "$_index" >&2
+        grep -nF 'print.print([path]' "$_index" | sed 's/^/  /' >&2
+        return 1
+    fi
+    _missing=""
+    for _marker in \
+        "const printUri: string = fileUri.getUriFromPath(path);" \
+        "const task: print.PrintTask = await print.print([printUri], context);"; do
+        grep -Fq -- "$_marker" "$_index" 2>/dev/null || _missing="$_missing
+  $_marker"
+    done
+    if [ -n "$_missing" ]; then
+        printf 'ERROR: the PRINT-URI contract is missing from %s:%s\n' "$_index" "$_missing" >&2
+        return 1
+    fi
+    return 0
 }
 
 # AOT-STARTUP: the shell must keep the first-use ArkWeb mount gate. Instantiating a Web
@@ -991,6 +1048,8 @@ PY
 check_sources_contract() { # [<templates-dir>]
     if [ -n "${1:-}" ]; then
         check_source_tokens "$1" || return 1
+        check_lazy_kit_contract "$1" || return 1
+        check_print_uri_contract "$1" || return 1
         check_aot_startup_gate "$1" || return 1
         check_slot_capacity_contract "$1" || return 1
         check_loaddata_encoding_contract "$1" || return 1
@@ -1005,6 +1064,8 @@ check_sources_contract() { # [<templates-dir>]
     for _v in 1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24 1.0.3; do
         _tpl="$_root/packs/Microsoft.OpenHarmony.Sdk/$_v/templates"
         check_source_tokens "$_tpl" || return 1
+        check_lazy_kit_contract "$_tpl" || return 1
+        check_print_uri_contract "$_tpl" || return 1
         check_aot_startup_gate "$_tpl" || return 1
         check_slot_capacity_contract "$_tpl" || return 1
         check_loaddata_encoding_contract "$_tpl" || return 1
@@ -1021,7 +1082,20 @@ check_sources_contract() { # [<templates-dir>]
             return 1
         fi
     done
-    printf '    shell sources clean (no @ohos import, getContext(), decodeWithStream() or focusControl, no READ_PASTEBOARD request point), AOT-STARTUP mount gate, E4-CAPACITY8 derived-slot-table/switch, C5 loadData-encoding, SEC7-F ask-rate/pending, N-SUBWINDOW capacity-switch, L7-M2 deferred-create-replay and TOUCH-PASTE default-on paste-entry contracts present, and byte-identical across preview.22/23/24 and 1.0.3 (sources %s)\n' "$_hash"
+    _active_tpl="$_root/packs/Microsoft.OpenHarmony.Sdk/1.0.11/templates"
+    if [ -d "$_active_tpl" ]; then
+        check_source_tokens "$_active_tpl" || return 1
+        check_lazy_kit_contract "$_active_tpl" || return 1
+        check_print_uri_contract "$_active_tpl" || return 1
+        check_aot_startup_gate "$_active_tpl" || return 1
+        check_slot_capacity_contract "$_active_tpl" || return 1
+        check_loaddata_encoding_contract "$_active_tpl" || return 1
+        check_child_nav_rate_contract "$_active_tpl" || return 1
+        check_subwindow_capacity_contract "$_active_tpl" || return 1
+        check_subwindow_defer_contract "$_active_tpl" || return 1
+        check_touch_paste_contract "$_active_tpl" || return 1
+    fi
+    printf '    shell sources clean (no @ohos import, no dynamic @kit import, getContext(), decodeWithStream() or focusControl, no READ_PASTEBOARD request point), lazy @kit import contract, PRINT-URI printUri contract, AOT-STARTUP mount gate, E4-CAPACITY8 derived-slot-table/switch, C5 loadData-encoding, SEC7-F ask-rate/pending, N-SUBWINDOW capacity-switch, L7-M2 deferred-create-replay and TOUCH-PASTE default-on paste-entry contracts present, byte-identical across preview.22/23/24 and 1.0.3, and checked on active 1.0.11 (sources %s)\n' "$_hash"
 }
 
 # pack_abc_provenance_json <dist-dir>: prints the provenance document for the two dist

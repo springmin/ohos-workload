@@ -831,6 +831,61 @@ assert_contains "T18 the harmony branch patches its Index.ets copy" 'patch_harmo
 assert_contains "T18 the build gates the harmony ui abc record" 'check_harmony_overlay_abc "$OUT_FILE"' "$BUILD_SCRIPT"
 assert_contains "T18 the CI workflow requires the map overlay" "HARMONY_REQUIRE_MAP_OVERLAY: '1'" "$SELFTEST_DIR/../.github/workflows/harmony-flavor.yml"
 
+# ---- T19: lazy @kit import source contract ------------------------------------------
+section "T19 lazy @kit import contract"
+T19_TPL="$WORK/T19-templates"
+cp -R "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.0-preview.24/templates" "$T19_TPL"
+cp "$T19_TPL/ets/pages/Index.ets" "$WORK/T19-Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T19_TPL" > "$WORK/T19-ok.log" 2>&1
+assert_rc 0 $? "T19 the shipped templates pass --check-sources"
+assert_contains "T19 reports the checked templates" "shell source contract clean:" "$WORK/T19-ok.log"
+# Red control 1: a dynamic @kit import is rejected with the lazy-import guidance.
+printf "\nconst t19Broken = await import('@kit.NotificationKit');\n" >> "$T19_TPL/ets/pages/Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T19_TPL" > "$WORK/T19-dynamic.log" 2>&1 && _rc=0 || _rc=$?
+assert_rc 1 "$_rc" "T19 a dynamic @kit import is refused"
+assert_contains "T19 names the dynamic @kit import" "a dynamic @kit import (use import lazy)" "$WORK/T19-dynamic.log"
+# Red control 2: removing one lazy import marker is refused (no silent type-only/static fallback).
+cp "$WORK/T19-Index.ets" "$T19_TPL/ets/pages/Index.ets"
+sed "/import lazy { notificationManager }/d" "$WORK/T19-Index.ets" > "$T19_TPL/ets/pages/Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T19_TPL" > "$WORK/T19-missing.log" 2>&1 && _rc=0 || _rc=$?
+assert_rc 1 "$_rc" "T19 a missing lazy import line is refused"
+assert_contains "T19 names the lazy import contract failure" "the lazy @kit import contract is missing" "$WORK/T19-missing.log"
+assert_contains "T19 names the removed module" "notificationManager" "$WORK/T19-missing.log"
+
+# ---- T20: print URI source contract ---------------------------------------------------
+section "T20 print URI contract"
+T20_TPL="$WORK/T20-templates"
+cp -R "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.0-preview.24/templates" "$T20_TPL"
+cp "$T20_TPL/ets/pages/Index.ets" "$WORK/T20-Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T20_TPL" > "$WORK/T20-ok.log" 2>&1
+assert_rc 0 $? "T20 the shipped templates pass --check-sources"
+assert_contains "T20 reports the checked templates" "shell source contract clean" "$WORK/T20-ok.log"
+# Red control 1: the raw-path print.print call is rejected.
+python3 - "$WORK/T20-Index.ets" "$T20_TPL/ets/pages/Index.ets" <<'PY'
+import sys
+src, dst = sys.argv[1:3]
+text = open(src, encoding='utf-8').read()
+old = 'await print.print([printUri], context);'
+assert text.count(old) == 1
+open(dst, 'w', encoding='utf-8').write(text.replace(old, 'await print.print([path], context);'))
+PY
+sh "$BUILD_SCRIPT" --check-sources "$T20_TPL" > "$WORK/T20-raw.log" 2>&1 && _rc=0 || _rc=$?
+assert_rc 1 "$_rc" "T20 a raw-path print.print call is refused"
+assert_contains "T20 names the raw-path print call" "raw-path print.print call" "$WORK/T20-raw.log"
+# Red control 2: removing the fileUri conversion fails the positive marker check.
+sed '/const printUri: string = fileUri.getUriFromPath(path);/d' "$WORK/T20-Index.ets" > "$T20_TPL/ets/pages/Index.ets"
+sh "$BUILD_SCRIPT" --check-sources "$T20_TPL" > "$WORK/T20-missing.log" 2>&1 && _rc=0 || _rc=$?
+assert_rc 1 "$_rc" "T20 a missing printUri conversion is refused"
+assert_contains "T20 names the missing PRINT-URI contract" "the PRINT-URI contract is missing" "$WORK/T20-missing.log"
+
+# The active 12.0 development pack 1.0.11 has its own TZDIR-aware source set and must pass
+# the same source contract (explicit directory mode skips the preview byte-identity check).
+if [ -d "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.11/templates" ]; then
+    sh "$BUILD_SCRIPT" --check-sources "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.11/templates" > "$WORK/T20-active-1011.log" 2>&1
+    assert_rc 0 $? "T20 the active 1.0.11 templates pass --check-sources"
+    assert_contains "T20 reports the active 1.0.11 templates" "shell source contract clean:" "$WORK/T20-active-1011.log"
+fi
+
 # ---- summary -------------------------------------------------------------------------
 section "summary"
 log "checks: $CHECKS, failed: $FAILED"

@@ -703,6 +703,16 @@
         <Reason>$string:permission_reason_internet</Reason>
         <UsedSceneWhen>inuse</UsedSceneWhen>
       </_OpenHarmonyFeaturePermission>
+      <!-- Connectivity/NetworkState read the default network through the NetConn NDK, whose
+           HasDefaultNet/GetDefaultNetSync APIs require GET_NETWORK_INFO (normal, system_grant).
+           Without it the host answers "none" and ConnectionProfiles stays empty even when the
+           device is online. The feature remains the default 'network' set. -->
+      <_OpenHarmonyFeaturePermission Include="ohos.permission.GET_NETWORK_INFO">
+        <Feature>network</Feature>
+        <GrantMode>system_grant</GrantMode>
+        <Reason>$string:permission_reason_network_info</Reason>
+        <UsedSceneWhen>inuse</UsedSceneWhen>
+      </_OpenHarmonyFeaturePermission>
       <!-- webview-media: the ArkWeb onPermissionRequest bridge (camera/microphone). The shell
            prompts for exactly these two user_grant permissions when a page calls getUserMedia;
            without the feature the request points stay undeclared and the shell denies. -->

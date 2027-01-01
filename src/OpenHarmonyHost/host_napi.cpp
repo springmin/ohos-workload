@@ -36,6 +36,7 @@ napi_value AttachAccessibilityNode(napi_env env, napi_callback_info info);
 static int AttachAccessibilityValue(napi_env env, napi_value value);
 napi_value AccessibilityStatus(napi_env env, napi_callback_info info);
 napi_value AccessibilityNodeCount(napi_env env, napi_callback_info info);
+napi_value AccessibilityDiagnostic(napi_env env, napi_callback_info info);
 // MULTIWINDOW-L2 a: the per-instance provider entries.
 napi_value AttachAccessibilityNodeFor(napi_env env, napi_callback_info info);
 napi_value AccessibilityStatusFor(napi_env env, napi_callback_info info);
@@ -63,7 +64,18 @@ using GetNativeAccessibilityProviderFn =
 
 GetNativeAccessibilityProviderFn GetNativeAccessibilityProviderFnPtr() {
     static GetNativeAccessibilityProviderFn fn = []() -> GetNativeAccessibilityProviderFn {
-        void* symbol = dlsym(RTLD_DEFAULT, "OH_ArkUI_NativeModule_GetNativeAccessibilityProvider");
+        const char* name = "OH_ArkUI_NativeModule_GetNativeAccessibilityProvider";
+        void* symbol = dlsym(RTLD_DEFAULT, name);
+        if (symbol == nullptr) {
+            // On some images (e.g. API 26 PC) the host is dlopen'ed by the ArkTS runtime and
+            // RTLD_DEFAULT does not see libace_ndk.z.so's exported symbol. Re-resolve through
+            // the already-loaded handle only (RTLD_NOLOAD): on API 22 the symbol is absent, and
+            // loading a fresh libace_ndk copy there breaks the ArkWeb network path.
+            void* handle = dlopen("libace_ndk.z.so", RTLD_LAZY | RTLD_NOLOAD);
+            if (handle != nullptr) {
+                symbol = dlsym(handle, name);
+            }
+        }
         return reinterpret_cast<GetNativeAccessibilityProviderFn>(symbol);
     }();
     return fn;
@@ -242,6 +254,10 @@ struct HostSink {
     // the web/picker/vibration/text-input paths; the dispatch keeps that per sink.
     bool global_this = false;
     napi_threadsafe_function tsfn = nullptr;
+    // Reference to the shell callback for same-JS-thread synchronous calls (HostCallJs): the
+    // managed host callbacks (touch/text/lifecycle) run on the ArkTS/JS thread, where queueing
+    // a TSFN call and waiting for it would deadlock until the timeout. Deleted by HostSinkReset.
+    napi_ref callback_ref = nullptr;
     bool queue_full_logged = false;
     std::mutex lock;
     std::vector<SinkCall*> pending;
@@ -653,11 +669,17 @@ static void HostSinkDispatch(napi_env env, napi_value js_callback, void* context
 // executing there; aborting drops the pending items without calling the dispatch, hence the
 // explicit free. Every queued synchronous call is completed with napi_closing first, so a
 // waiting managed thread never has to wait out its timeout.
-static void HostSinkReset(HostSink& sink) {
+static void HostSinkReset(HostSink& sink, napi_env env) {
     std::lock_guard<std::mutex> guard(sink.lock);
     if (sink.tsfn != nullptr) {
         napi_release_threadsafe_function(sink.tsfn, napi_tsfn_abort);
         sink.tsfn = nullptr;
+    }
+    if (sink.callback_ref != nullptr) {
+        if (env != nullptr) {
+            napi_delete_reference(env, sink.callback_ref);
+        }
+        sink.callback_ref = nullptr;
     }
     for (SinkCall* call : sink.pending) {
         HostJsReplyComplete(call->reply, napi_closing, false, false, false, 0);
@@ -732,6 +754,36 @@ static napi_status HostCallJs(HostSink& sink, SinkCall* call, bool* bool_out, in
         return napi_invalid_arg;
     }
     call->result_kind = bool_out != nullptr ? HostJsResult::kBool : HostJsResult::kInt;
+    // Same-thread path: managed callbacks (touch, text, lifecycle, frame) run on the ArkTS/JS
+    // thread. Queueing a synchronous call back to that same JS thread through the TSFN would
+    // self-deadlock until kHostCallTimeoutMs, blocking input dispatch (THREAD_BLOCK_3S /
+    // APP_INPUT_BLOCK). Invoke the retained shell callback directly on this thread instead,
+    // filling a local reply synchronously through the ordinary HostSinkDispatch path.
+    if (HostIsJsThread()) {
+        napi_env env = g_host != nullptr ? g_host->env : nullptr;
+        napi_ref callback_ref = nullptr;
+        {
+            std::lock_guard<std::mutex> guard(sink.lock);
+            callback_ref = sink.callback_ref;
+        }
+        napi_value callback = nullptr;
+        if (env == nullptr || callback_ref == nullptr ||
+            napi_get_reference_value(env, callback_ref, &callback) != napi_ok || callback == nullptr) {
+            delete call;
+            return napi_generic_failure;
+        }
+        call->reply = std::make_shared<HostJsReply>();
+        std::shared_ptr<HostJsReply> reply = call->reply;
+        HostSinkDispatch(env, callback, &sink, call);
+        napi_status direct_status = reply->status;
+        if (bool_out != nullptr) {
+            *bool_out = reply->has_bool && reply->bool_value;
+        }
+        if (int_out != nullptr) {
+            *int_out = reply->has_int ? reply->int_value : 0;
+        }
+        return direct_status;
+    }
     bool posted = false;
     napi_status status = napi_generic_failure;
     std::shared_ptr<HostJsReply> reply;
@@ -831,12 +883,22 @@ static void HostSinkRegister(napi_env env, HostSink& sink, napi_value function) 
         OH_LOG_WARN(LOG_APP, "[openharmony-host] %{public}s: sink is not a function, ignored", sink.name);
         return;
     }
-    HostSinkReset(sink);
+    HostSinkReset(sink, env);
     napi_value resource_name = nullptr;
     napi_create_string_utf8(env, sink.name, NAPI_AUTO_LENGTH, &resource_name);
     if (resource_name == nullptr) {
         OH_LOG_WARN(LOG_APP, "[openharmony-host] %{public}s: could not name the callback queue", sink.name);
         return;
+    }
+    napi_ref callback_ref = nullptr;
+    napi_status ref_status = napi_create_reference(env, function, 1, &callback_ref);
+    if (ref_status != napi_ok || callback_ref == nullptr) {
+        if (callback_ref != nullptr) {
+            napi_delete_reference(env, callback_ref);
+        }
+        callback_ref = nullptr;
+        OH_LOG_WARN(LOG_APP, "[openharmony-host] %{public}s: could not retain the callback (%{public}d)",
+                    sink.name, (int)ref_status);
     }
     std::lock_guard<std::mutex> guard(sink.lock);
     napi_status status = napi_create_threadsafe_function(
@@ -844,9 +906,14 @@ static void HostSinkRegister(napi_env env, HostSink& sink, napi_value function) 
         HostSinkDispatch, &sink.tsfn);
     if (status != napi_ok) {
         sink.tsfn = nullptr;
+        if (callback_ref != nullptr) {
+            napi_delete_reference(env, callback_ref);
+            callback_ref = nullptr;
+        }
         OH_LOG_WARN(LOG_APP, "[openharmony-host] %{public}s: callback queue unavailable (%{public}d)",
                     sink.name, (int)status);
     } else {
+        sink.callback_ref = callback_ref;
         OH_LOG_INFO(LOG_APP, "[openharmony-host] %{public}s sink registered", sink.name);
     }
 }
@@ -967,9 +1034,9 @@ static void HostChildWebWindowReset(HostBinding* binding, const std::string& win
             }
         }
     }
-    HostSinkReset(sinks->command);
-    HostSinkReset(sinks->eval);
-    HostSinkReset(sinks->hybrid_result);
+    HostSinkReset(sinks->command, binding->env);
+    HostSinkReset(sinks->eval, binding->env);
+    HostSinkReset(sinks->hybrid_result, binding->env);
 }
 
 // Splits a window-tagged child payload ("<window>|<payload>", the rest after kChildWebMarker).
@@ -993,7 +1060,7 @@ static int HostSplitChildWindowTag(const char* rest, std::string* window_out,
 
 // Releases every threadsafe function a binding owns (and any queued call).
 static void HostResetAllSinks(HostBinding& binding) {
-    HostForEachSink(binding, [](HostSink& sink) { HostSinkReset(sink); });
+    HostForEachSink(binding, [&binding](HostSink& sink) { HostSinkReset(sink, binding.env); });
     std::vector<std::shared_ptr<ChildWebWindowSinks>> child_windows;
     {
         std::lock_guard<std::mutex> guard(binding.child_web_lock);
@@ -1004,9 +1071,9 @@ static void HostResetAllSinks(HostBinding& binding) {
         binding.child_web_index.clear();
     }
     for (const auto& sinks : child_windows) {
-        HostSinkReset(sinks->command);
-        HostSinkReset(sinks->eval);
-        HostSinkReset(sinks->hybrid_result);
+        HostSinkReset(sinks->command, binding.env);
+        HostSinkReset(sinks->eval, binding.env);
+        HostSinkReset(sinks->hybrid_result, binding.env);
     }
 }
 
@@ -5086,6 +5153,7 @@ napi_value Init(napi_env env, napi_value exports) {
 
         {"accessibilityStatus", nullptr, AccessibilityStatus, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"accessibilityNodeCount", nullptr, AccessibilityNodeCount, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"accessibilityDiagnostic", nullptr, AccessibilityDiagnostic, nullptr, nullptr, nullptr, napi_default, nullptr},
 
 
 
@@ -5291,6 +5359,8 @@ static int A11yIndexOfId(const char* instance, int64_t elementId) {
 }
 
 static ArkUI_AccessibilityProvider* g_a11y_provider = nullptr;
+// Human-readable result of the last provider attach, exposed to the shell self-check dialog.
+static std::string g_a11y_diagnostic = "not attached";
 // Provider attach state, readable from ArkTS through host.accessibilityStatus() and from the
 // managed side through ohos_host_accessibility_provider_status() (logged as
 // "[maui] accessibility provider status=N"):
@@ -5934,11 +6004,13 @@ static int AttachAccessibilityValue(napi_env env, napi_value value) {
         g_a11y_custom_node = api->createNode(ARKUI_NODE_CUSTOM);
     }
     if (g_a11y_custom_node == nullptr) {
+        g_a11y_diagnostic = "createNode(ARKUI_NODE_CUSTOM) failed";
         OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: createNode(ARKUI_NODE_CUSTOM) failed");
         return g_a11y_status;
     }
     if (!g_a11y_custom_added) {
         if (OH_ArkUI_NodeContent_AddNode(content, g_a11y_custom_node) != 0) {
+            g_a11y_diagnostic = "NodeContent_AddNode failed";
             OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: NodeContent_AddNode failed");
             return g_a11y_status;
         }
@@ -5949,22 +6021,41 @@ static int AttachAccessibilityValue(napi_env env, napi_value value) {
 
     if (g_a11y_provider != nullptr) {
         g_a11y_status = 1;  // provider stays attached to the same CUSTOM node across the rebind
+        g_a11y_diagnostic = "provider attached";
         return g_a11y_status;
     }
     ArkUI_NodeHandle custom = g_a11y_custom_node;
     ArkUI_AccessibilityProvider* provider = nullptr;
     GetNativeAccessibilityProviderFn getProvider = GetNativeAccessibilityProviderFnPtr();
-    if (getProvider == nullptr || getProvider(&custom, &provider) != 0 ||
-        provider == nullptr) {
-        OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: provider refused the CUSTOM node");
+    if (getProvider == nullptr) {
+        g_a11y_diagnostic = "provider API unavailable (OH_ArkUI_NativeModule_GetNativeAccessibilityProvider not exported)";
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD000F00, "OHOS_DOTNET",
+                     "[openharmony-host] accessibility: provider API unavailable (OH_ArkUI_NativeModule_GetNativeAccessibilityProvider not exported)");
         return g_a11y_status;
     }
-    if (OH_ArkUI_AccessibilityProviderRegisterCallback(provider, &g_a11y_callbacks) != 0) {
+    int32_t provider_rc = getProvider(&custom, &provider);
+    if (provider_rc != 0 || provider == nullptr) {
+        char diagnostic[128] = {0};
+        snprintf(diagnostic, sizeof(diagnostic), "provider refused (rc=%d provider=%s)",
+                 (int)provider_rc, provider == nullptr ? "null" : "non-null");
+        g_a11y_diagnostic = diagnostic;
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD000F00, "OHOS_DOTNET",
+                     "[openharmony-host] accessibility: provider refused the CUSTOM node (rc=%{public}d provider=%{public}s)",
+                     (int)provider_rc, provider == nullptr ? "null" : "non-null");
+        return g_a11y_status;
+    }
+    int32_t register_rc = OH_ArkUI_AccessibilityProviderRegisterCallback(provider, &g_a11y_callbacks);
+    if (register_rc != 0) {
+        char diagnostic[128] = {0};
+        snprintf(diagnostic, sizeof(diagnostic), "provider callback registration failed (rc=%d)",
+                 (int)register_rc);
+        g_a11y_diagnostic = diagnostic;
         OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: provider callback registration failed");
         return g_a11y_status;
     }
     g_a11y_provider = provider;
     g_a11y_status = 1;  // provider attached
+    g_a11y_diagnostic = "provider attached";
     OH_LOG_INFO(LOG_APP, "[openharmony-host] accessibility: provider attached to the CUSTOM node");
     return g_a11y_status;
 }
@@ -6030,9 +6121,21 @@ static int AttachAccessibilityValueFor(napi_env env, const char* instance, napi_
     ArkUI_NodeHandle custom = entry->customNode;
     ArkUI_AccessibilityProvider* provider = nullptr;
     GetNativeAccessibilityProviderFn getProvider = GetNativeAccessibilityProviderFnPtr();
-    if (getProvider == nullptr || getProvider(&custom, &provider) != 0 ||
-        provider == nullptr) {
-        OH_LOG_WARN(LOG_APP, "[openharmony-host] accessibility: provider refused the instance CUSTOM node");
+    if (getProvider == nullptr) {
+        g_a11y_diagnostic = "provider API unavailable for instance";
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD000F00, "OHOS_DOTNET",
+                     "[openharmony-host] accessibility: provider API unavailable for instance");
+        return entry->status;
+    }
+    int32_t provider_rc = getProvider(&custom, &provider);
+    if (provider_rc != 0 || provider == nullptr) {
+        char diagnostic[128] = {0};
+        snprintf(diagnostic, sizeof(diagnostic), "instance provider refused (rc=%d provider=%s)",
+                 (int)provider_rc, provider == nullptr ? "null" : "non-null");
+        g_a11y_diagnostic = diagnostic;
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD000F00, "OHOS_DOTNET",
+                     "[openharmony-host] accessibility: provider refused the instance CUSTOM node (rc=%{public}d provider=%{public}s)",
+                     (int)provider_rc, provider == nullptr ? "null" : "non-null");
         return entry->status;
     }
     if (OH_ArkUI_AccessibilityProviderRegisterCallbackWithInstance(instance, provider,
@@ -6105,6 +6208,14 @@ napi_value AccessibilityStatus(napi_env env, napi_callback_info info) {
     (void)info;
     napi_value result = nullptr;
     napi_create_int32(env, g_a11y_status, &result);
+    return result;
+}
+
+// Detailed result of the last provider attach for the shell's accessibility self-check.
+napi_value AccessibilityDiagnostic(napi_env env, napi_callback_info info) {
+    (void)info;
+    napi_value result = nullptr;
+    napi_create_string_utf8(env, g_a11y_diagnostic.c_str(), NAPI_AUTO_LENGTH, &result);
     return result;
 }
 

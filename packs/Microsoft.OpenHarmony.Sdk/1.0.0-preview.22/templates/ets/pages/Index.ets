@@ -18,33 +18,37 @@ import { uniformTypeDescriptor as utd } from '@kit.ArkData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { process, util } from '@kit.ArkTS';
 import { webview as web_webview } from '@kit.ArkWeb';
-// Device-compat (lazy SDK modules): the optional feature modules are deliberately NOT
-// imported statically. A device whose framework lacks one of them would otherwise fail this
-// page at load time (JsError), taking the whole bridge down. They are pulled in on first use
-// with a guarded dynamic import() and a cached failure (see lazyUnavailable /
-// noteLazyFailure below); the affected feature then keeps answering its existing
-// "unavailable" result. The type-only imports below are erased by the ArkTS compiler
-// (verified: they add no module record to modules.abc), so they only contribute the
-// compile-time types used in annotations:
-//   camera            - Camera Kit (flashlight, picker camera position)
-//   calendarManager   - Calendar Kit
-//   media             - Media Kit (AVPlayer type; the module is imported lazily)
-//   access            - Connectivity Kit (Bluetooth adapter state)
-//   ble               - Connectivity Kit (BLE GATT client: createGattClientDevice and friends)
-//   connection        - Network Kit (Connectivity change observer)
-//   print             - Print Kit
-//   commonEventManager, BusinessError - Basic Services Kit (battery events)
-import type { camera } from '@kit.CameraKit';
-import type { calendarManager } from '@kit.CalendarKit';
-import type { media } from '@kit.MediaKit';
-import type { access, ble } from '@kit.ConnectivityKit';
-import type { connection } from '@kit.NetworkKit';
-import type { commonEventManager, print } from '@kit.BasicServicesKit';
+// Device-compat (lazy SDK modules): the optional feature modules use `import lazy` so the
+// compiler resolves each kit symbol to its concrete @ohos module while the runtime loads that
+// module only on first use. A dynamic import('@kit.X') is not split into the concrete module
+// record and resolves to an object without the kit's exported members. A missing module throws
+// on first access, inside the same guarded try/catch as before (lazyUnavailable /
+// noteLazyFailure below cache that failure and the feature keeps its "unavailable" result).
+//   camera, cameraPicker - Camera Kit (flashlight, capture picker)
+//   contact              - Contacts Kit
+//   calendarManager      - Calendar Kit
+//   media                - Media Kit (AVPlayer)
+//   access, ble, btConnection - Connectivity Kit (Bluetooth adapter / GATT / discovery)
+//   connection           - Network Kit (connectivity change observer)
+//   batteryInfo, power, commonEventManager, print - Basic Services Kit
+//   geoLocationManager   - Location Kit (geocoding)
+//   bundleManager        - Ability Kit (bundle metadata)
+//   image                - Image Kit (screenshot packing)
+//   notificationManager  - Notification Kit (enablement and publish)
+//   photoAccessHelper    - Media Library Kit (photo/video picker)
+import lazy { camera, cameraPicker } from '@kit.CameraKit';
+import lazy { contact } from '@kit.ContactsKit';
+import lazy { calendarManager } from '@kit.CalendarKit';
+import lazy { media } from '@kit.MediaKit';
+import lazy { access, ble, connection as btConnection } from '@kit.ConnectivityKit';
+import lazy { connection } from '@kit.NetworkKit';
+import lazy { batteryInfo, power, commonEventManager, print } from '@kit.BasicServicesKit';
 import type { BusinessError } from '@kit.BasicServicesKit';
-// Geocoding (Essentials): the module itself is imported lazily (device-compat, see
-// runGeocode); this type-only import is erased by the compiler and only names the request
-// shapes used in annotations.
-import type { geoLocationManager } from '@kit.LocationKit';
+import lazy { geoLocationManager } from '@kit.LocationKit';
+import lazy { bundleManager } from '@kit.AbilityKit';
+import lazy { image } from '@kit.ImageKit';
+import lazy { notificationManager } from '@kit.NotificationKit';
+import lazy { photoAccessHelper } from '@kit.MediaLibraryKit';
 // Raw HAP resources (resources/rawfile/**): names the ResourceManager type the ability context
 // exposes; the type-only import is erased by the compiler.
 import type { resourceManager } from '@kit.LocalizationKit';
@@ -2383,22 +2387,14 @@ struct Index {
   // export leaves the managed defaults in place. Device-compat: the Basic Services Kit is
   // imported lazily; a missing kit is cached and leaves the managed Unknown defaults.
   private async reportBattery(): Promise<void> {
-    if (this.lazyUnavailable('basicServices')) {
-      return;
-    }
     try {
-      const basicServices = await import('@kit.BasicServicesKit');
-      try {
-        const present: number = basicServices.batteryInfo.isBatteryPresent ? 1 : 0;
-        const payload: string = `${basicServices.batteryInfo.batterySOC}\t${basicServices.batteryInfo.chargingStatus}\t${basicServices.batteryInfo.pluggedType}\t${present}\t${basicServices.power.getPowerMode()}`;
-        this.hostCall('notifyBattery', typeof host !== 'undefined' && typeof host.notifyBattery === 'function', (): void => {
-          host.notifyBattery(payload);
-        });
-      } catch {
-        // The managed side keeps its Unknown defaults.
-      }
-    } catch (kitError) {
-      this.noteLazyFailure('basicServices', kitError as Error);
+      const present: number = batteryInfo.isBatteryPresent ? 1 : 0;
+      const payload: string = `${batteryInfo.batterySOC}\t${batteryInfo.chargingStatus}\t${batteryInfo.pluggedType}\t${present}\t${power.getPowerMode()}`;
+      this.hostCall('notifyBattery', typeof host !== 'undefined' && typeof host.notifyBattery === 'function', (): void => {
+        host.notifyBattery(payload);
+      });
+    } catch {
+      // The managed side keeps its Unknown defaults.
     }
   }
 
@@ -2423,23 +2419,18 @@ struct Index {
   // bundle manager is imported lazily; a missing module is cached and the managed side keeps
   // its documented fallbacks ("1.0.0" and the context bundle name).
   private async reportBundleInfo(): Promise<void> {
-    if (this.bundleInfoReported || this.lazyUnavailable('bundleManager')) {
+    if (this.bundleInfoReported) {
       return;
     }
     this.bundleInfoReported = true;
     try {
-      const modules = await import('@kit.AbilityKit');
-      try {
-        const info = modules.bundleManager.getBundleInfoForSelfSync(
-          modules.bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION);
-        this.hostCall('setBundleInfo', typeof host !== 'undefined' && typeof host.setBundleInfo === 'function', (): void => {
-          host.setBundleInfo(info.versionName, `${info.versionCode}`, info.name);
-        });
-      } catch (bundleError) {
-        this.logError(`[maui] bundle info read failed: ${(bundleError as Error).message}`);
-      }
-    } catch (bundleImportError) {
-      this.noteLazyFailure('bundleManager', bundleImportError as Error);
+      const info = bundleManager.getBundleInfoForSelfSync(
+        bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION);
+      this.hostCall('setBundleInfo', typeof host !== 'undefined' && typeof host.setBundleInfo === 'function', (): void => {
+        host.setBundleInfo(info.versionName, `${info.versionCode}`, info.name);
+      });
+    } catch (bundleError) {
+      this.logError(`[maui] bundle info read failed: ${(bundleError as Error).message}`);
     }
   }
 
@@ -2449,36 +2440,31 @@ struct Index {
   // kit is imported lazily (device-compat), so a missing Basic Services Kit only costs the
   // event-driven updates, not the page.
   private async subscribeBatteryEvents(): Promise<void> {
-    if (this.batteryEventsRegistered || this.lazyUnavailable('basicServices')) {
+    if (this.batteryEventsRegistered) {
       return;
     }
     try {
-      const basicServices = await import('@kit.BasicServicesKit');
-      try {
-        const subscriber = basicServices.commonEventManager.createSubscriberSync({
-          events: [
-            basicServices.commonEventManager.Support.COMMON_EVENT_BATTERY_CHANGED,
-            basicServices.commonEventManager.Support.COMMON_EVENT_CHARGING,
-            basicServices.commonEventManager.Support.COMMON_EVENT_DISCHARGING,
-            basicServices.commonEventManager.Support.COMMON_EVENT_POWER_SAVE_MODE_CHANGED,
-          ],
-        });
-        const eventHandler = (subscribeError: BusinessError, event: commonEventManager.CommonEventData): void => {
-          if (!subscribeError) {
-            this.reportBattery();
-          }
-        };
-        basicServices.commonEventManager.subscribe(subscriber, eventHandler);
-        this.trackDisposer((): void => {
-          basicServices.commonEventManager.unsubscribe(subscriber);
-          this.batteryEventsRegistered = false;
-        });
-        this.batteryEventsRegistered = true;
-      } catch (batteryEventError) {
-        this.logError(`[maui] battery events unavailable: ${(batteryEventError as Error).message}`);
-      }
-    } catch (kitError) {
-      this.noteLazyFailure('basicServices', kitError as Error);
+      const subscriber = commonEventManager.createSubscriberSync({
+        events: [
+          commonEventManager.Support.COMMON_EVENT_BATTERY_CHANGED,
+          commonEventManager.Support.COMMON_EVENT_CHARGING,
+          commonEventManager.Support.COMMON_EVENT_DISCHARGING,
+          commonEventManager.Support.COMMON_EVENT_POWER_SAVE_MODE_CHANGED,
+        ],
+      });
+      const eventHandler = (subscribeError: BusinessError, event: commonEventManager.CommonEventData): void => {
+        if (!subscribeError) {
+          this.reportBattery();
+        }
+      };
+      commonEventManager.subscribe(subscriber, eventHandler);
+      this.trackDisposer((): void => {
+        commonEventManager.unsubscribe(subscriber);
+        this.batteryEventsRegistered = false;
+      });
+      this.batteryEventsRegistered = true;
+    } catch (batteryEventError) {
+      this.logError(`[maui] battery events unavailable: ${(batteryEventError as Error).message}`);
     }
   }
 
@@ -3635,14 +3621,12 @@ struct Index {
   // imported lazily; a missing kit is cached and only costs the change events (the managed
   // NetworkAccess property still reads the NDK path directly).
   private async subscribeNetworkChanges(): Promise<void> {
-    if (this.networkObserverRegistered || this.lazyUnavailable('networkKit')) {
+    if (this.networkObserverRegistered) {
       return;
     }
     this.networkDisposed = false;
     try {
-      const kit = await import('@kit.NetworkKit');
-      try {
-        const netConnection = kit.connection.createNetConnection();
+      const netConnection = connection.createNetConnection();
         const availableHandler = (_handle: connection.NetHandle): void => {
           if (!this.networkDisposed) {
             this.reportNetworkAccess();
@@ -3680,11 +3664,8 @@ struct Index {
           });
         });
         this.networkObserverRegistered = true;
-      } catch (networkObserverError) {
-        this.noteLazyFailure('networkKit', networkObserverError as Error);
-      }
-    } catch (networkImportError) {
-      this.noteLazyFailure('networkKit', networkImportError as Error);
+    } catch (networkObserverError) {
+      this.noteLazyFailure('networkKit', networkObserverError as Error);
     }
   }
 
@@ -3945,34 +3926,25 @@ struct Index {
       this.logError('[maui] screenshot rejected: output path is not under the app temp/cache dir');
       return -1;
     }
-    if (this.lazyUnavailable('imagePacker')) {
-      return -1;
-    }
     const imageFormat: string = format === 1 ? 'image/jpeg' : 'image/png';
     const imageQuality: number = typeof quality === 'number' && quality >= 0 && quality <= 100
       ? quality : 100;
     try {
-      const image = await import('@kit.ImageKit');
+      const win = await window.getLastWindow(this.hostContext());
+      const pixelMap = await win.snapshot();
+      const packer = image.createImagePacker();
+      const file = fs.openSync(safePath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE
+        | fs.OpenMode.TRUNC);
       try {
-        const win = await window.getLastWindow(this.hostContext());
-        const pixelMap = await win.snapshot();
-        const packer = image.image.createImagePacker();
-        const file = fs.openSync(safePath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE
-          | fs.OpenMode.TRUNC);
-        try {
-          await packer.packToFile(pixelMap, file.fd, { format: imageFormat, quality: imageQuality });
-          return 0;
-        } finally {
-          fs.closeSync(file);
-          await packer.release();
-          await pixelMap.release();
-        }
-      } catch (screenshotError) {
-        this.logError(`[maui] screenshot failed: ${(screenshotError as Error).message}`);
-        return -1;
+        await packer.packToFile(pixelMap, file.fd, { format: imageFormat, quality: imageQuality });
+        return 0;
+      } finally {
+        fs.closeSync(file);
+        await packer.release();
+        await pixelMap.release();
       }
-    } catch (imageImportError) {
-      this.noteLazyFailure('imagePacker', imageImportError as Error);
+    } catch (screenshotError) {
+      this.logError(`[maui] screenshot failed: ${(screenshotError as Error).message}`);
       return -1;
     }
   }
@@ -3986,19 +3958,14 @@ struct Index {
   private async runGeocode(requestId: number, op: number, arg: string): Promise<void> {
     let rc: number = -1;
     let json: string = '';
-    if (this.lazyUnavailable('geoLocationManager')) {
-      this.answerGeocode(requestId, rc, json);
-      return;
-    }
     try {
-      const geo = await import('@kit.LocationKit');
       // Geocoder entry probe (audit ARKTS-S2): a device without the geocoding syscap answers
       // before any query (isGeocoderAvailable throws 801 on unsupported devices). The reverse
       // lookup additionally reads the device location (user_grant), so its permission is
       // pre-checked instead of failing inside the kit call.
       let available: boolean = false;
       try {
-        available = geo.geoLocationManager.isGeocoderAvailable();
+        available = geoLocationManager.isGeocoderAvailable();
       } catch (geocoderProbeError) {
         rc = this.geocodeErrorRc(geocoderProbeError as BusinessError);
       }
@@ -4017,7 +3984,7 @@ struct Index {
           if (query.minLongitude !== undefined) { request.minLongitude = query.minLongitude; }
           if (query.maxLatitude !== undefined) { request.maxLatitude = query.maxLatitude; }
           if (query.maxLongitude !== undefined) { request.maxLongitude = query.maxLongitude; }
-          const addresses = await geo.geoLocationManager.getAddressesFromLocationName(request);
+          const addresses = await geoLocationManager.getAddressesFromLocationName(request);
           json = JSON.stringify(addresses);
           rc = 0;
         }
@@ -4038,7 +4005,7 @@ struct Index {
           latitude: latitude,
           longitude: longitude
         };
-        const addresses = await geo.geoLocationManager.getAddressesFromLocation(request);
+        const addresses = await geoLocationManager.getAddressesFromLocation(request);
         json = JSON.stringify(addresses);
         rc = 0;
       }
@@ -5188,15 +5155,17 @@ struct Index {
   // device may lack it), so the API surface the synchronous flashlight sink needs is
   // preloaded once and cached here. A failed import is cached too and the feature degrades.
   private async preloadCamera(): Promise<void> {
-    if (this.cameraGetManager !== undefined || this.lazyUnavailable('camera')) {
+    if (this.cameraGetManager !== undefined) {
       return;
     }
     try {
-      const cams = await import('@kit.CameraKit');
-      this.cameraGetManager = (context: common.Context): camera.CameraManager => cams.camera.getCameraManager(context);
-      this.cameraTorchOn = cams.camera.TorchMode.ON;
-      this.cameraTorchOff = cams.camera.TorchMode.OFF;
-      this.cameraBackPosition = cams.camera.CameraPosition.CAMERA_POSITION_BACK;
+      const backPosition = camera.CameraPosition.CAMERA_POSITION_BACK;
+      const torchOn = camera.TorchMode.ON;
+      const torchOff = camera.TorchMode.OFF;
+      this.cameraGetManager = (context: common.Context): camera.CameraManager => camera.getCameraManager(context);
+      this.cameraTorchOn = torchOn;
+      this.cameraTorchOff = torchOff;
+      this.cameraBackPosition = backPosition;
     } catch (cameraLoadError) {
       this.noteLazyFailure('camera', cameraLoadError as Error);
     }
@@ -5400,7 +5369,6 @@ struct Index {
   // Connectivity Kit bubbles to the sink handler (cached, answered -1); everything after the
   // import answers its own code (-1 for a denied permission, -2 for kit/argument failures).
   private async runBluetoothGatt(op: number, payload: string): Promise<BluetoothGattAnswer> {
-    const kit = await import('@kit.ConnectivityKit');
     try {
       const context = this.hostContext();
       const permissions: Permissions[] = ['ohos.permission.ACCESS_BLUETOOTH'];
@@ -5410,7 +5378,7 @@ struct Index {
         return { code: -1, payload: 'bluetooth permission denied' };
       }
       if (this.gattCreateClient === undefined) {
-        this.gattCreateClient = (address: string): ble.GattClientDevice => kit.ble.createGattClientDevice(address);
+        this.gattCreateClient = (address: string): ble.GattClientDevice => ble.createGattClientDevice(address);
       }
       const fields: string[] = payload.length > 0 ? payload.split('\t') : [];
       const address: string = fields.length > 0 ? fields[0] : '';
@@ -5489,7 +5457,7 @@ struct Index {
           characteristicValue: value.buffer as ArrayBuffer,
           descriptors: [],
         };
-        const writeType: ble.GattWriteType = fields[3] === '2' ? kit.ble.GattWriteType.WRITE_NO_RESPONSE : kit.ble.GattWriteType.WRITE;
+        const writeType: ble.GattWriteType = fields[3] === '2' ? ble.GattWriteType.WRITE_NO_RESPONSE : ble.GattWriteType.WRITE;
         await client.writeCharacteristicValue(characteristic, writeType);
         return { code: 0, payload: '' };
       }
@@ -5691,9 +5659,14 @@ struct Index {
       // No source is loaded: status answers idle without importing the kit.
       return { code: 0, payload: 'idle\t0\t0' };
     }
-    const kit = await import('@kit.MediaKit');
-    const mediaKit: MediaKitNamespace | undefined = (kit as ESObject).media as MediaKitNamespace | undefined;
-    if (mediaKit === undefined || mediaKit === null || typeof mediaKit.createAVPlayer !== 'function') {
+    let mediaReady: boolean = false;
+    try {
+      mediaReady = typeof media.createAVPlayer === 'function';
+    } catch (mediaImportError) {
+      this.noteLazyFailure('mediaKit', mediaImportError as Error);
+      return { code: -1, payload: '' };
+    }
+    if (!mediaReady) {
       this.noteLazyFailure('mediaKit', new Error('the Media Kit namespace or createAVPlayer is missing'));
       return { code: -1, payload: '' };
     }
@@ -5706,7 +5679,7 @@ struct Index {
         }
         const kind: number = Number(fields[0]);
         const location: string = fields[1];
-        const player: media.AVPlayer = await mediaKit.createAVPlayer();
+        const player: media.AVPlayer = await media.createAVPlayer();
         this.mediaAttach(player);
         this.mediaPlayer = player;
         if (kind === 0) {
@@ -5795,18 +5768,13 @@ struct Index {
   // one op-6 status through the sink's own processing path, so every device run carries a
   // clear media availability line in hilog independently of the managed side.
   private async mediaSelfTest(): Promise<void> {
+    let available: boolean = false;
     try {
-      const kit: ESObject = await import('@kit.MediaKit');
-      const mediaObject: ESObject = kit.media;
-      let available: boolean = mediaObject !== undefined && mediaObject !== null;
-      if (available) {
-        const create: ESObject = mediaObject.createAVPlayer;
-        available = typeof create === 'function';
-      }
-      this.logInfo(`[maui] media self-test media-kit=${available ? 'available' : 'missing'} media-core-capability=${typeof canIUse === 'function' ? canIUse('SystemCapability.Multimedia.Media.Core') : false}`);
+      available = typeof media.createAVPlayer === 'function';
     } catch (shapeError) {
       this.logWarn(`[maui] media self-test kit probe failed: ${(shapeError as Error).message}`);
     }
+    this.logInfo(`[maui] media self-test media-kit=${available ? 'available' : 'missing'} media-core-capability=${typeof canIUse === 'function' ? canIUse('SystemCapability.Multimedia.Media.Core') : false}`);
     const status: MediaAnswer = await this.runMedia(6, '');
     this.logInfo(`[maui] media self-test status code=${status.code} payload='${status.payload}'`);
   }
@@ -6065,8 +6033,7 @@ struct Index {
           let cameraPosition: camera.CameraPosition | undefined = this.cameraBackPosition;
           if (cameraPosition === undefined) {
             try {
-              const cams = await import('@kit.CameraKit');
-              cameraPosition = cams.camera.CameraPosition.CAMERA_POSITION_BACK;
+              cameraPosition = camera.CameraPosition.CAMERA_POSITION_BACK;
               this.cameraBackPosition = cameraPosition;
             } catch (cameraPickImportError) {
               this.noteLazyFailure('camera', cameraPickImportError as Error);
@@ -6080,30 +6047,22 @@ struct Index {
           }
           const backPosition: camera.CameraPosition = cameraPosition;
           try {
-            const pickers = await import('@kit.CameraKit');
-            try {
-              const mediaType = mode === 3 ? pickers.cameraPicker.PickerMediaType.PHOTO : pickers.cameraPicker.PickerMediaType.VIDEO;
-              const picked = await pickers.cameraPicker.pick(this.hostContext(), [mediaType], {
-                cameraPosition: backPosition,
-              });
-              const captureUri: string = picked.resultUri;
-              const captureName: string = captureUri.substring(captureUri.lastIndexOf('/') + 1);
-              const captureFile = fs.openSync(captureUri, fs.OpenMode.READ_ONLY);
-              const captureBuffer = new ArrayBuffer(fs.statSync(captureUri).size);
-              fs.readSync(captureFile.fd, captureBuffer);
-              fs.closeSync(captureFile);
-              const captureBase64 = new util.Base64Helper().encodeToStringSync(new Uint8Array(captureBuffer));
-              this.hostCall('notifyPickerResult', typeof host !== 'undefined' && typeof host.notifyPickerResult === 'function', (): void => {
-                host.notifyPickerResult(requestId, 0, captureName, captureBase64);
-              });
-            } catch (captureError) {
-              this.logError(`camera capture failed: ${(captureError as Error).message}`);
-              this.hostCall('notifyPickerResult', typeof host !== 'undefined' && typeof host.notifyPickerResult === 'function', (): void => {
-                host.notifyPickerResult(requestId, -1, '', '');
-              });
-            }
-          } catch (pickerImportError) {
-            this.noteLazyFailure('cameraPicker', pickerImportError as Error);
+            const mediaType = mode === 3 ? cameraPicker.PickerMediaType.PHOTO : cameraPicker.PickerMediaType.VIDEO;
+            const picked = await cameraPicker.pick(this.hostContext(), [mediaType], {
+              cameraPosition: backPosition,
+            });
+            const captureUri: string = picked.resultUri;
+            const captureName: string = captureUri.substring(captureUri.lastIndexOf('/') + 1);
+            const captureFile = fs.openSync(captureUri, fs.OpenMode.READ_ONLY);
+            const captureBuffer = new ArrayBuffer(fs.statSync(captureUri).size);
+            fs.readSync(captureFile.fd, captureBuffer);
+            fs.closeSync(captureFile);
+            const captureBase64 = new util.Base64Helper().encodeToStringSync(new Uint8Array(captureBuffer));
+            this.hostCall('notifyPickerResult', typeof host !== 'undefined' && typeof host.notifyPickerResult === 'function', (): void => {
+              host.notifyPickerResult(requestId, 0, captureName, captureBase64);
+            });
+          } catch (captureError) {
+            this.logError(`camera capture failed: ${(captureError as Error).message}`);
             this.hostCall('notifyPickerResult', typeof host !== 'undefined' && typeof host.notifyPickerResult === 'function', (): void => {
               host.notifyPickerResult(requestId, -1, '', '');
             });
@@ -6319,24 +6278,16 @@ struct Index {
     // missing module is cached and the publish is skipped.
     this.hostCall('registerNotificationSink', typeof host !== 'undefined' && typeof host.registerNotificationSink === 'function', (): void => {
       host.registerNotificationSink(async (notificationId: number, notificationTitle: string, notificationText: string): Promise<void> => {
-        if (this.lazyUnavailable('notificationManager')) {
-          return;
-        }
         try {
-          const nm = await import('@kit.NotificationKit');
-          try {
-            await nm.notificationManager.publish({
-              id: notificationId,
-              content: {
-                notificationContentType: nm.notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
-                normal: { title: notificationTitle, text: notificationText, additionalText: '' }
-              }
-            });
-          } catch (publishError) {
-            this.logError(`notification publish failed: ${(publishError as Error).message}`);
-          }
-        } catch (notificationImportError) {
-          this.noteLazyFailure('notificationManager', notificationImportError as Error);
+          await notificationManager.publish({
+            id: notificationId,
+            content: {
+              notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
+              normal: { title: notificationTitle, text: notificationText, additionalText: '' }
+            }
+          });
+        } catch (publishError) {
+          this.logError(`notification publish failed: ${(publishError as Error).message}`);
         }
       });
     });
@@ -6350,25 +6301,14 @@ struct Index {
     this.hostCall('registerNotificationPermissionSink', typeof host !== 'undefined' && typeof host.registerNotificationPermissionSink === 'function', (): void => {
       host.registerNotificationPermissionSink(async (op: number, requestId: number): Promise<void> => {
         let granted: boolean = false;
-        if (!this.lazyUnavailable('notificationManager')) {
-          try {
-            const nm = await import('@kit.NotificationKit');
-            try {
-              if (op === 1) {
-                const context = this.hostContext();
-                await nm.notificationManager.requestEnableNotification(this.hostContext());
-              }
-              granted = nm.notificationManager.isNotificationEnabledSync();
-            } catch (notificationPermissionError) {
-              // A refused dialog (1600004) or a missing service: answer the last known state.
-              // Not a lazy-module failure, so it is not cached.
-              this.logError(`[maui] notification enablement ${op === 1 ? 'request' : 'check'} failed: ${(notificationPermissionError as Error).message}`);
-            }
-          } catch (notificationImportError) {
-            // Device-compat: cache the missing module once; later requests answer granted=false
-            // without re-importing or re-logging.
-            this.noteLazyFailure('notificationManager', notificationImportError as Error);
+        try {
+          if (op === 1) {
+            await notificationManager.requestEnableNotification(this.hostContext());
           }
+          granted = notificationManager.isNotificationEnabledSync();
+        } catch (notificationPermissionError) {
+          // A refused dialog (1600004) or a missing service: answer the last known state.
+          this.logError(`[maui] notification enablement ${op === 1 ? 'request' : 'check'} failed: ${(notificationPermissionError as Error).message}`);
         }
         this.hostCall('notificationPermissionResult', typeof host !== 'undefined' && typeof host.notificationPermissionResult === 'function', (): void => {
           host.notificationPermissionResult(requestId, granted ? 1 : 0);
@@ -6408,14 +6348,7 @@ struct Index {
     // answers -1 without re-importing.
     this.hostCall('registerContactsSink', typeof host !== 'undefined' && typeof host.registerContactsSink === 'function', (): void => {
       host.registerContactsSink(async (requestId: number, namePrefix: string, limit: number): Promise<void> => {
-        if (this.lazyUnavailable('contactsKit')) {
-          this.hostCall('notifyContactsResult', typeof host !== 'undefined' && typeof host.notifyContactsResult === 'function', (): void => {
-            host.notifyContactsResult(requestId, -1, '');
-          });
-          return;
-        }
         try {
-          const kit = await import('@kit.ContactsKit');
           try {
             const context = this.hostContext();
             const permissions: Permissions[] = ['ohos.permission.READ_CONTACTS'];
@@ -6427,7 +6360,7 @@ struct Index {
               });
               return;
             }
-            const all = await kit.contact.queryContacts(context);
+            const all = await contact.queryContacts(context);
             const rows: string[] = [];
             for (const item of all) {
               const name: string = item.name && item.name.fullName ? item.name.fullName : '';
@@ -6467,14 +6400,7 @@ struct Index {
     // the Calendar Kit is imported lazily; a missing kit is cached and answers -1.
     this.hostCall('registerCalendarSink', typeof host !== 'undefined' && typeof host.registerCalendarSink === 'function', (): void => {
       host.registerCalendarSink(async (requestId: number, op: number, arg1: string, arg2: string, arg3: string): Promise<void> => {
-        if (this.lazyUnavailable('calendarKit')) {
-          this.hostCall('notifyCalendarResult', typeof host !== 'undefined' && typeof host.notifyCalendarResult === 'function', (): void => {
-            host.notifyCalendarResult(requestId, -1, '');
-          });
-          return;
-        }
         try {
-          const kit = await import('@kit.CalendarKit');
           try {
             const context = this.hostContext();
             const permissions: Permissions[] = op === 0
@@ -6490,13 +6416,13 @@ struct Index {
                 return;
               }
             }
-            const manager = kit.calendarManager.getCalendarManager(context);
+            const manager = calendarManager.getCalendarManager(context);
             const calendar = await manager.getCalendar();
             if (op === 0) {
               const days: number = Number.parseInt(arg1, 10) || 0;
               const now: number = Date.now();
               const end: number = now + days * 24 * 60 * 60 * 1000;
-              const events = await calendar.getEvents(kit.calendarManager.EventFilter.filterByTime(now, end));
+              const events = await calendar.getEvents(calendarManager.EventFilter.filterByTime(now, end));
               const rows: string[] = [];
               for (const item of events) {
                 const title: string = item.title ? item.title : '';
@@ -6508,7 +6434,7 @@ struct Index {
               return;
             }
             const event: calendarManager.Event = {
-              type: kit.calendarManager.EventType.NORMAL,
+              type: calendarManager.EventType.NORMAL,
               title: arg1,
               startTime: Date.parse(arg2),
               endTime: Date.parse(arg3),
@@ -6542,14 +6468,7 @@ struct Index {
     // the Connectivity Kit is imported lazily; a missing kit is cached and answers -1.
     this.hostCall('registerBluetoothSink', typeof host !== 'undefined' && typeof host.registerBluetoothSink === 'function', (): void => {
       host.registerBluetoothSink(async (requestId: number, op: number): Promise<void> => {
-        if (this.lazyUnavailable('connectivityKit')) {
-          this.hostCall('notifyBluetoothResult', typeof host !== 'undefined' && typeof host.notifyBluetoothResult === 'function', (): void => {
-            host.notifyBluetoothResult(requestId, -1, '');
-          });
-          return;
-        }
         try {
-          const kit = await import('@kit.ConnectivityKit');
           try {
             const context = this.hostContext();
             const permissions: Permissions[] = ['ohos.permission.ACCESS_BLUETOOTH'];
@@ -6561,7 +6480,7 @@ struct Index {
               });
               return;
             }
-            const state: access.BluetoothState = kit.access.getState();
+            const state: access.BluetoothState = access.getState();
             if (op === 0) {
               this.hostCall('notifyBluetoothResult', typeof host !== 'undefined' && typeof host.notifyBluetoothResult === 'function', (): void => {
                 host.notifyBluetoothResult(requestId, 0, `${state}`);
@@ -6583,7 +6502,7 @@ struct Index {
               // Discovery and its stop need a powered adapter; while it is off they would throw
               // 2900003. That is a transient device state, so it answers code -2 (the managed side
               // fails the call but keeps IsSupported) instead of -1 (platform unavailable).
-              if (state !== kit.access.BluetoothState.STATE_ON) {
+              if (state !== access.BluetoothState.STATE_ON) {
                 this.hostCall('notifyBluetoothResult', typeof host !== 'undefined' && typeof host.notifyBluetoothResult === 'function', (): void => {
                   host.notifyBluetoothResult(requestId, -2, '');
                 });
@@ -6599,7 +6518,7 @@ struct Index {
                     for (const deviceId of devices) {
                       let name: string = '';
                       try {
-                        name = kit.connection.getRemoteDeviceName(deviceId);
+                        name = btConnection.getRemoteDeviceName(deviceId);
                       } catch {
                         name = '';
                       }
@@ -6609,19 +6528,19 @@ struct Index {
                       });
                     }
                   };
-                  kit.connection.on('bluetoothDeviceFind', findListener);
+                  btConnection.on('bluetoothDeviceFind', findListener);
                   this.trackDisposer((): void => {
-                    kit.connection.off('bluetoothDeviceFind', findListener);
+                    btConnection.off('bluetoothDeviceFind', findListener);
                     this.bluetoothDeviceRegistered = false;
                   });
                   this.bluetoothDeviceRegistered = true;
                 }
-                kit.connection.startBluetoothDiscovery();
+                btConnection.startBluetoothDiscovery();
               } else {
-                kit.connection.stopBluetoothDiscovery();
+                btConnection.stopBluetoothDiscovery();
                 if (this.bluetoothDeviceRegistered) {
                   try {
-                    kit.connection.off('bluetoothDeviceFind');
+                    btConnection.off('bluetoothDeviceFind');
                   } catch {
                     // Stopping discovery already succeeded; a stale listener is harmless.
                   }
@@ -6635,18 +6554,18 @@ struct Index {
             }
             // Paired devices need a powered adapter; while it is off the platform throws
             // 2900003, which is answered as a valid empty list instead of a failure.
-            if (state !== kit.access.BluetoothState.STATE_ON) {
+            if (state !== access.BluetoothState.STATE_ON) {
               this.hostCall('notifyBluetoothResult', typeof host !== 'undefined' && typeof host.notifyBluetoothResult === 'function', (): void => {
                 host.notifyBluetoothResult(requestId, 0, '');
               });
               return;
             }
-            const devices: Array<string> = kit.connection.getPairedDevices();
+            const devices: Array<string> = btConnection.getPairedDevices();
             const rows: string[] = [];
             for (const deviceId of devices) {
               let name: string = '';
               try {
-                name = kit.connection.getRemoteDeviceName(deviceId);
+                name = btConnection.getRemoteDeviceName(deviceId);
               } catch {
                 name = '';
               }
@@ -6704,12 +6623,6 @@ struct Index {
     // answers -1.
     this.hostCall('registerPrintSink', typeof host !== 'undefined' && typeof host.registerPrintSink === 'function', (): void => {
       host.registerPrintSink(async (requestId: number, path: string): Promise<void> => {
-        if (this.lazyUnavailable('print')) {
-          this.hostCall('notifyPrintResult', typeof host !== 'undefined' && typeof host.notifyPrintResult === 'function', (): void => {
-            host.notifyPrintResult(requestId, -1, '');
-          });
-          return;
-        }
         if (!canIUse('SystemCapability.Print.PrintFramework')) {
           // Entry probe (audit ARKTS-S2): a device without the print framework answers
           // unavailable before the module is imported, matching the syscap-declared capability.
@@ -6720,10 +6633,11 @@ struct Index {
           return;
         }
         try {
-          const printer = await import('@kit.BasicServicesKit');
           try {
             const context = this.hostContext();
-            const task: print.PrintTask = await printer.print.print([path], context);
+            // print.print expects a sandbox URI (fileUri.getUriFromPath), not a raw path.
+            const printUri: string = fileUri.getUriFromPath(path);
+            const task: print.PrintTask = await print.print([printUri], context);
             task.on('fail', (): void => {
               this.logError('[maui] print task reported failure');
             });
@@ -7073,18 +6987,14 @@ struct Index {
   // the module is missing on this device (cached) so the caller falls back to the document
   // picker; an empty array is a user cancel and a pick failure answers like an empty pick.
   private async selectMediaUris(mode: number, count: number): Promise<string[] | null> {
-    if (this.lazyUnavailable('photoAccessHelper')) {
-      return null;
-    }
     try {
-      const photoAccess = await import('@kit.MediaLibraryKit');
       try {
-        const selectOptions = new photoAccess.photoAccessHelper.PhotoSelectOptions();
+        const selectOptions = new photoAccessHelper.PhotoSelectOptions();
         selectOptions.MIMEType = mode === 1
-          ? photoAccess.photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE
-          : photoAccess.photoAccessHelper.PhotoViewMIMETypes.VIDEO_TYPE;
+          ? photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE
+          : photoAccessHelper.PhotoViewMIMETypes.VIDEO_TYPE;
         selectOptions.maxSelectNumber = count;
-        const photoPicker = new photoAccess.photoAccessHelper.PhotoViewPicker();
+        const photoPicker = new photoAccessHelper.PhotoViewPicker();
         const picked = await photoPicker.select(selectOptions);
         const uris: string[] = picked.photoUris;
         return uris ? uris : [];
@@ -7303,6 +7213,9 @@ struct Index {
       // runtime typeof check and simply omitted when the library has no such export.
       if (typeof host !== 'undefined' && typeof host.accessibilityNodeCount === 'function') {
         message += `\naccessibilityNodeCount: ${host.accessibilityNodeCount() as number}`;
+      }
+      if (typeof host !== 'undefined' && typeof host.accessibilityDiagnostic === 'function') {
+        message += `\nprovider: ${host.accessibilityDiagnostic() as string}`;
       }
     } catch {
       message += '\naccessibilityNodeCount: unavailable';

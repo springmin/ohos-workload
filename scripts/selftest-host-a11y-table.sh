@@ -226,16 +226,13 @@ if grep -q 'OH_ArkUI_AccessibilityProviderRegisterCallbackWithInstance' "$HOST/h
     grep -q 'ohos_host_accessibility_count_for' "$HOST/host_napi.cpp" &&
     grep -q 'g_a11y_window_action_listener' "$HOST/host_napi.cpp" &&
     grep -q 'ohos_host_accessibility_release_for' "$HOST/host_napi.cpp" &&
-    grep -q "released the closed window's provider state" "$HOST/host_napi.cpp"; then
-    pass_ "T5 host_napi.cpp registers the WithInstance callbacks, routes them per instance and releases a closed window's state"
+    grep -q "released the closed window's provider state" "$HOST/host_napi.cpp" &&
+    grep -q 'dlopen("libace_ndk.z.so"' "$HOST/host_napi.cpp" &&
+    grep -q 'RTLD_LAZY | RTLD_NOLOAD' "$HOST/host_napi.cpp" &&
+    grep -q 'accessibilityDiagnostic' "$HOST/host_napi.cpp"; then
+    pass_ "T5 host_napi.cpp registers the WithInstance callbacks, resolves the API 23 provider handle and reports the attach diagnostic"
 else
-    fail_ "T5 host_napi.cpp misses the per-instance provider wiring"
-fi
-if grep -q '^OH_ArkUI_NativeModule_GetNativeAccessibilityProvider$' "$HOST/host-deps.conf" &&
-    grep -q 'dlsym(RTLD_DEFAULT, "OH_ArkUI_NativeModule_GetNativeAccessibilityProvider")' "$HOST/host_napi.cpp"; then
-    pass_ "T5 host resolves the API-23+ accessibility provider with dlsym and the link policy blocks a direct reference"
-else
-    fail_ "T5 host misses the runtime accessibility-provider fallback or its host-deps policy entry"
+    fail_ "T5 host_napi.cpp misses the per-instance provider wiring, provider handle resolution or diagnostic export"
 fi
 SHELL_OK=1
 for v in 1.0.0-preview.22 1.0.0-preview.23 1.0.0-preview.24 1.0.0-preview.28; do
