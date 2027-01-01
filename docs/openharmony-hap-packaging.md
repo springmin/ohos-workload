@@ -2263,7 +2263,8 @@ chmod 755 ~/.ohos-tools/hdcp4
   suite and `eng/ohos-install/tests/test-codesign-filewrites.sh`); a `dotnet clean` run over a real
   publish (device kit or a stub-toolchain fixture) is scheduled with RELEASE-25, together with the
   SDK rebuild that carries the codesign-stamp registration.
-- **RID graph CI pin**: `scripts/sync-ridgraph.sh` single-sources the pack copies from
-  `sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json`; the cross-repo gate
-  (`.github/workflows/ridgraph-sync.yml`) pins the sdk-ohos commit `97cad7c59a` and must be bumped
-  in lockstep with the sync whenever the canonical graph changes.
+- **RID graph**: the workload no longer overrides `RuntimeIdentifierGraphPath` or carries
+  per-pack `ridgraph/` mirrors; it relies on the installed SDK's bundled portable RID graph,
+  which contains the upstream `openharmony-*` entries. The cross-repo `ridgraph-sync` gate and
+  `scripts/sync-ridgraph.sh` were removed in the staged L7 cleanup (apply only after the formal
+  11.0.2 build/device/container gate).

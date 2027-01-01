@@ -28,7 +28,7 @@ W="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$W/scripts/rc2-official-watch.sh"
 WORK_BASE="${SELFTEST_TMPDIR:-}"
 if [ -z "$WORK_BASE" ]; then
-    # Same portable chain as scripts/selftest-ridgraph.sh: CI runners have neither the
+    # Same portable temp-dir chain as the other selftests: CI runners have neither the
     # approved opencode dir nor (usually) TMPDIR, so the hardcoded host path must not be the
     # only option (a bare `mktemp -d <missing dir>` aborts the whole selftest).
     if [ -d /data/storage/el2/base/tmp/opencode ]; then

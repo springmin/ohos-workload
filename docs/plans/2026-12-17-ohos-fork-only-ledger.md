@@ -196,3 +196,18 @@ Exit conditions:
   rebuilt/repinned and API 20/23 revalidated after official packs; L7 cleanup gate remains
   unchanged. Extended cloud-untested matrices (Controls UI/Appium, a11y, clipboard, permissions,
   persistence, soak, hello-web) remain unmeasured rather than assumed passed.
+
+
+## 2027-01-01 staged L7 cleanup (independent branch only)
+
+- Branch `prep/l7-cleanup-11.0.102` removes the fork RID graph mirrors and the pack
+  `RuntimeIdentifierGraphPath` overrides (`packs/Microsoft.OpenHarmony.Sdk/*/ridgraph/`,
+  `scripts/sync-ridgraph.sh`, `scripts/selftest-ridgraph.sh`,
+  `packs/ridgraph-canonical.sha256`, `.github/workflows/ridgraph-sync.yml`,
+  `scripts/prepare-packs.sh`/`scripts/preflight.sh`/`scripts/cut-kit.sh` references).
+- The workload relies on the installed SDK's bundled portable RID graph (upstream
+  `openharmony-*` entries). `scripts/sync-icu-assets.sh` now uses the SDK pack tree as its
+  checkout marker instead of the removed RID graph digest.
+- This patch is **staged only**: do not merge/apply until official 11.0.2 packs publish and the
+  formal 11.0.2 in-tree R2R full build plus API 20/22/23/26/container validation passes.
+  Active `prep/11.0.102` and `feature/openharmony-12` branches remain untouched.

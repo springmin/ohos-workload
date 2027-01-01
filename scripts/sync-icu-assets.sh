@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-[ -f "$W/packs/ridgraph-canonical.sha256" ] || { echo "not an ohos-workload checkout: $W" >&2; exit 1; }
+[ -d "$W/packs/Microsoft.OpenHarmony.Sdk" ] || { echo "not an ohos-workload checkout: $W" >&2; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "python3 is required" >&2; exit 1; }
 if [ -z "$VER" ]; then
     [ -f "$MANIFEST" ] || { echo "manifest not found: $MANIFEST" >&2; exit 1; }

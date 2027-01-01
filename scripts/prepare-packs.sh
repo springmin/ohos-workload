@@ -2,11 +2,6 @@
 # Build the thin platform ref assembly and lay out every local workload pack.
 #   scripts/prepare-packs.sh [--sha256 <hex>] [--record-sha256] [path-to-Microsoft.NETCore.App.Runtime.openharmony-arm64.nupkg]
 #
-# The pack ridgraph/PortableRuntimeIdentifierGraph.openharmony.json copies are generated first
-# from the canonical sdk-ohos/eng graph by scripts/sync-ridgraph.sh (byte-identical; the recorded
-# digest guards offline runs). Drift fails the layout instead of shipping a pack with a stale RID
-# graph.
-#
 # The BCL runtime pack artifact is verified against an expected sha256 *before* it is
 # unpacked. The expectation is (in order): RUNTIME_PACK_SHA256 / --sha256 (an explicit
 # digest always wins), the <artifact>.sha256 sidecar recorded by a previous run (it only
@@ -132,13 +127,7 @@ check_artifact() {
     echo "   sha256 OK ($_label) $_got"
 }
 
-echo "== 0/2 RID graph single source =="
-# The pack ridgraph copies are generated from the canonical sdk-ohos/eng graph (byte-identical);
-# without the sibling checkout the recorded digest still guards against hand edits. A drift is a
-# hard failure: the SDK and the workload would resolve different RID sets.
-sh "$W/scripts/sync-ridgraph.sh"
-
-echo "== 0b/2 ICU assets =="
+echo "== ICU assets =="
 # ICU binaries are verified against their tracked manifests; when the sibling asset checkout is
 # available materialize/refresh them, otherwise verify the already-materialized pack copies.
 if [ -d "${ICU_ASSET_ROOT:-$W/../dotnet-harmonyos/src/icu-harmonyos/assets}" ]; then

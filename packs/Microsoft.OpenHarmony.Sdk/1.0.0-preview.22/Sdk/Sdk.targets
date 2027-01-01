@@ -41,13 +41,8 @@
     <!-- No classic apphost: the .hap host (NAPI) loads hostfxr. The SDK's built-in
          apphost-less RID list does not know openharmony yet. -->
     <_RuntimeIdentifierUsesAppHost Condition=" '$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('openharmony')) ">false</_RuntimeIdentifierUsesAppHost>
-    <!-- The openharmony RIDs are not in the SDK's bundled RID graph yet; the workload carries
-         one. The legacy branch honors UseRidGraph=true (the SDK's own legacy graph has no
-         openharmony entries); the portable branch (the default for net8+) is the graph that is
-         byte-synced with sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json by
-         scripts/sync-ridgraph.sh. -->
-    <RuntimeIdentifierGraphPath Condition=" '$(RuntimeIdentifierGraphPath)' == '' and '$(UseRidGraph)' == 'true' ">$(MSBuildThisFileDirectory)../ridgraph/RuntimeIdentifierGraph.openharmony.json</RuntimeIdentifierGraphPath>
-    <RuntimeIdentifierGraphPath Condition=" '$(RuntimeIdentifierGraphPath)' == '' ">$(MSBuildThisFileDirectory)../ridgraph/PortableRuntimeIdentifierGraph.openharmony.json</RuntimeIdentifierGraphPath>
+    <!-- RuntimeIdentifierGraphPath comes from the installed SDK's bundled portable RID graph,
+         which carries the upstream openharmony-* entries (the workload no longer overrides it). -->
   </PropertyGroup>
 
   <!-- The platform-compatibility analyzer (CA1418) does not ship a built-in knowledge of the

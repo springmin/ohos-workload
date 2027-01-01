@@ -832,7 +832,7 @@ p0_selftests() {
     _src="$(src_ow)"
     _list="selftest-verify-kit.sh selftest-make-device-test-kit.sh"
     if [ "$FULL_SELFTESTS" = 1 ]; then
-        _list="selftest-ridgraph.sh selftest-packs.sh selftest-hap-targets.sh selftest-tasks.sh selftest-repo-hygiene.sh selftest-host-registry.sh selftest-host-window-bridge.sh selftest-host-a11y-table.sh selftest-host-status.sh selftest-host-trust.sh selftest-verify-kit.sh selftest-make-device-test-kit.sh"
+        _list="selftest-packs.sh selftest-hap-targets.sh selftest-tasks.sh selftest-repo-hygiene.sh selftest-host-registry.sh selftest-host-window-bridge.sh selftest-host-a11y-table.sh selftest-host-status.sh selftest-host-trust.sh selftest-verify-kit.sh selftest-make-device-test-kit.sh"
     fi
     _f=0; _ok=0
     for _s in $_list; do
@@ -1899,7 +1899,7 @@ phase_P6() {
         { err "cannot query CI runs for $_owrepo@$_owpin"; return 1; }
     printf '%s\n' "$_runs" > "$LOGDIR/p6-ow-runs.json"
     _f=0
-    for _wf in interaction pixel host-export ridgraph markdownlint; do
+    for _wf in interaction pixel host-export markdownlint; do
         _n="$(printf '%s\n' "$_runs" | python3 -c "
 import json,sys
 d=json.load(sys.stdin)

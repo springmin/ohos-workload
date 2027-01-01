@@ -1,7 +1,7 @@
 #!/bin/sh
 # Local preflight for ohos-workload: the five CI gates, with a PASS/FAIL/SKIP per step and a
 # summary at the end.
-#   1. repository gates, scripts/selftest-ridgraph.sh + scripts/selftest-packs.sh +
+#   1. repository gates, scripts/selftest-packs.sh +
 #      scripts/selftest-repo-hygiene.sh + scripts/selftest-tasks.sh +
 #      scripts/selftest-hap-targets.sh + scripts/selftest-selfsign.sh +
 #      scripts/selftest-sdk-defaults.sh + scripts/selftest-host-registry.sh +
@@ -9,11 +9,8 @@
 #      scripts/selftest-host-clipboard.sh + scripts/selftest-host-asset.sh +
 #      scripts/selftest-host-status.sh selftest-host-trust.sh +
 #      scripts/selftest-cut-kit.sh + scripts/selftest-csc-watchdog.sh +
-#      scripts/selftest-run-upstream-tests.sh + scripts/selftest-perf-gate.sh: the pack RID
-#      graph copies
-#      must match sdk-ohos/eng/PortableRuntimeIdentifierGraph.openharmony.json (byte-level when
-#      the sibling checkout is present, digest-level otherwise), the packed UseRidGraph branch
-#      must hold, every pack props/targets file must have an importer or be an entry point, a
+#      scripts/selftest-run-upstream-tests.sh + scripts/selftest-perf-gate.sh: every pack
+#      props/targets file must have an importer or be an entry point, a
 #      double import of Sdk.targets must not duplicate the platform items, the shipped module.json
 #      task must reproduce its documented bytes and reject broken input, the compiled packaging
 #      tasks must pass their unit tests and the packs must ship the built assembly, the ELF
@@ -140,10 +137,10 @@ if [ "$SKIP_INTERACTION" = 0 ] || [ "$SKIP_PIXEL" = 0 ]; then
 fi
 
 # ---------------------------------------------------------------- step 1: repository gates
-log "== step 1/5: repository gates (RID graph, pack lint, hap module.json, task unit tests, host window registry + bridge + clipboard NDK read + asset store, absolute paths, P0 perf-gate fixture) =="
+log "== step 1/5: repository gates (pack lint, hap module.json, task unit tests, host window registry + bridge + clipboard NDK read + asset store, absolute paths, P0 perf-gate fixture) =="
 PACK_GATE_DETAIL=""
 PACK_GATE_FAILED=0
-for gate in selftest-ridgraph.sh selftest-packs.sh selftest-hap-targets.sh selftest-tasks.sh selftest-selfsign.sh selftest-sdk-defaults.sh selftest-repo-hygiene.sh selftest-host-registry.sh selftest-host-window-bridge.sh selftest-host-a11y-table.sh selftest-host-clipboard.sh selftest-host-asset.sh selftest-host-status.sh selftest-host-trust.sh selftest-cut-kit.sh selftest-csc-watchdog.sh selftest-run-upstream-tests.sh selftest-perf-gate.sh; do
+for gate in selftest-packs.sh selftest-hap-targets.sh selftest-tasks.sh selftest-selfsign.sh selftest-sdk-defaults.sh selftest-repo-hygiene.sh selftest-host-registry.sh selftest-host-window-bridge.sh selftest-host-a11y-table.sh selftest-host-clipboard.sh selftest-host-asset.sh selftest-host-status.sh selftest-host-trust.sh selftest-cut-kit.sh selftest-csc-watchdog.sh selftest-run-upstream-tests.sh selftest-perf-gate.sh; do
     if [ ! -f "$W/scripts/$gate" ]; then
         warn "missing scripts/$gate"
         PACK_GATE_FAILED=1

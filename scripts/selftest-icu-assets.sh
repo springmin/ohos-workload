@@ -29,9 +29,8 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 REPO="$WORK/repo"
-mkdir -p "$REPO/scripts" "$REPO/packs/ridgraph-canonical.sha256.d" \
+mkdir -p "$REPO/scripts" "$REPO/packs/Microsoft.OpenHarmony.Sdk" \
     "$REPO/manifests/11.0.100/microsoft.net.sdk.openharmony"
-: > "$REPO/packs/ridgraph-canonical.sha256"
 cp "$W/scripts/sync-icu-assets.sh" "$REPO/scripts/sync-icu-assets.sh"
 cat > "$REPO/manifests/11.0.100/microsoft.net.sdk.openharmony/WorkloadManifest.json" <<'JSON'
 {
