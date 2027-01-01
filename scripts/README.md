@@ -50,5 +50,7 @@ Rescued from the working scratch on 2026-10-03 (see the inventory in
 
 | Script | Purpose |
 | --- | --- |
-| `selftest-12-workload.sh` | Offline contract gate for the `12.0.100` manifest and packs (31 checks): net12.0 Ref/Runtime layouts, API 20 default, `Microsoft.OpenHarmony` KnownFrameworkReference for net12.0, scoped NativeAOT runtime-pack label, OHOS ILCompiler tool signing, generated versions, net12.0 TestHost metadata, and the parameterized prepare/pack plumbing. |
+| `selftest-12-workload.sh` | Offline contract gate for the `12.0.100` manifest and packs (63 checks): net12.0 Ref/Runtime layouts, API 20 default, `Microsoft.OpenHarmony` KnownFrameworkReference for net12.0, x64 API<23 fail-closed MinApi/Icu guards, scoped NativeAOT runtime-pack label, OHOS ILCompiler tool signing, generated versions, net12.0 TestHost metadata, and the parameterized prepare/pack plumbing. |
 | `selftest-nativeaot-wiring.sh` | Uses the active 12.0.100 manifest's SDK pack version by default (override with `SELFTEST_SDK_PACK_VERSION`); T2 also pins that `RuntimePackLabels=NativeAOT` is scoped to `Microsoft.NETCore.App` and does not leak onto `Microsoft.OpenHarmony`. |
+| `selftest-x64-workload-bundle.sh` | Offline contract gate (40 checks) for x64 asset set 2 packing/fetching, deterministic `ohos-x64-workload-assets-2.tar.gz`, `X64_HOST_SO` staging, clean-checkout bundle workflow inputs, and `verify-x64-workload-bundle.sh` synthetic pass/fail cases. |
+| `selftest-maui-x64-workload.sh` | Offline contract gate (34 checks) for the local x64 MAUI workload pack generator: runs a synthetic fixture twice, verifies manifest/nupkgs/provenance/`SHA256SUMS`/determinism/installer dry-run, and pins slice-build/smoke-helper contracts. |
