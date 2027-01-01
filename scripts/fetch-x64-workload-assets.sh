@@ -7,7 +7,7 @@
 # stays in the output directory and is passed to prepare-packs.sh via
 # OPENHARMONY_X64_RUNTIME_NUPKG.
 #
-# Asset set 2 bundles the synced 1.0.11 host and the HTTP/3-ILLink-fixed BCL pack. It is
+# Asset set 2 bundles the synced host (unchanged from 1.0.11 into 1.0.12) and the HTTP/3-ILLink-fixed BCL pack. It is
 # prepared deterministically by scripts/pack-x64-workload-assets.sh; publish that tarball on
 # the runtime-ohos ci-x64-workload-assets-2 release before relying on the default URL. Until
 # then use a local file URL:

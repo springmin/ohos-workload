@@ -1082,7 +1082,7 @@ check_sources_contract() { # [<templates-dir>]
             return 1
         fi
     done
-    _active_tpl="$_root/packs/Microsoft.OpenHarmony.Sdk/1.0.11/templates"
+    _active_tpl="$_root/packs/Microsoft.OpenHarmony.Sdk/1.0.12/templates"
     if [ -d "$_active_tpl" ]; then
         check_source_tokens "$_active_tpl" || return 1
         check_lazy_kit_contract "$_active_tpl" || return 1
@@ -1095,7 +1095,7 @@ check_sources_contract() { # [<templates-dir>]
         check_subwindow_defer_contract "$_active_tpl" || return 1
         check_touch_paste_contract "$_active_tpl" || return 1
     fi
-    printf '    shell sources clean (no @ohos import, no dynamic @kit import, getContext(), decodeWithStream() or focusControl, no READ_PASTEBOARD request point), lazy @kit import contract, PRINT-URI printUri contract, AOT-STARTUP mount gate, E4-CAPACITY8 derived-slot-table/switch, C5 loadData-encoding, SEC7-F ask-rate/pending, N-SUBWINDOW capacity-switch, L7-M2 deferred-create-replay and TOUCH-PASTE default-on paste-entry contracts present, byte-identical across preview.22/23/24 and 1.0.3, and checked on active 1.0.11 (sources %s)\n' "$_hash"
+    printf '    shell sources clean (no @ohos import, no dynamic @kit import, getContext(), decodeWithStream() or focusControl, no READ_PASTEBOARD request point), lazy @kit import contract, PRINT-URI printUri contract, AOT-STARTUP mount gate, E4-CAPACITY8 derived-slot-table/switch, C5 loadData-encoding, SEC7-F ask-rate/pending, N-SUBWINDOW capacity-switch, L7-M2 deferred-create-replay and TOUCH-PASTE default-on paste-entry contracts present, byte-identical across preview.22/23/24 and 1.0.3, and checked on active 1.0.12 (sources %s)\n' "$_hash"
 }
 
 # pack_abc_provenance_json <dist-dir>: prints the provenance document for the two dist

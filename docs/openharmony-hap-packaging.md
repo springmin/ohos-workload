@@ -1495,34 +1495,37 @@ build-time bundle and fails with `Load Page Failed` after the bundle changes.
   `templates/ets/modules.abc` in preview.22/23/24 in lockstep and refreshes the
   `templates/ets/abc-provenance.json` record (schema 1: per-variant size, sha256, abc version and
   the source hashes; plus the pinned compiler identity).
-  The active 12.0 development Sdk pack `1.0.11` (unpublished; published r9 is `1.0.10`) has its
-  own TZDIR-aware template set and provenance record:
-  build its UI shell with `ARKTS_TEMPLATE_PACK_VERSION=1.0.11 ARKTS_SHELL_VARIANT=ui` and install
-  `dist/ets/modules.abc` as `packs/Microsoft.OpenHarmony.Sdk/1.0.11/templates/ets/modules.ui.abc`
+  The active 12.0 development Sdk pack `1.0.12` (unpublished; precedence
+  `1.0.11` historical V0–V7 candidate; published r9 is `1.0.10`) has its own TZDIR-aware
+  template set and provenance record:
+  build its UI shell with `ARKTS_TEMPLATE_PACK_VERSION=1.0.12 ARKTS_SHELL_VARIANT=ui` and install
+  `dist/ets/modules.abc` as `packs/Microsoft.OpenHarmony.Sdk/1.0.12/templates/ets/modules.ui.abc`
   with the refreshed `abc-provenance.json` (headless `modules.abc` is unchanged unless its
   EntryAbility source changes); `scripts/selftest-12-workload.sh` verifies the active-pack
-  provenance digest and source hashes. Pack `1.0.11` adds the `createShellSubWindow` guard
+  provenance digest and source hashes. Pack `1.0.12` is byte-identical in templates/host/abc
+  to `1.0.11` plus the x64 API<23 fail-closed `OpenHarmony.MinApi.targets` guard; pack `1.0.11`
+  added the `createShellSubWindow` guard
   (`Index.ets`, pre-sync abc 652,472 B sha256 `32e40841...80979`) that recovers a child via
   `window.findWindow(name)` if `createSubWindowWithOptions` resolves `undefined` and reports
   `801` instead of crashing when the runtime creates no child; boot30 on KaihongOS 6.1 x86
   confirmed the runtime creates no child (`findWindow` 1300002), so x64 multi-window remains
   unsupported on that image. On 2027-01-01 the 12.0/1.0.24 line was synced with the batch 2/3
-  fixes: the active 1.0.11 `Index.ets` gains `import lazy` optional kits, the print URI
+  fixes: the historical 1.0.11 `Index.ets` gained `import lazy` optional kits, the print URI
   conversion (`fileUri.getUriFromPath`) and the `accessibilityDiagnostic` display, its targets
   and string resources gain `GET_NETWORK_INFO` / `permission_reason_network_info`, and its
   rebuilt UI shell is 647,516 B sha256 `0a72c956...8e994d` (source
   `db96a43b...713076`); the headless `modules.abc` is unchanged (32,908 B sha256
   `51ebc414...d3891`). The active pack's host binaries are arm64
-  `44020cab...3fc823` and x64 `466297ea...e56077`; `--check-sources` checks the active 1.0.11
-  templates in addition to preview.22/23/24 and 1.0.3. Historical `1.0.10` source/abc remain
-  unchanged.
+  `44020cab...3fc823` and x64 `466297ea...e56077`; `--check-sources` checks the active 1.0.12
+  templates in addition to preview.22/23/24 and 1.0.3. Historical `1.0.11` and `1.0.10`
+  source/abc remain unchanged.
 - **Gates** (`--check-sources` / `--check-pack-abc`, both wired into the build):
   - source contract: no `@ohos` module/dynamic import, no literal dynamic `@kit` import
     (optional kits must use `import lazy`, with the lazy lines pinned), no global
     `getContext()`, no `decodeWithStream()`, no global `focusControl`, and the print URI
     conversion (`fileUri.getUriFromPath` -> `print.print([printUri], context)`) is pinned in
     `templates/ets/**/*.ets`; preview.22/23/24 and 1.0.3 must be byte-identical, while the
-    active 1.0.11 templates are checked individually (the fixture harness pins them too);
+    active 1.0.12 templates are checked individually (the fixture harness pins them too);
   - abc provenance: per variant the recorded size/sha256/abc version, the payload literals
     (`dotnet-payload`/`bundleCodeDir`/`payload-in-libs`/`dotnet.marker`) and the UI literals
     (`ohos_dotnet_surface`/`ohos_dotnet_input`/`__hwvInvokeDotNet`/`./map/MapOverlay`/
@@ -2035,7 +2038,8 @@ Further clean-install/launch probes on the same QEMU TCG VM (2026-12-26, boot17-
   `abc-provenance.json` refreshed for the new `Index.ets` hash (headless `modules.abc`
   unchanged). `selftest-12-workload.sh` now pins the active-pack abc bytes/sha256,
   `pages/Index.ets` provenance and the x86_64 probe (50/50 at that point; 53/53 on the
-  current 1.0.24/1.0.11 dev repack). Boot20 QEMU TCG clean-install
+  historical 1.0.24/1.0.11 dev repack; current active local candidate is 1.0.25/1.0.12).
+  Boot20 QEMU TCG clean-install
   with signed `x64hap-tlsdiag-release4.hap` (99,684,875 B, sha256
   `0dcfc17a73b043e0aee8bd77364162c2f0aa1d30ef29adc4106dc07367c14add`) verified
   `BaseDirectory=/data/storage/el1/bundle/entry/libs/x86_64` and

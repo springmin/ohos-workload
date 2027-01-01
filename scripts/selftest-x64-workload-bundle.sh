@@ -29,7 +29,7 @@ check_contains "$PACK" ".codesign" "asset packer checks the signed x64 host"
 check_contains "$PACK" "TARBALL_SHA256" "asset packer prints the deterministic tarball digest"
 check_contains "$FETCH" "ci-x64-workload-assets-2/ohos-x64-workload-assets-2.tar.gz" "fetcher pins asset set 2"
 check_contains "$FETCH" "60fbd610a33281efcfed47fee6069bb94f5688befcfa12019021a9b5d5578990" "fetcher pins set 2 tarball digest"
-check_contains "$FETCH" "466297ea2383c90c8bef884d6fa8129a767a965dc231cd7f3df2d3f924e56077" "fetcher pins the synced 1.0.11 host digest"
+check_contains "$FETCH" "466297ea2383c90c8bef884d6fa8129a767a965dc231cd7f3df2d3f924e56077" "fetcher pins the synced host digest"
 check_contains "$FETCH" "2d1871424168b0c703f84472dc1ceebf69e72b2f7a88c67fb34b027424a19af0" "fetcher pins the HTTP/3-fixed x64 BCL nupkg digest"
 check_contains "$FETCH" "OPENHARMONY_X64_WORKLOAD_ASSET_URL" "fetcher supports local/overridden asset URL"
 check_contains "$FETCH" "OPENHARMONY_X64_HOST_SO" "fetcher supports local host+nupkg overrides"
@@ -53,7 +53,7 @@ import zipfile
 
 repo = pathlib.Path(sys.argv[1])
 work = pathlib.Path(sys.argv[2])
-minapi = (repo / "packs/Microsoft.OpenHarmony.Sdk/1.0.11/targets/OpenHarmony.MinApi.targets").read_text(encoding="utf-8")
+minapi = (repo / "packs/Microsoft.OpenHarmony.Sdk/1.0.12/targets/OpenHarmony.MinApi.targets").read_text(encoding="utf-8")
 
 
 def elf(machine=62, etype=3):
@@ -81,7 +81,7 @@ def make_bundle(name, bad_host=False, trimmed_http=False, arm64_only=False, miss
     mdir.mkdir(parents=True)
     feed.mkdir(parents=True)
     packs = {
-        "Microsoft.OpenHarmony.Sdk": {"kind": "sdk", "version": "1.0.11"},
+        "Microsoft.OpenHarmony.Sdk": {"kind": "sdk", "version": "1.0.12"},
         "Microsoft.OpenHarmony.Ref.26.0": {"kind": "framework", "version": "1.0.2"},
         "Microsoft.OpenHarmony.Runtime.26.0.openharmony-arm64": {"kind": "framework", "version": "1.0.2"},
         "Microsoft.OpenHarmony.Runtime.26.0.openharmony-x64": {"kind": "framework", "version": "1.0.2"},
@@ -104,7 +104,7 @@ def make_bundle(name, bad_host=False, trimmed_http=False, arm64_only=False, miss
         del packs[missing_id]
         workload_packs = [p for p in workload_packs if p != missing_id]
     manifest = {
-        "version": "1.0.24",
+        "version": "1.0.25",
         "workloads": {"openharmony": {"description": "probe", "packs": workload_packs, "platforms": platforms}},
         "packs": packs,
     }
@@ -127,7 +127,7 @@ def make_bundle(name, bad_host=False, trimmed_http=False, arm64_only=False, miss
         "icu/OpenHarmony-v6.1-Release/x86_64/icudt74l.dat": b"data",
         "targets/OpenHarmony.MinApi.targets": minapi.encode(),
     }
-    nupkg(feed / "Microsoft.OpenHarmony.Sdk.1.0.11.nupkg", sdk_files)
+    nupkg(feed / "Microsoft.OpenHarmony.Sdk.1.0.12.nupkg", sdk_files)
 
     # Platform runtime pack
     platform_pack = {

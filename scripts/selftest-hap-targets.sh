@@ -218,7 +218,7 @@ fi
 # GET_NETWORK_INFO source pin: Connectivity reads the default network through the NetConn NDK
 # and needs this system_grant permission; every shipped pack's matrix and reason string must
 # keep the network feature entry (T5 also proves the resolved module.json output).
-if python3 - "$W" "$PACK_VERSIONS 1.0.3 1.0.11" <<'PY'
+if python3 - "$W" "$PACK_VERSIONS 1.0.3 1.0.11 1.0.12" <<'PY'
 import json, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
 versions = sys.argv[2].split()

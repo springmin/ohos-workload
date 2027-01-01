@@ -7,7 +7,7 @@ KaihongOS `6.1.2.00` x86_64 / OpenHarmony 6.1.0.35 / API 23（VMware VM）。
 
 关联文档：
 
-- `docs/12.0-openharmony-workload.md`（12.0 包、1.0.24/1.0.11 构建与同步记录）
+- `docs/12.0-openharmony-workload.md`（12.0 包、1.0.25/1.0.12 当前候选与 1.0.24/1.0.11 历史记录）
 - `docs/openharmony-x64-1.0.11-regression-validation.md`（2027-01-01 V0–V7 回归单与结果）
 - `docs/openharmony-x64-kaihongos-vmware-physical-test-plan.md`（stock VMware/物理机手册）
 - `docs/openharmony-x64-vmware-public-network-9check.md`（独立公网能力 9 项检查）
@@ -23,12 +23,12 @@ KaihongOS `6.1.2.00` x86_64 / OpenHarmony 6.1.0.35 / API 23（VMware VM）。
 | API 20–22 | **fail-closed**：`OpenHarmony.MinApi.targets` 在 restore/build/design-time 直接报错，说明 x64 无 API 20–22 runtime pack / ICU 72.1 资产；`OpenHarmony.Icu.targets` 保留第二道防线 |
 | API 24/25 | 配置/平台版本映射存在，未做独立设备验证；不作为支持声明 |
 | API 26 通用 x64 | 代码/资产按 API 23+ 同规则构建，但尚无通用 OpenHarmony 7.0 x64 实测环境；待补 |
-| 版本号 | 与 arm64 同一发布线一致（如 runtime/ASP.NET Core `12.0.0-dev`、candidate bundle `1.0.24`、Sdk `1.0.11`）；不为 x64 引入 `-x64` 独立版本号 |
+| 版本号 | 与 arm64 同一发布线一致（当前本地候选 bundle `1.0.25` / Sdk `1.0.12`；历史 V0–V7 候选 `1.0.24`/`1.0.11`；runtime/ASP.NET Core `12.0.0-dev`）；不为 x64 引入 `-x64` 独立版本号 |
 | 支持层级 | 当前仅 **bounded feasibility**：包/构建/运行实测通过；不承诺发布资产、商店上架、FIPS、性能对标或 bare-metal/KVM 结论 |
 
 ### API < 23 的 fail-closed 行为
 
-`packs/Microsoft.OpenHarmony.Sdk/1.0.11/targets/OpenHarmony.MinApi.targets` 通过
+`packs/Microsoft.OpenHarmony.Sdk/1.0.12/targets/OpenHarmony.MinApi.targets` 通过
 `RuntimeIdentifier=openharmony-x64`、`RuntimeIdentifiers` 包含 `openharmony-x64` 或
 `OpenHarmonyAbi=x86_64` 识别 x64 请求；当 `TargetPlatformVersion < 23` 时在
 `_OpenHarmonyValidateMinimumApiVersion` 报错（`BeforeTargets="PrepareForBuild;
@@ -38,15 +38,17 @@ ProcessFrameworkReferences;DesignTimeBuild;_GenerateRestoreGraph"`）：
 > There is no x86_64 API 20-22 runtime pack or ICU 72.1 asset band; target API 23.0+
 > (for example net12.0-openharmony23.0) or use openharmony-arm64 for API 20-22.
 
-`packs/Microsoft.OpenHarmony.Sdk/1.0.10` 及更早发布 pack 不重写；该契约从 active 1.0.11
-起生效，并由 `scripts/selftest-12-workload.sh` 与 `scripts/verify-x64-workload-bundle.sh`
-校验。
+`packs/Microsoft.OpenHarmony.Sdk/1.0.11` 及更早 pack 保持历史内容；该契约从 active 1.0.12
+起生效（manifest/bundle 同步升级为 1.0.25，因 workload install 跳过替换同版本 pack），
+并由 `scripts/selftest-12-workload.sh` 与 `scripts/verify-x64-workload-bundle.sh` 校验。
+已在安装 1.0.25/1.0.12 的测试 SDK 上实测：x64 `net12.0-openharmony22.0` 构建在
+`MinApi.targets` 报 API 23+ 错误，x64 `net12.0-openharmony23.0` 构建通过（0 warning/0 error）。
 
 ## 2. 能力支持矩阵（stock KaihongOS 6.1 x86_64 / API 23，2027-01-01）
 
 | 能力 | 状态 | 边界 / 证据 |
 | --- | --- | --- |
-| Sdk/workload 安装、x64 host/ICU/TZDIR、HAP 打包签名 | **支持（bounded）** | bundle `f8c5b334...` / Sdk `1.0.11` / x64 host `466297ea...` / UI abc `0a72c956...` / headless `51ebc414...`；V0–V7 证据见回归单；`GET_NETWORK_INFO` + `INTERNET` 已验证 |
+| Sdk/workload 安装、x64 host/ICU/TZDIR、HAP 打包签名 | **支持（bounded）** | 当前重建候选 bundle `cc04d93d...`（1.0.25）/ Sdk `1.0.12` nupkg `eb250114...`，`verify-x64-workload-bundle.sh --require-x64` PASS；V0–V7 设备证据见 1.0.24 / Sdk `1.0.11` 历史回归单（bundle `f8c5b334...`），host `466297ea...` / UI abc `0a72c956...` / headless `51ebc414...` 未变；`GET_NETWORK_INFO` + `INTERNET` 已验证 |
 | JIT 运行时（CoreCLR/JIT/GC/BCL） | **支持（bounded）** | V1/V2/V3 运行、TZDIR/Berlin `zones=419`、ASP.NET/MAUI 探针均通过；260+ 项 API 构建由既有自测与 V0 覆盖 |
 | NativeAOT | **已实测（bounded）** | 早期 stock KaihongOS 6.1.2.00 验证中 signed AOT HAP clean install/launch 通过（`dynamicCode=False`）；未纳入本次 1.0.11 V0–V7 重跑，保持为已记录能力、release gate 仍需复核 |
 | ASP.NET Core loopback / HTTP/2 / HTTP/3 / QUIC | **支持（bounded）** | V2 两次 `passed=23 failed=0`；`dp-persist` new→reused；`https-h3=ok(ok(http/3))`、`quic-loopback`、`quic-kestrel`；需使用含 HTTP/3 ILLink 修复的 `System.Net.Http.dll`（`6bfdb4d6...`）与 x86_64 `libmsquic.so` |

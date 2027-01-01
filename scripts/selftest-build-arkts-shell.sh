@@ -878,12 +878,12 @@ sh "$BUILD_SCRIPT" --check-sources "$T20_TPL" > "$WORK/T20-missing.log" 2>&1 && 
 assert_rc 1 "$_rc" "T20 a missing printUri conversion is refused"
 assert_contains "T20 names the missing PRINT-URI contract" "the PRINT-URI contract is missing" "$WORK/T20-missing.log"
 
-# The active 12.0 development pack 1.0.11 has its own TZDIR-aware source set and must pass
+# The active 12.0 development pack 1.0.12 has its own TZDIR-aware source set and must pass
 # the same source contract (explicit directory mode skips the preview byte-identity check).
-if [ -d "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.11/templates" ]; then
-    sh "$BUILD_SCRIPT" --check-sources "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.11/templates" > "$WORK/T20-active-1011.log" 2>&1
-    assert_rc 0 $? "T20 the active 1.0.11 templates pass --check-sources"
-    assert_contains "T20 reports the active 1.0.11 templates" "shell source contract clean:" "$WORK/T20-active-1011.log"
+if [ -d "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.12/templates" ]; then
+    sh "$BUILD_SCRIPT" --check-sources "$SELFTEST_DIR/../packs/Microsoft.OpenHarmony.Sdk/1.0.12/templates" > "$WORK/T20-active-1012.log" 2>&1
+    assert_rc 0 $? "T20 the active 1.0.12 templates pass --check-sources"
+    assert_contains "T20 reports the active 1.0.12 templates" "shell source contract clean:" "$WORK/T20-active-1012.log"
 fi
 
 # ---- summary -------------------------------------------------------------------------

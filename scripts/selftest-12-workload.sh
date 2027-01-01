@@ -14,7 +14,7 @@
 #                an OpenHarmony build host.
 #   T4 reporting generated BundledVersions.targets and the 12.0 TestHost tool match the manifest.
 #   T5 plumbing  prepare-packs/pack-workload-bundle carry the parameterized 12.0 build path.
-#   T6 tzdata    the active 1.0.11 Sdk pack stages OpenHarmonyTzDataDir as tzdata.zip and the
+#   T6 tzdata    the active 1.0.12 Sdk pack stages OpenHarmonyTzDataDir as tzdata.zip and the
 #                rebuilt ArkTS shells extract it; provenance matches the template sources.
 #
 # This suite is offline and needs no SDK, device or materialized ICU/ELF binaries. Env:
@@ -376,7 +376,7 @@ check('private async createShellSubWindow' in index_source
       and '(failure as BusinessError).code = 801' in index_source,
       'T6 createShellSubWindow guards undefined createSubWindowWithOptions with findWindow/801')
 
-# T7 active-pack sync fixes (12.0 / 1.0.24 refresh): the active 1.0.11 shell carries the
+# T7 active-pack sync fixes (12.0 / 1.0.25 refresh): the active 1.0.12 shell carries the
 # same lazy imports, print URI fix and accessibility provider diagnostic as the 11.0.2 line,
 # and its targets/strings declare GET_NETWORK_INFO for the network feature.
 index11 = (ets_root / 'pages' / 'Index.ets').read_text(encoding='utf-8')
@@ -385,21 +385,21 @@ check('import lazy { photoAccessHelper } from \'@kit.MediaLibraryKit\';' in inde
       and 'const task: print.PrintTask = await print.print([printUri], context);' in index11
       and 'print.print([path]' not in index11
       and 'accessibilityDiagnostic' in index11,
-      'T7 active 1.0.11 shell carries lazy @kit imports, the print URI conversion and the a11y provider diagnostic')
+      'T7 active 1.0.12 shell carries lazy @kit imports, the print URI conversion and the a11y provider diagnostic')
 check(re.search(r"^\s*[^/\s].*import\(['\"]@kit\.", index11, re.M) is None,
-      'T7 active 1.0.11 shell has no literal dynamic @kit import')
+      'T7 active 1.0.12 shell has no literal dynamic @kit import')
 hap11 = (sdk_root / 'targets' / 'OpenHarmony.Hap.targets').read_text(encoding='utf-8')
 m = re.search(r'<_OpenHarmonyFeaturePermission Include="ohos\.permission\.GET_NETWORK_INFO">(.*?)</_OpenHarmonyFeaturePermission>', hap11, re.S)
 check(m is not None and '<Feature>network</Feature>' in m.group(1)
       and '<GrantMode>system_grant</GrantMode>' in m.group(1)
       and '<Reason>$string:permission_reason_network_info</Reason>' in m.group(1),
-      'T7 active 1.0.11 targets declare GET_NETWORK_INFO in the network feature')
+      'T7 active 1.0.12 targets declare GET_NETWORK_INFO in the network feature')
 try:
     strings11 = json.loads((ets_root / '..' / 'resources' / 'base' / 'element' / 'string.json').read_text(encoding='utf-8'))['string']
     has_reason = any(s.get('name') == 'permission_reason_network_info' for s in strings11)
 except Exception:
     has_reason = False
-check(has_reason, 'T7 active 1.0.11 string resources carry permission_reason_network_info')
+check(has_reason, 'T7 active 1.0.12 string resources carry permission_reason_network_info')
 
 for status, message in results:
     print(f'{status}|{message}')

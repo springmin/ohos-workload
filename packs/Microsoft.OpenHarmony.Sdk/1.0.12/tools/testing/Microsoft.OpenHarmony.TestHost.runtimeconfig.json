@@ -1,0 +1,13 @@
+{
+  "runtimeOptions": {
+    "tfm": "net12.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "12.0.0-dev"
+    },
+    "configProperties": {
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+    }
+  }
+}

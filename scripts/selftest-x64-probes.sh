@@ -2,7 +2,7 @@
 # selftest-x64-probes.sh - offline contract checks for test/x64-probes.
 #
 # Verifies the durable x64 feasibility probe sources and build script stay
-# aligned with the active Sdk 1.0.11 shell, the offline ASP.NET Core
+# aligned with the active Sdk 1.0.12 shell, the offline ASP.NET Core
 # Internal.Assets feed flow, the expanded web/MAUI coverage probes, and the
 # durable V7 WebView probe + kit mode.
 set -u

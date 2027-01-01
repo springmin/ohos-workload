@@ -28,12 +28,6 @@
       <_OpenHarmonyTargetPlatformVersionValid Condition=" '$(_OpenHarmonyTargetPlatformVersionDotted)' != '' ">$([System.Text.RegularExpressions.Regex]::IsMatch('$(_OpenHarmonyTargetPlatformVersionDotted)', '^[0-9]+\.[0-9]+$').ToString().ToLowerInvariant())</_OpenHarmonyTargetPlatformVersionValid>
       <_OpenHarmonyTargetPlatformVersionNormalized Condition=" '$(_OpenHarmonyTargetPlatformVersionValid)' == 'true' ">$([System.Version]::Parse('$(_OpenHarmonyTargetPlatformVersionDotted)').ToString(2))</_OpenHarmonyTargetPlatformVersionNormalized>
       <_OpenHarmonyTargetPlatformApiLevel Condition=" '$(_OpenHarmonyTargetPlatformVersionValid)' == 'true' ">$([System.Version]::Parse('$(_OpenHarmonyTargetPlatformVersionDotted)').Major)</_OpenHarmonyTargetPlatformApiLevel>
-      <!-- openharmony-x64 is supported on API 23+ only (ICU 74.2 band and the 26.0
-           Runtime pack); API 20-22 arm64 has no x64 runtime/ICU assets, so fail closed
-           during restore/build/design-time instead of emitting a broken HAP. -->
-      <_OpenHarmonyX64Requested Condition=" '$(OpenHarmonyAbi)' == 'x86_64' ">true</_OpenHarmonyX64Requested>
-      <_OpenHarmonyX64Requested Condition=" '$(RuntimeIdentifier)' == 'openharmony-x64' ">true</_OpenHarmonyX64Requested>
-      <_OpenHarmonyX64Requested Condition=" '$(RuntimeIdentifiers)' != '' and $([System.String]::Copy('$(RuntimeIdentifiers)').Contains('openharmony-x64')) ">true</_OpenHarmonyX64Requested>
       <_OpenHarmonyTargetSupportedIsSimple>$([System.Text.RegularExpressions.Regex]::IsMatch('$(SupportedOSPlatformVersion)', '^[0-9]+(\.[0-9]+)?$').ToString().ToLowerInvariant())</_OpenHarmonyTargetSupportedIsSimple>
       <_OpenHarmonyTargetSupportedHasDot>$([System.String]::Copy('$(SupportedOSPlatformVersion)').Contains('.').ToString().ToLowerInvariant())</_OpenHarmonyTargetSupportedHasDot>
       <_OpenHarmonyTargetSupportedDotted Condition=" '$(_OpenHarmonyTargetSupportedHasDot)' == 'true' ">$(SupportedOSPlatformVersion)</_OpenHarmonyTargetSupportedDotted>
@@ -58,8 +52,6 @@
            Text="OpenHarmonyMinApiLevel '$(OpenHarmonyMinApiLevel)' must be an integer API level (for example 20)." />
     <Error Condition=" '$(_OpenHarmonyTargetPlatformVersionValid)' != 'true' "
            Text="TargetPlatformVersion '$(TargetPlatformVersion)' is not a valid OpenHarmony target platform version." />
-    <Error Condition=" '$(_OpenHarmonyX64Requested)' == 'true' and '$(_OpenHarmonyTargetPlatformApiLevel)' != '' and $(_OpenHarmonyTargetPlatformApiLevel) &lt; 23 "
-           Text="OpenHarmony x86_64 (RID openharmony-x64 / ABI x86_64) requires API 23 or later, but TargetPlatformVersion is '$(TargetPlatformVersion)' (API $(_OpenHarmonyTargetPlatformApiLevel)). There is no x86_64 API 20-22 runtime pack or ICU 72.1 asset band; target API 23.0+ (for example net12.0-openharmony23.0) or use openharmony-arm64 for API 20-22." />
     <Error Condition=" '$(_OpenHarmonySupportedBelowFloor)' == 'true' or '$(_OpenHarmonySupportedAboveTarget)' == 'true' "
            Text="SupportedOSPlatformVersion must be between 20.0 and $(TargetPlatformVersion), but was '$(SupportedOSPlatformVersion)'." />
     <Error Condition=" '$(_OpenHarmonyMinApiLevelNumeric)' != '' and '$(_OpenHarmonyTargetPlatformApiLevel)' != '' and ( $(_OpenHarmonyMinApiLevelNumeric) &lt; 20 or $(_OpenHarmonyMinApiLevelNumeric) &gt; $(_OpenHarmonyTargetPlatformApiLevel) ) "

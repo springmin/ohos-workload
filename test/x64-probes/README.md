@@ -90,17 +90,21 @@ test guide, kit verification, probe runner and result collector.
 ## Build
 
 Prerequisites: a 12.0 SDK with the OpenHarmony x64-capable workload installed
-(published r9 dev pack 1.0.10 / workload 1.0.23, or the unpublished 2027-01-01
-synced 1.0.11 pack under manifest 1.0.24), an OpenHarmony NDK/toolchain
-(`OpenHarmonySdkRoot` or `OHOS_SDK_ROOT`), and a local NuGet folder feed with
-`Microsoft.AspNetCore.App.Internal.Assets.12.0.0-dev.nupkg` (the workload
-bundle's `feed/` directory works).
+(published r9 dev pack 1.0.10 / workload 1.0.23, the historical V0–V7 synced
+1.0.11 pack under manifest 1.0.24, or the current rebuilt 1.0.12 pack under
+manifest 1.0.25 which adds the x64 API<23 MinApi fail-closed guard), an
+OpenHarmony NDK/toolchain (`OpenHarmonySdkRoot` or `OHOS_SDK_ROOT`), and a local
+NuGet folder feed with `Microsoft.AspNetCore.App.Internal.Assets.12.0.0-dev.nupkg`
+(the workload bundle's `feed/` directory works).
 
-For the 12.0 / 1.0.24 synced 1.0.11 x64 regression handoff (x64 host
+For the 12.0 / 1.0.24 historical synced 1.0.11 x64 regression handoff (x64 host
 `466297ea...`, UI abc `0a72c956...`), follow
 `docs/openharmony-x64-1.0.11-regression-validation.md`; set
 `OPENHARMONY_SDK_PACK_VERSION=1.0.11` and pass the 1.0.11 UI abc explicitly as
-shown there.
+shown there. For the rebuilt 1.0.25 / Sdk 1.0.12 candidate use
+`OPENHARMONY_SDK_PACK_VERSION=1.0.12` and
+`packs/Microsoft.OpenHarmony.Sdk/1.0.12/templates/ets/modules.ui.abc` (same UI
+abc `0a72c956...`).
 
 ```sh
 sh scripts/fetch-aspnetcore-internal-assets.sh .feed-extra
