@@ -8,9 +8,9 @@
 # OPENHARMONY_X64_RUNTIME_NUPKG.
 #
 # Asset set 2 bundles the synced host (unchanged from 1.0.11 into 1.0.12) and the HTTP/3-ILLink-fixed BCL pack. It is
-# prepared deterministically by scripts/pack-x64-workload-assets.sh; publish that tarball on
-# the runtime-ohos ci-x64-workload-assets-2 release before relying on the default URL. Until
-# then use a local file URL:
+# prepared deterministically by scripts/pack-x64-workload-assets.sh and published as a
+# prerelease asset on runtime-ohos@ci-x64-workload-assets-2. If GitHub release downloads are
+# unreachable, use a local file URL or host/nupkg overrides:
 #   OPENHARMONY_X64_WORKLOAD_ASSET_URL=file:///path/ohos-x64-workload-assets-2.tar.gz \
 #   OPENHARMONY_X64_WORKLOAD_ASSET_SHA256=60fbd610... sh scripts/fetch-x64-workload-assets.sh
 #
@@ -63,7 +63,7 @@ else
     echo "== downloading $URL"
     if ! curl -fsSL --retry 3 --connect-timeout 20 -o "$TAR" "$URL"; then
         echo "fetch-x64-workload-assets: download failed for $URL" >&2
-        echo "  If ci-x64-workload-assets-2 is not published yet, prepare the local archive with scripts/pack-x64-workload-assets.sh and pass OPENHARMONY_X64_WORKLOAD_ASSET_URL=file://<path> (or set both local overrides)." >&2
+        echo "  Check network/proxy access to the GitHub release asset, or prepare the local archive with scripts/pack-x64-workload-assets.sh and pass OPENHARMONY_X64_WORKLOAD_ASSET_URL=file://<path> (or set both local overrides)." >&2
         exit 1
     fi
     GOT="$(sha256sum "$TAR" | cut -d' ' -f1)"

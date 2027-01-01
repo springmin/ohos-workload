@@ -128,6 +128,8 @@ x64 架构 porting 差异，无法通过照搬 arm64 的 ArkTS/managed 代码解
 - API 26 通用 OpenHarmony 7.0 x86_64 镜像上的构建/运行/平台限制复评（createdump、
   多窗口、API 23–26 映射）；
 - 官方/社区 x64 MAUI workload pack（`dotnet/maui#42384`）与正式 x64 bundle/feed/CI pin；
-- x64 asset set 2（已准备确定性 tarball，见 `scripts/pack-x64-workload-assets.sh`）的发布
-  确认，以及 frozen 11.0.2 发布后按确认时机合入 `feature/openharmony*`；
+- x64 asset set 2 已发布为 prerelease `springmin/runtime-ohos@ci-x64-workload-assets-2`
+  （`ohos-x64-workload-assets-2.tar.gz` sha256 `60fbd610...` + `SHA256SUMS`，由
+  `scripts/pack-x64-workload-assets.sh` 确定性生成）；frozen 11.0.2 发布后按确认时机合入
+  `feature/openharmony*` 仍待定；
 - x64 产品发布/商店/签名策略与支持级别决策。
