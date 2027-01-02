@@ -1,6 +1,6 @@
 # OpenHarmony x86_64 / KaihongOS 6.1 支持矩阵与平台边界
 
-**状态（2027-01-01）：** bounded x86_64 feasibility 基线；**不是** x64 发布/GA/商店支持声明。
+**状态（2027-01-02）：** bounded x86_64 feasibility 基线；**不是** x64 发布/GA/商店支持声明。
 arm64 API 20/23/26 仍是主发布线；x64 目标固定为 **API 23 起**（`net12.0-openharmony23.0+`，
 `RuntimeIdentifier=openharmony-x64`，`OpenHarmonyAbi=x86_64`）。现有实测基线是 stock
 KaihongOS `6.1.2.00` x86_64 / OpenHarmony 6.1.0.35 / API 23（VMware VM）。
@@ -49,13 +49,13 @@ ProcessFrameworkReferences;DesignTimeBuild;_GenerateRestoreGraph"`）：
 
 | 能力 | 状态 | 边界 / 证据 |
 | --- | --- | --- |
-| Sdk/workload 安装、x64 host/ICU/TZDIR、HAP 打包签名 | **支持（bounded）** | 当前候选 bundle `cc04d93d...`（1.0.25）/ Sdk `1.0.12` nupkg `eb250114...` 已于 2027-01-02 在 stock KaihongOS 6.1.2.00 x86_64/API 23 VM 完成 **V0–V7 PASS**（结果包 `14e5a361...`、报告 `a7565859...`、证据归档 `evidence/x64-1.0.25-regression-20270102.tar.gz`，见 `docs/openharmony-x64-1.0.25-regression-validation.md`）；`verify-x64-workload-bundle.sh --require-x64` PASS；历史 1.0.24/1.0.11 证据仍保留。host `466297ea...` / UI abc `0a72c956...` / headless `51ebc414...`、`GET_NETWORK_INFO` + `INTERNET` 已验证 |
+| Sdk/workload 安装、x64 host/ICU/TZDIR、HAP 打包签名 | **支持（bounded）** | 当前候选 bundle `cc04d93d...`（1.0.25）/ Sdk `1.0.12` nupkg `eb250114...` 已于 2027-01-02 在 stock KaihongOS 6.1.2.00 x86_64/API 23 VM 完成 **V0–V7 PASS**（结果包 `14e5a361...`、报告 `a7565859...`、完整提交 ZIP `07e64d0b...`、证据目录 `evidence/x64-1.0.25-regression-20270102/`，见 `docs/openharmony-x64-1.0.25-regression-validation.md`）；完整提交的构建侧 provenance/API22-23 日志/4 个 signed HAP/kit tar 与 V7 截图均已独立复核（本地 ARM64 `verify-app` extension 兼容性限制见验证文档）；`verify-x64-workload-bundle.sh --require-x64` PASS；历史 1.0.24/1.0.11 证据仍保留。host `466297ea...` / UI abc `0a72c956...` / headless `51ebc414...`、`GET_NETWORK_INFO` + `INTERNET` 已验证 |
 | JIT 运行时（CoreCLR/JIT/GC/BCL） | **支持（bounded）** | V1/V2/V3 运行、TZDIR/Berlin `zones=419`、ASP.NET/MAUI 探针均通过；260+ 项 API 构建由既有自测与 V0 覆盖 |
 | NativeAOT | **已实测（bounded）** | 早期 stock KaihongOS 6.1.2.00 验证中 signed AOT HAP clean install/launch 通过（`dynamicCode=False`）；未纳入本次 1.0.11 V0–V7 重跑，保持为已记录能力、release gate 仍需复核 |
 | ASP.NET Core loopback / HTTP/2 / HTTP/3 / QUIC | **支持（bounded）** | V2 两次 `passed=23 failed=0`；`dp-persist` new→reused；`https-h3=ok(ok(http/3))`、`quic-loopback`、`quic-kestrel`；需使用含 HTTP/3 ILLink 修复的 `System.Net.Http.dll`（`6bfdb4d6...`）与 x86_64 `libmsquic.so` |
 | SslStream / X.509 / CRL / trust / TZDIR | **支持（bounded）** | V1：custom chain/TLS 1.3 正通过，self/expired/wrong_host 拒绝，good/revoked CRL 正确；stock 上自建 system-root 夹具预期为 `PartialChain`/TLS reject（私有根不在系统库）；`PROCDIAG`/`PROCBLOCK` 如实记录 |
 | MAUI 图形 / 输入 / a11y / 像素 / 子窗口事件 | **支持（bounded，多窗口除外）** | V3/V4：`state=drawn`、a11y `nodes=9`、`roles=button=1+group=5+text=2+textInput=1`、`announce=True`、`pixels:ok(fill=FF6B35FF,bg=FFFFFFFF)`、`display=1280x800@1.00`、tap/swipe/button/entry 通过；provider status=1；见下文多窗口限制 |
-| WebView（`HtmlWebViewSource` + HTTPS） | **支持（bounded；HTTPS 需公网）** | V7 外部补充探针：离线 `V7-HTML-OK` / `V7_offline_HtmlWebViewSource` 成功，随后 `https://example.com/` DOM title/href/正文读回成功，`offline=ok;https=ok`；2027-01-01 已将源码/构建/kit 模式固化到 `test/x64-probes/webview/`（本地构建 unsigned HAP 105,683,847 B、abc/payload 校验通过；本次未重跑设备），kit `webview` 模式单独运行，不属于离线 `all` |
+| WebView（`HtmlWebViewSource` + HTTPS） | **支持（bounded；HTTPS 需公网）** | V7 持久探针：2027-01-02 1.0.25 / Sdk 1.0.12 回归用 `test/x64-probes/webview/` 源码构建的 `x64hap-webview.hap` 在 stock VM 上离线 `V7-HTML-OK` / `V7_offline_HtmlWebViewSource` 成功，随后 `https://example.com/` DOM title/href/正文读回成功，`offline=ok;https=ok`，截图 `x64-v7-1.0.25-screen.png` 匹配并确认显示 example.com 页面；2027-01-01 历史 1.0.24 候选亦通过补充探针。kit `webview` 模式单独运行，不属于离线 `all` |
 | 公开网络 TLS / HTTP2 / HTTP3 / badssl 负向 | **9/9 PASS（独立 track）** | `PUBLICNET_RESULT ok passed=9 failed=0`；与离线基线分开记录，不修改 stock 系统证书/权限；见公网手册 |
 | 截屏 / layout 采集 | **可用（stock；视镜像而定）** | stock V0–V7：`uitest dumpLayout`、`uitest screenCap`、`snapshot_display` 三件套齐全（1280×800）；QEMU TCG 测试镜像上 `snapshot_display` 的 DMS/RS 失败属镜像限制，需测试服务权限的 `uitest` 路径可用 |
 | `createdump` / app-internal 转储 | **不支持（平台限制，见 §3.1）** | stock API 23：`/proc` `hidepid=invisible`、`dumpable=0`、`open(/proc/<pid>/mem)` ENOENT，`CREATEDUMP exit=255 exists=False`；不用 debug profile / `PR_SET_DUMPABLE` 绕过；fallback 为外部 glibc runner + hilog/host log |
@@ -134,6 +134,7 @@ x64 架构 porting 差异，无法通过照搬 arm64 的 ArkTS/managed 代码解
   `scripts/pack-x64-workload-assets.sh` 确定性生成）；frozen 11.0.2 发布后按确认时机合入
   `feature/openharmony*` 仍待定；
 - x64 产品发布/商店/签名策略与支持级别决策；
-- 2027-01-02 1.0.25/Sdk 1.0.12 回归的 x86 构建侧 provenance/HAP 二进制与 API22/23 构建
-  日志尚未随结果包归档（目标机侧证据已独立复核）；如需完整独立重算 V0 构建侧，应补传
-  `build/` 目录。
+- 2027-01-02 1.0.25/Sdk 1.0.12 完整提交的构建侧与目标机侧资料均已归档并独立复核；仅剩
+  本机 ARM64 `hap-sign-tool` 的 `verify-app` extension 兼容性限制（未本机重放签名校验，
+  由构建日志 `verify-app success`、目标机安装与 `verify-x64-haps.py` 交叉覆盖）。首次
+  NU1102 失败运行日志未随完整提交提供（成功重跑日志与对齐 targets 已提供）。
