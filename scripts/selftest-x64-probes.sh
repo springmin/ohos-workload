@@ -37,7 +37,7 @@ for rel in \
     webview/resources/rawfile/app.json; do
     if [ -f "$P/$rel" ]; then pass_ "x64 probe file present: $rel"; else fail_ "missing x64 probe file: $rel"; fi
 done
-for rel in kit/run-x64-probes.sh kit/collect-x64-results.sh kit/verify-x64-kit.sh kit/diagnose-entry-input.sh; do
+for rel in kit/run-x64-probes.sh kit/run-x64-regression.sh kit/collect-x64-results.sh kit/verify-x64-kit.sh kit/diagnose-entry-input.sh; do
     if sh -n "$P/$rel"; then pass_ "probe kit shell syntax: $rel"; else fail_ "probe kit shell syntax: $rel"; fi
 done
 for cert in custom-leaf.pem custom-leaf.key custom-root.pem system-leaf.pem system-root.pem self-signed.pem custom-expired.pem custom-wrong-host.pem revoc-root.pem revoc-good-leaf.pem revoc-good-leaf.key revoc-revoked-leaf.pem revoc-revoked-leaf.key revoc-good.crl revoc-revoked.crl; do
@@ -150,7 +150,10 @@ check_contains "$W/.github/workflows/ohos-dockerharmony-matrix.yml" "ohos-x64-pr
 check_contains "$P/kit/run-x64-probes.sh" "x64hap-webview-html-result.txt" "kit webview mode collects the offline HTML snapshot"check_contains "$P/kit/diagnose-entry-input.sh" "VARIANT=\"\${1:-inputtext}\"" "entry diagnostic selects inputtext/text variant"
 check_contains "$P/kit/diagnose-entry-input.sh" 'uiInput inputText "$ENTRY_X" "$ENTRY_Y" "$TEXT"' "entry diagnostic preserves baseline inputText path"
 check_contains "$P/kit/diagnose-entry-input.sh" 'uiInput text "$TEXT"' "entry diagnostic tests focused text path"
-check_contains "$P/kit/diagnose-entry-input.sh" "focus-keyboard.png" "entry diagnostic captures keyboard-visible screenshot"
+check_contains "$P/kit/diagnose-entry-input.sh" "focus-keyboard.png" "entry diagnostic captures keyboard-visible screenshot"check_contains "$P/kit/run-x64-regression.sh" 'ui inputText text x64probe' "regression driver uses focused text injection after entry-focus"
+check_not_contains "$P/kit/run-x64-regression.sh" 'ui inputText inputText' "regression driver avoids coordinate inputText soft-keyboard overlap"
+check_contains "$P/kit/run-x64-regression.sh" 'wait_entry_x64probe 45' "regression driver keeps exact entry-text verification"
+
 
 check_contains "$W/.github/workflows/ohos-workload-selftest.yml" "selftest-x64-probes.sh" "selftest workflow runs x64 probe contract"
 check_contains "$W/.github/workflows/ohos-workload-selftest.yml" "selftest-x64-workload-bundle.sh" "selftest workflow runs x64 workload bundle contract"

@@ -164,3 +164,9 @@ hilog > hilog-session.txt
   测试输入污染；不是产品 V3 功能回归。原始 KVM 回归的 V3 严格 FAIL 保留；后续完整
   V0–V7 需采用安全输入路径（focus 后 `uiInput text x64probe` 或确认坐标在键盘上方）
   在安静原生 KVM/bare-metal 复跑。
+- 2027-01-02 safe-input 驱动/overlay 已准备：仓库
+  `test/x64-probes/kit/run-x64-regression.sh`（仅把 Entry focus 后的输入改为
+  `uiInput text x64probe`），overlay 小包
+  `x64-kvm-safe-input-rerun-20270102.zip`（sha256 见归档 MANIFEST；应用到既有
+  `x64-kit-1.0.25` 副本，不改原归档/旧 kit）；配合安静原生 KVM/bare-metal
+  做完整 V0–V7 复跑。

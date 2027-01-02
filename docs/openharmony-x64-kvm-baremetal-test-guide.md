@@ -269,6 +269,10 @@ sh run-x64-regression.sh 2>&1 | tee /data/local/tmp/regression-1.0.25-run.log
   在坐标点击；若窗口原点变化使 Entry 屏幕坐标落入已弹出的软键盘区域，可能先注入额外
   字符（如 KVM 的 `3`）。Entry focus 后优先使用 `uitest uiInput text x64probe`，或确认
   Entry 坐标位于软键盘上方；参见 `docs/openharmony-x64-v3-entry-diagnostic.md`。
+- **safe-input 复跑 driver（2027-01-02）：** 仓库 `test/x64-probes/kit/run-x64-regression.sh`
+  已改为 focus 后 `uiInput text x64probe`；使用归档 `x64-kvm-safe-input-rerun-20270102.zip`
+  overlay 替换既有 kit 副本的 `run-x64-regression.sh` + `SHA256SUMS` 后
+  `sh verify-x64-kit.sh` 通过即可复跑（不改原归档 kit/旧 ZIP）。
 - **不要**在 soak 期间进行其他重负载测试/桌面操作；保持环境安静以便时序比较。
 
 ### 4.3 取回结果

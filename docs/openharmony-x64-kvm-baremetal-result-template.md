@@ -75,6 +75,8 @@
 
 - 目标机工作目录：`/data/local/tmp/x64-kit-1.0.25`
 - 执行命令：`sh run-x64-regression.sh 2>&1 | tee /data/local/tmp/regression-1.0.25-run.log`
+- 使用 safe-input overlay（`uiInput text x64probe`）：`[ ] 是` / `[ ] 否`
+- MAUI 窗口 origin（日志 `MAUI origin auto-detected from XComponent bounds: ...`）：
 - 开始时间 / 结束时间（含时区）：
 - 总耗时：
 - 末尾 `RC=`：___；`REGRESSION COMPLETE (V0-V7)`：`[ ] 是` / `[ ] 否`
@@ -97,7 +99,7 @@
 | V0 | 版本/哈希/权限/API 契约 | Sdk 1.0.12、host `466297ea...`、UI abc `0a72c956...`、`INTERNET`+`GET_NETWORK_INFO`、API22 fail/API23 pass（构建侧） | | `[ ] PASS` `[ ] FAIL` |
 | V1 | host/TZDIR/TLS | `X64_HAP_TLS_DIAG_RESULT ok`、`cultures=860`、custom TLS1.3、self/expired/wrong_host 拒绝、CRL good/revoked、`zones=419`、Berlin jan/jul、`CREATEDUMP exit=255 exists=False`、`PROCBLOCK dumpable_before=0` | | `[ ] PASS` `[ ] FAIL` |
 | V2 | ASP.NET Core loopback | 两次 `passed=23 failed=0`、`dp-persist=ok(new)`→`ok(reused)`、`https-h3`、`quic-loopback`、`quic-kestrel`、`run_app exited: 0` | | `[ ] PASS` `[ ] FAIL` |
-| V3 | MAUI 图形/a11y/输入 | `state=drawn`、`draws>=1`（历史 VMware 初始 6；KVM 可较少）、`nodes=9`、roles、`announce=True`、`pixels:ok(fill=FF6B35FF,bg=FFFFFFFF)`、`tapped`/`swiped:Left`/`button-clicked`/精确 `entry-text:x64probe`、最终 draws ___ | | `[ ] PASS` `[ ] FAIL` |
+| V3 | MAUI 图形/a11y/输入 | `state=drawn`、`draws>=1`（历史 VMware 初始 6；KVM 可较少）、`nodes=9`、roles、`announce=True`、`pixels:ok(fill=FF6B35FF,bg=FFFFFFFF)`、`tapped`/`swiped:Left`/`button-clicked`/精确 `entry-text:x64probe`（safe-input driver 使用 focus 后 `uiInput text x64probe`，窗口下移不应再导致 `3x64probe`）、最终 draws ___ | | `[ ] PASS` `[ ] FAIL` |
 | V4 | host a11y 策略 | `accessibility provider status=1` 与 per-window action listener（或明确 fail-closed） | | `[ ] PASS` `[ ] FAIL` |
 | V5 | 子窗口 guard | `subwindow-open:requested`→`returned`→`Failed:...code=801`（若平台行为不同，记录原文） | | `[ ] PASS` `[ ] FAIL` |
 | V6 | 采集/长稳 | 600 s soak、PID ___ 存活、draws ___、hilog ___ 行 fatal 0、capture 三件套 1280×800 + layout；`snapshot_display` 结果 | | `[ ] PASS` `[ ] FAIL` |

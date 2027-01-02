@@ -134,7 +134,7 @@ x64 架构 porting 差异，无法通过照搬 arm64 的 ArkTS/managed 代码解
 > `runtime-ohos/docs/plans/2027-01-02-ohos-x64-release-gates.md`；x64 仍为 bounded
 > feasibility，本轮未新增硬件/镜像测试。
 
-- bare-metal/KVM 或等价 x86_64 物理机时序/性能/长稳验证（KVM WSL2+Docker 轮次已完成；V3 `3x64probe` 已诊断为 `inputText` 坐标点击命中软键盘 `3` 的测试输入污染，但原轮严格 FAIL 保留；需用 focus 后 `uiInput text x64probe` 或安全坐标在安静原生 KVM 与 bare-metal 复跑完整 V0–V7，背景负载/嵌套与单次运行仍不能关闭性能门槛）；
+- bare-metal/KVM 或等价 x86_64 物理机时序/性能/长稳验证（KVM WSL2+Docker 轮次已完成；V3 `3x64probe` 已诊断为 `inputText` 坐标点击命中软键盘 `3` 的测试输入污染，但原轮严格 FAIL 保留；safe-input 驱动已准备：`test/x64-probes/kit/run-x64-regression.sh` + overlay `x64-kvm-safe-input-rerun-20270102.zip`；需在安静原生 KVM 与 bare-metal 复跑完整 V0–V7，背景负载/嵌套与单次运行仍不能关闭性能门槛）；
 - API 26 通用 OpenHarmony 7.0 x86_64 镜像上的构建/运行/平台限制复评（createdump、
   多窗口、API 23–26 映射）；
 - 官方/社区 x64 MAUI workload pack（`dotnet/maui#42384`）与正式 x64 bundle/feed/CI pin；

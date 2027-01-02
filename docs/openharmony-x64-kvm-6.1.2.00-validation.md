@@ -88,6 +88,9 @@ bare-metal 未执行。x64 仍为 bounded feasibility，不构成发布/GA 声�
    `docs/openharmony-x64-v3-entry-diagnostic.md`）。原轮次严格 FAIL 记录保留，不改为
    PASS；23 px 下移的具体窗口管理器触发序列未在诊断中独立复现（仅该触发条件仍属推断），
    完整复跑应使用 focus 后 `uiInput text x64probe` 或确认坐标位于软键盘上方。
+   新 safe-input 回归驱动已加入 `test/x64-probes/kit/run-x64-regression.sh`，对应
+   overlay 小包 `x64-kvm-safe-input-rerun-20270102.zip`（应用到既有 kit 副本，不改旧
+   归档）。
 
 本结果不改变 11.0.2 发布顺序与 x64 合并顺序；未修改任何代码、冻结/11.0.2/cleanup 分支或
 已交付 1.0.25 handoff ZIP（`9ff21909...`）。
