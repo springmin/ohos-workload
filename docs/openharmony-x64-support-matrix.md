@@ -13,6 +13,7 @@ KaihongOS `6.1.2.00` x86_64 / OpenHarmony 6.1.0.35 / API 23（VMware VM）。
 - `docs/openharmony-x64-kaihongos-vmware-physical-test-plan.md`（stock VMware/物理机手册）
 - `docs/openharmony-x64-vmware-public-network-9check.md`（独立公网能力 9 项检查）
 - `runtime-ohos/docs/plans/2026-12-24-ohos-x64-kaihongos-api-support-assessment.md`
+- `runtime-ohos/docs/plans/2027-01-02-ohos-x64-release-gates.md`（中期发布门槛与现状）
 - `runtime-ohos/docs/plans/2026-12-23-ohos-diagnostics-revalidation.md`（arm64 API 26 诊断矩阵）
 
 ## 1. 目标与版本契约
@@ -124,6 +125,10 @@ x64 架构 porting 差异，无法通过照搬 arm64 的 ArkTS/managed 代码解
   范围，不能与离线 V0–V6 基线混用；执行前确认授权与网络环境。
 
 ## 4. 尚未关闭的发布前门槛
+
+> 现状、阻塞与逐项验收标准见
+> `runtime-ohos/docs/plans/2027-01-02-ohos-x64-release-gates.md`；x64 仍为 bounded
+> feasibility，本轮未新增硬件/镜像测试。
 
 - bare-metal/KVM 或等价 x86_64 物理机时序/性能/长稳验证；
 - API 26 通用 OpenHarmony 7.0 x86_64 镜像上的构建/运行/平台限制复评（createdump、
