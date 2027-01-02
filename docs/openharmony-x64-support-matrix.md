@@ -10,6 +10,7 @@ KaihongOS `6.1.2.00` x86_64 / OpenHarmony 6.1.0.35 / API 23（VMware VM）。
 - `docs/12.0-openharmony-workload.md`（12.0 包、1.0.25/1.0.12 当前候选与 1.0.24/1.0.11 历史记录）
 - `docs/openharmony-x64-1.0.25-regression-validation.md`（2027-01-02 当前 1.0.25/1.0.12 V0–V7 结果与偏差）
 - `docs/openharmony-x64-kvm-6.1.2.00-validation.md`（2027-01-02 KVM WSL2+Docker 轮次：除 V3 entry 外 PASS，性能门槛未关闭）
+- `docs/openharmony-x64-kvm-safe-input-1.0.25-validation.md`（2027-01-02 safe-input overlay KVM 复跑：V0–V7 PASS；性能/bare-metal 最终门槛仍 OPEN）
 - `docs/openharmony-x64-v3-entry-diagnostic.md`（KVM V3 `3x64probe` 最小化排查操作单与诊断脚本）
 - `docs/openharmony-x64-1.0.11-regression-validation.md`（2027-01-01 历史 1.0.24/1.0.11 V0–V7 回归单与结果）
 - `docs/openharmony-x64-kvm-baremetal-test-guide.md`（KVM / bare-metal 操作手册与 1.0.25 kit）
@@ -59,14 +60,14 @@ ProcessFrameworkReferences;DesignTimeBuild;_GenerateRestoreGraph"`）：
 | NativeAOT | **已实测（bounded）** | 早期 stock KaihongOS 6.1.2.00 验证中 signed AOT HAP clean install/launch 通过（`dynamicCode=False`）；未纳入本次 1.0.11 V0–V7 重跑，保持为已记录能力、release gate 仍需复核 |
 | ASP.NET Core loopback / HTTP/2 / HTTP/3 / QUIC | **支持（bounded）** | V2 两次 `passed=23 failed=0`；`dp-persist` new→reused；`https-h3=ok(ok(http/3))`、`quic-loopback`、`quic-kestrel`；需使用含 HTTP/3 ILLink 修复的 `System.Net.Http.dll`（`6bfdb4d6...`）与 x86_64 `libmsquic.so` |
 | SslStream / X.509 / CRL / trust / TZDIR | **支持（bounded）** | V1：custom chain/TLS 1.3 正通过，self/expired/wrong_host 拒绝，good/revoked CRL 正确；stock 上自建 system-root 夹具预期为 `PartialChain`/TLS reject（私有根不在系统库）；`PROCDIAG`/`PROCBLOCK` 如实记录 |
-| MAUI 图形 / 输入 / a11y / 像素 / 子窗口事件 | **支持（bounded，多窗口除外）** | V3/V4：`state=drawn`、a11y `nodes=9`、`roles=button=1+group=5+text=2+textInput=1`、`announce=True`、`pixels:ok(fill=FF6B35FF,bg=FFFFFFFF)`、`display=1280x800@1.00`、tap/swipe/button/entry 通过；provider status=1；见下文多窗口限制。注：2027-01-02 KVM（WSL2+Docker）轮次 Entry 为 `3x64probe`（原轮严格 FAIL 保留）；后续诊断确认该 `3` 来自回归窗口下移 23 px 后 `uitest inputText` 坐标 (277,509) 点击命中软键盘键 `3`，默认窗口 (277,486) 下 `inputText`/`text` 均精确 `x64probe`，非产品逻辑回归；见 `docs/openharmony-x64-v3-entry-diagnostic.md` |
+| MAUI 图形 / 输入 / a11y / 像素 / 子窗口事件 | **支持（bounded，多窗口除外）** | V3/V4：`state=drawn`、a11y `nodes=9`、`roles=button=1+group=5+text=2+textInput=1`、`announce=True`、`pixels:ok(fill=FF6B35FF,bg=FFFFFFFF)`、`display=1280x800@1.00`、tap/swipe/button/entry 通过；provider status=1；见下文多窗口限制。注：2027-01-02 KVM（WSL2+Docker）旧轮 Entry 为 `3x64probe`（原轮严格 FAIL 保留）；诊断确认该 `3` 来自回归窗口下移 23 px 后 `uitest inputText` 坐标 (277,509) 点击命中软键盘键 `3`，默认窗口 (277,486) 下 `inputText`/`text` 均精确 `x64probe`，非产品逻辑回归；后续 safe-input overlay KVM 复跑 V3 精确 `entry-text:x64probe`（V0–V7 全 PASS） |
 | WebView（`HtmlWebViewSource` + HTTPS） | **支持（bounded；HTTPS 需公网）** | V7 持久探针：2027-01-02 1.0.25 / Sdk 1.0.12 回归用 `test/x64-probes/webview/` 源码构建的 `x64hap-webview.hap` 在 stock VM 上离线 `V7-HTML-OK` / `V7_offline_HtmlWebViewSource` 成功，随后 `https://example.com/` DOM title/href/正文读回成功，`offline=ok;https=ok`，截图 `x64-v7-1.0.25-screen.png` 匹配并确认显示 example.com 页面；2027-01-01 历史 1.0.24 候选亦通过补充探针。kit `webview` 模式单独运行，不属于离线 `all` |
 | 公开网络 TLS / HTTP2 / HTTP3 / badssl 负向 | **9/9 PASS（独立 track）** | `PUBLICNET_RESULT ok passed=9 failed=0`；与离线基线分开记录，不修改 stock 系统证书/权限；见公网手册 |
 | 截屏 / layout 采集 | **可用（stock；视镜像而定）** | stock V0–V7：`uitest dumpLayout`、`uitest screenCap`、`snapshot_display` 三件套齐全（1280×800）；QEMU TCG 测试镜像上 `snapshot_display` 的 DMS/RS 失败属镜像限制，需测试服务权限的 `uitest` 路径可用 |
 | `createdump` / app-internal 转储 | **不支持（平台限制，见 §3.1）** | stock API 23：`/proc` `hidepid=invisible`、`dumpable=0`、`open(/proc/<pid>/mem)` ENOENT，`CREATEDUMP exit=255 exists=False`；不用 debug profile / `PR_SET_DUMPABLE` 绕过；fallback 为外部 glibc runner + hilog/host log |
 | 多窗口 / 子窗口（`OpenWindow`/`createSubWindowWithOptions`） | **不支持（平台限制，fail-closed code=801，见 §3.2）** | KaihongOS 6.1 x86：`createSubWindowWithOptions` 返回 `undefined`、`window.findWindow` 失败 `1300002`；1.0.11 shell guard 返回 `subwindow:Failed:surface=:id=0:bounds=0x0:code=801`，主窗口/应用不崩溃 |
 | 外部 attach / EventPipe / diagnostics IPC | **不支持（与 arm64 相同边界）** | 无 diagnostics IPC socket；见 `runtime-ohos/docs/plans/2026-12-23-ohos-diagnostics-revalidation.md`；外部 glibc runner + hilog 为 fallback |
-| bare-metal / KVM 性能与时序 | **部分验证 / 未关闭** | 2027-01-02 KVM（WSL2 嵌套 + Docker QEMU，`-enable-kvm -cpu host` 非 TCG）6.1.2.00 轮：V0/V1/V2/V4/V5/V6/V7 PASS，V3 原轮严格 FAIL（`3x64probe`，已诊断根因为 `inputText` 坐标命中软键盘 `3` 键的测试输入污染）；墙钟 809 s vs VMware 766 s（+5.6%，其中约 45 s 为 entry 超时等待；背景负载/嵌套/单次，不能作性能结论）；bare-metal 未执行；需安全输入路径复跑完整 V0–V7；门槛仍 OPEN |
+| bare-metal / KVM 性能与时序 | **部分验证 / 未关闭（KVM 功能+长稳 PASS）** | 2027-01-02 safe-input overlay KVM（仍为 WSL2 嵌套 + Docker QEMU，`-enable-kvm -cpu host`）6.1.2.00 轮：**V0–V7 全部 PASS**，V3 精确 `entry-text:x64probe`；总耗时 **749 s vs VMware 766 s（-2.2%，在建议 <=5% 内）**；但宿主机存在 Lean `arm64-run` 背景任务（运行前 83% 单核、运行后 load 26.77）、单次运行、非安静原生 KVM/bare-metal，bare-metal 未执行；性能/时序最终确认仍 OPEN |
 | 官方/社区 x64 MAUI workload pack | **待外部评审（本地实验包可用）** | 本地 `maui-openharmony` 12.0.0-dev pack 可由 `scripts/make-maui-x64-workload-pack.py` 构建并 `UseMaui=true` 冒烟；正式 pack 依赖 `dotnet/maui#42384` API board 决策，不是官方包 |
 | x64 发布/商店/CI pin | **未发布** | 未发 release/tag、未改 11.0.2 冻结分支；x64 正式资产 set 2 与 bundle workflow 输入已准备，发布需确认 |
 
@@ -134,7 +135,7 @@ x64 架构 porting 差异，无法通过照搬 arm64 的 ArkTS/managed 代码解
 > `runtime-ohos/docs/plans/2027-01-02-ohos-x64-release-gates.md`；x64 仍为 bounded
 > feasibility，本轮未新增硬件/镜像测试。
 
-- bare-metal/KVM 或等价 x86_64 物理机时序/性能/长稳验证（KVM WSL2+Docker 轮次已完成；V3 `3x64probe` 已诊断为 `inputText` 坐标点击命中软键盘 `3` 的测试输入污染，但原轮严格 FAIL 保留；safe-input 驱动已准备：`test/x64-probes/kit/run-x64-regression.sh` + overlay `x64-kvm-safe-input-rerun-20270102.zip`；需在安静原生 KVM 与 bare-metal 复跑完整 V0–V7，背景负载/嵌套与单次运行仍不能关闭性能门槛）；
+- bare-metal/KVM 或等价 x86_64 物理机时序/性能/长稳验证（safe-input overlay KVM WSL2+Docker 复跑已 **V0–V7 PASS**、749 s/-2.2%；但宿主机背景 Lean 负载、WSL2 嵌套/Docker、单次运行，且 bare-metal 未执行；需在安静原生 KVM 与 bare-metal 复跑最终确认性能/时序与 bare-metal）；
 - API 26 通用 OpenHarmony 7.0 x86_64 镜像上的构建/运行/平台限制复评（createdump、
   多窗口、API 23–26 映射）；
 - 官方/社区 x64 MAUI workload pack（`dotnet/maui#42384`）与正式 x64 bundle/feed/CI pin；

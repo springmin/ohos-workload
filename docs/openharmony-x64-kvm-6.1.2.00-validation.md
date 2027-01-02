@@ -4,7 +4,11 @@
 **V0、V1、V2、V4、V5、V6、V7 PASS；V3 严格判据 FAIL（Entry 文本为 `3x64probe`）**。
 2027-01-02 诊断已确认 `3` 是测试输入坐标点击命中软键盘 `3` 键造成的污染（见
 `docs/openharmony-x64-v3-entry-diagnostic.md`），不是产品逻辑回归；原轮次严格 FAIL
-记录保留，完整复跑需改用安全输入路径。
+记录保留，完整复跑需改用安全输入路径。后续 safe-input overlay 复跑结果见
+`docs/openharmony-x64-kvm-safe-input-1.0.25-validation.md`：KVM（WSL2+Docker）轮次
+**V0–V7 全部 PASS**，V3 精确 `entry-text:x64probe`，749 s vs 766 s（-2.2%），但
+WSL2 嵌套/Docker/背景负载/单次/无 bare-metal，门槛 1 仍待安静原生 KVM 与 bare-metal
+最终确认。
 KVM 硬件加速已确认（`-enable-kvm -cpu host`），但环境是 **WSL2 嵌套虚拟化 + Docker
 容器内 QEMU**，不是原生 Linux KVM 宿主机，也不是 bare-metal。性能/时序门槛未关闭；
 bare-metal 未执行。x64 仍为 bounded feasibility，不构成发布/GA 声明。

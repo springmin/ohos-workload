@@ -272,7 +272,10 @@ sh run-x64-regression.sh 2>&1 | tee /data/local/tmp/regression-1.0.25-run.log
 - **safe-input 复跑 driver（2027-01-02）：** 仓库 `test/x64-probes/kit/run-x64-regression.sh`
   已改为 focus 后 `uiInput text x64probe`；使用归档 `x64-kvm-safe-input-rerun-20270102.zip`
   overlay 替换既有 kit 副本的 `run-x64-regression.sh` + `SHA256SUMS` 后
-  `sh verify-x64-kit.sh` 通过即可复跑（不改原归档 kit/旧 ZIP）。
+  `sh verify-x64-kit.sh` 通过即可复跑（不改原归档 kit/旧 ZIP）。2027-01-02 safe-input
+  overlay KVM（WSL2+Docker）复跑已 V0–V7 PASS（749 s vs 766 s，-2.2%）；最终性能/
+  bare-metal 确认仍需安静原生 KVM 或 bare-metal，见
+  `docs/openharmony-x64-kvm-safe-input-1.0.25-validation.md`。
 - **不要**在 soak 期间进行其他重负载测试/桌面操作；保持环境安静以便时序比较。
 
 ### 4.3 取回结果

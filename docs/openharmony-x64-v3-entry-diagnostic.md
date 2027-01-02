@@ -169,4 +169,6 @@ hilog > hilog-session.txt
   `uiInput text x64probe`），overlay 小包
   `x64-kvm-safe-input-rerun-20270102.zip`（sha256 见归档 MANIFEST；应用到既有
   `x64-kit-1.0.25` 副本，不改原归档/旧 kit）；配合安静原生 KVM/bare-metal
-  做完整 V0–V7 复跑。
+  做完整 V0–V7 复跑。2027-01-02 后续 safe-input overlay KVM 复跑 V0–V7 全 PASS、
+  V3 精确 `entry-text:x64probe`（749 s vs 766 s，-2.2%），但环境仍为 WSL2+Docker/背景
+  负载/单次，bare-metal 未执行；见 `docs/openharmony-x64-kvm-safe-input-1.0.25-validation.md`。
