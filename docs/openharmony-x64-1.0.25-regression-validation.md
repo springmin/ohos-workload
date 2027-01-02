@@ -95,6 +95,28 @@
    procfs/hidepid/dumpable=0 失败（`exit=255`），多窗口仍受控返回 `code=801`；见
    `docs/openharmony-x64-support-matrix.md`。
 
+## 4. 后续 handoff 脚本修复的端到端本地验证（2027-01-02）
+
+- 修复后的仓库源脚本 `scripts/build-x64-probes-1.0.12.sh`（`ohos-workload@b21d838`，
+  sha256 `d3806e32ff15a95812440ff1c31aa4590c24e9e7e6da7ccf912e9bc457ad325b`）在完整
+  handoff 布局、隔离临时 SDK 副本（SDK `12.0.100`）与 OpenHarmony SDK 26.0.0.38
+  toolchain 上完整重跑成功（约 108 s）。
+- 环境说明：当前设备主机缺少 `/usr/share/zoneinfo`，因此 `X64_TZDATA_DIR` 使用从归档
+  x86 构建 `x64hap-tlsdiag.hap` 的 `resources/rawfile/tzdata.zip` 解出的 506 条目
+  tzdata 树（含 `UTC`/`Etc/UTC`/`Europe/Berlin`）；本机运行 .NET muxer 使用
+  `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`（主机系统 ICU 符号缺失）。
+- 结果：契约临时项目生成的 `Directory.Build.targets`（sha256 `f3eb17b9...`）与 x86
+  回归的 `build/dir-runtime-align.targets` 字节一致；API22 x64 `requires API 23 or later`
+  失败，API23 x64 `Build succeeded. 0 Warning(s) 0 Error(s)`（无 `NU1102`）；4 个 HAP
+  完成构建/签名并通过 `verify-x64-haps.py` 与 `verify-x64-kit.sh`，日志记录 4 次
+  `verify-app success`。本地新签名 HAP 哈希与 x86 kit 不同属预期（签名/时间差异）。
+- 证据目录：
+  `/storage/Users/currentUser/ohos-evidence/openharmony-workload-1.0.25-1.0.12-20270101/evidence/handoff-script-fix-validation-20270102/`
+  （`VALIDATION.md`、`build-validation.log` sha256 `2fb5b789...`、provenance
+  `357a7e70...`、契约 logs/targets、kit SHA256SUMS 与 `SHA256SUMS`）。已交付
+  `x64-regression-handoff-1.0.25.zip`（`9ff21909...`）未修改。
+
 本结果使 1.0.25 / Sdk 1.0.12 候选具备与 1.0.24/1.0.11 历史候选同等的 stock VM V0–V7
 bounded feasibility 记录；bare-metal/KVM 时序、API 26 通用 x64 镜像、官方/社区 x64 MAUI
-workload pack、11.0.2 主发布线仍独立推进；未发布 workload release/tag、未改 CI pin。
+workload pack 仍待关闭（见 `2027-01-02-ohos-x64-release-gates.md`）；11.0.2 主发布线独立
+推进；未发布 workload release/tag、未改 CI pin。

@@ -155,7 +155,8 @@ temporary API22/API23 contract projects (`Directory.Build.targets`) and unsets
 any inherited `DirectoryBuildTargetsPath`, so stock Linux SDK hosts do not need
 an external workaround. The already-delivered 2027-01-01 1.0.25 handoff ZIP
 (sha256 `9ff21909e4b22599ff397c11377d5bf5a8f015136278ab5a11d22852c0355306`)
-is intentionally unchanged.
+is intentionally unchanged. The fixed script completed an end-to-end local rehearsal on
+2027-01-02 (API22 fail/API23 pass, four HAPs built/signed/verified, kit self-check).
 
 ### CI build gate
 
