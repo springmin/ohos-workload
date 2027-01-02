@@ -10,6 +10,8 @@ KaihongOS `6.1.2.00` x86_64 / OpenHarmony 6.1.0.35 / API 23（VMware VM）。
 - `docs/12.0-openharmony-workload.md`（12.0 包、1.0.25/1.0.12 当前候选与 1.0.24/1.0.11 历史记录）
 - `docs/openharmony-x64-1.0.25-regression-validation.md`（2027-01-02 当前 1.0.25/1.0.12 V0–V7 结果与偏差）
 - `docs/openharmony-x64-1.0.11-regression-validation.md`（2027-01-01 历史 1.0.24/1.0.11 V0–V7 回归单与结果）
+- `docs/openharmony-x64-kvm-baremetal-test-guide.md`（KVM / bare-metal 操作手册与 1.0.25 kit）
+- `docs/openharmony-x64-kvm-baremetal-result-template.md`（KVM / bare-metal 结果回传模板）
 - `docs/openharmony-x64-kaihongos-vmware-physical-test-plan.md`（stock VMware/物理机手册）
 - `docs/openharmony-x64-vmware-public-network-9check.md`（独立公网能力 9 项检查）
 - `runtime-ohos/docs/plans/2026-12-24-ohos-x64-kaihongos-api-support-assessment.md`
