@@ -148,6 +148,15 @@ runtime-pack versions to the workload's `12.0.0-dev` packs when building on a
 stock Linux x64 .NET 12 SDK (the OpenHarmony SDK already carries matching
 versions).
 
+For future x64 handoff builds, the repository copy
+`scripts/build-x64-probes-1.0.12.sh` embeds the same
+`KnownFrameworkReference` runtime-pack version alignment directly into the
+temporary API22/API23 contract projects (`Directory.Build.targets`) and unsets
+any inherited `DirectoryBuildTargetsPath`, so stock Linux SDK hosts do not need
+an external workaround. The already-delivered 2027-01-01 1.0.25 handoff ZIP
+(sha256 `9ff21909e4b22599ff397c11377d5bf5a8f015136278ab5a11d22852c0355306`)
+is intentionally unchanged.
+
 ### CI build gate
 
 `.github/workflows/ohos-dockerharmony-matrix.yml` has an `x64-probe-build` job

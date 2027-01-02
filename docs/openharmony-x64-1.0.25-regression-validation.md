@@ -66,8 +66,10 @@
    `KnownFrameworkReference` 版本对齐文件后重跑通过，未修改候选 bundle、Sdk nupkg、probe
    源码或签名材料。回传 `build/build-1.0.25.log` 为成功重跑后的日志（未含首次失败 NU1102
    栈）；`build/dir-runtime-align.targets` 与 handoff `Directory.Build.targets` 的对齐
-   ItemGroup 语义一致。**后续 handoff 构建脚本应把版本对齐 targets 直接放入契约临时项目**，
-   避免依赖外部环境变量。
+   ItemGroup 语义一致。后续 handoff 源脚本已在仓库
+   `scripts/build-x64-probes-1.0.12.sh` 中修复：临时 API22/API23 契约目录直接生成
+   `Directory.Build.targets` 并 unset 继承的 `DirectoryBuildTargetsPath`，不再依赖外部
+   环境变量；已交付的 1.0.25 handoff ZIP（`9ff21909...`）保持不变。
 2. **root-tap 自动重试一次**：`uiInput root-tap` 首次返回 `No Error`，但 25 秒内未观察到
    `tapped`；脚本自动重试后成功记录 `tapped`；其余输入首次成功。最终结果包含完整交互
    事件，属输入时序偏差。

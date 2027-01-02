@@ -132,6 +132,16 @@ check_contains "$P/build-probes.sh" "X64_ARKTS_SHELL_ABC" "build-probes supports
 check_contains "$P/build-probes.sh" "OpenHarmonyArktsModulesAbc" "build-probes passes explicit shell abc override to packaging"
 check_contains "$P/web-full/x64hap-webfull.csproj" "X64MsquicLib" "web-full stages optional libmsquic.so into publish"
 check_contains "$P/build-probes.sh" "OpenHarmonyCaBundle" "build-probes wires tls-diag custom CA fixture"
+S="$W/scripts/build-x64-probes-1.0.12.sh"
+if [ -f "$S" ]; then pass_ "future handoff build script present: scripts/build-x64-probes-1.0.12.sh"; else fail_ "missing future handoff build script: scripts/build-x64-probes-1.0.12.sh"; fi
+if sh -n "$S"; then pass_ "future handoff build script shell syntax"; else fail_ "future handoff build script shell syntax"; fi
+check_contains "$S" 'cat > "$CONTRACT/Directory.Build.targets"' "future handoff contract fixture embeds Directory.Build.targets"
+check_contains "$S" 'unset DirectoryBuildTargetsPath' "future handoff contract fixture ignores inherited DirectoryBuildTargetsPath"
+check_contains "$S" 'KnownFrameworkReference Update="Microsoft.NETCore.App"' "future handoff contract fixture aligns Microsoft.NETCore.App runtime pack version"
+check_contains "$S" 'KnownFrameworkReference Update="Microsoft.AspNetCore.App"' "future handoff contract fixture aligns Microsoft.AspNetCore.App runtime pack version"
+check_contains "$S" 'OpenHarmonyNetCoreRuntimePackVersion' "future handoff contract fixture uses workload CoreCLR runtime version property"
+check_contains "$S" 'OpenHarmonyAspNetCoreRuntimePackVersion' "future handoff contract fixture uses workload ASP.NET Core runtime version property"
+check_not_contains "$S" '-p:DirectoryBuildTargetsPath' "future handoff contract fixture does not require external DirectoryBuildTargetsPath"
 check_contains "$P/build-probes.sh" "OpenHarmonyTzDataDir" "build-probes supports tzdata probe option"
 check_contains "$W/.github/workflows/ohos-dockerharmony-matrix.yml" "x64 probe HAP build gate" "matrix workflow defines the x64 probe HAP build gate"
 check_contains "$W/.github/workflows/ohos-dockerharmony-matrix.yml" "OpenHarmony 7.0 public SDK x64 packaging toolchain" "x64 probe build gate installs the native x64 packaging toolchain"
