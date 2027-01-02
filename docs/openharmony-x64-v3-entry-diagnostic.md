@@ -1,5 +1,15 @@
 # KVM V3 `entry-text:3x64probe` 最小化排查操作单
 
+> **2027-01-02 诊断结果（已回传，已确认）：** 变体 A（默认窗口 origin 211,146，
+> Entry 屏幕 277,486）与变体 B（`uiInput text`）均得到精确 `entry-text:x64probe`；
+> `focus-keyboard.png` 显示软键盘数字键 `3` 区域约 x=263..383、y=488..519，回归轮
+> Entry 坐标 (277,509) 落在键区内，诊断坐标 (277,486) 在键盘上方。根因确认是
+> `uitest inputText <x> <y>` 坐标点击命中软键盘 `3` 键，不是 MAUI 产品逻辑/ISO/IME/
+> QEMU 输入设备问题。发现 23 px 窗口下移的具体触发序列未在诊断中复现（默认窗口位置
+> 返回 211,146），仅该触发条件仍属推断。原始 KVM 回归 V3 严格 FAIL 记录保留；需用
+> 安全输入路径（focus 后 `uiInput text x64probe` 或确认坐标在键盘上方）在安静原生 KVM/
+> bare-metal 完整复跑 V0–V7。详见 `.../evidence/x64-v3-entry-diagnostic-20270102/VERIFICATION.md`。
+
 **日期：** 2027-01-02
 **目的：** 针对 2027-01-02 KVM（WSL2 嵌套 + Docker QEMU）回归中两轮复现的
 `entry-text:3x64probe`（严格期望 `entry-text:x64probe`）做最小化定位。只跑 MAUI Entry
@@ -135,3 +145,22 @@ hilog > hilog-session.txt
 
 回传目录建议命名 `x64-v3-entry-diag-<env>-<yyyymmdd>/`，附 `SHA256SUMS` 与简短结论表
 （A/B/设备变体各自结果）。
+
+## 6. 2027-01-02 诊断结果摘要
+
+- 回传 ZIP `x64-v3-entry-diag-kvm-20270102.zip`（6,849,412 B，sha256
+  `28e92458d3235dbbf3179b1b7eead80d238309231d73aac49db02b47a2fa241b`；内部
+  `SHA256SUMS` 61 项通过）。
+- 环境：同一 WSL2 嵌套 KVM + Docker QEMU、官方 6.1.2.00 ISO、`uitest 6.0.2.3`
+  （sha256 `a3b47a94...`），未切换 QEMU 输入设备。
+- 诊断默认窗口 origin `[211,146]`，Entry 屏幕 (277,486)：
+  - A `inputtext`：精确 `entry-text:x` → … → `entry-text:x64probe`，layout TextInput
+    `x64probe`，hilog 首键为 keyCode=2040 (x)，无前导 `textChange: text=3`；
+  - B `text`：同样精确 `x64probe`，无前导 `3`。
+- 原始 `focus-keyboard.png` 已查看：软键盘数字行可见，键 `3` 约 x=263..383、
+  y=488..519；回归坐标 (277,509) 位于键区内，诊断坐标 (277,486) 在数字键上方；
+  `focus-keyboard-annotated.png` 红/蓝点与原始截图一致。
+- 结论：`3` 是回归轮窗口下移 23 px 后 `inputText` 坐标点击命中软键盘 `3` 键造成的
+  测试输入污染；不是产品 V3 功能回归。原始 KVM 回归的 V3 严格 FAIL 保留；后续完整
+  V0–V7 需采用安全输入路径（focus 后 `uiInput text x64probe` 或确认坐标在键盘上方）
+  在安静原生 KVM/bare-metal 复跑。

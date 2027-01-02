@@ -265,6 +265,10 @@ sh run-x64-regression.sh 2>&1 | tee /data/local/tmp/regression-1.0.25-run.log
   `/data/local/tmp/x64-kit-results-<timestamp>.tar.gz`。
 - 如自动交互某一步未命中，按脚本打印的 WARN/提示使用 `run-x64-probes.sh maui-collect`、
   `capture` 等补采集，并在模板记录偏差；不要伪造结果。
+- **软键盘坐标提示（2027-01-02 诊断）：** `uitest uiInput inputText <x> <y> <text>` 会先
+  在坐标点击；若窗口原点变化使 Entry 屏幕坐标落入已弹出的软键盘区域，可能先注入额外
+  字符（如 KVM 的 `3`）。Entry focus 后优先使用 `uitest uiInput text x64probe`，或确认
+  Entry 坐标位于软键盘上方；参见 `docs/openharmony-x64-v3-entry-diagnostic.md`。
 - **不要**在 soak 期间进行其他重负载测试/桌面操作；保持环境安静以便时序比较。
 
 ### 4.3 取回结果
