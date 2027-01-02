@@ -2,11 +2,12 @@
 
 > **2027-01-01 后续更新：** 本文记录历史候选 `1.0.24` / Sdk `1.0.11`（bundle
 > `f8c5b334...`，Sdk nupkg `23eef502...`）的 V0–V7 设备回归证据。包含 x64 API<23
-> fail-closed 的重建候选已升版为 workoad manifest `1.0.25` / Sdk `1.0.12`
+> fail-closed 的重建候选已升版为 workload manifest `1.0.25` / Sdk `1.0.12`
 > （bundle `cc04d93d...`，Sdk nupkg `eb250114...`），已通过
 > `verify-x64-workload-bundle.sh --require-x64`、安装升级（1.0.24/1.0.11 ->
-> 1.0.25/1.0.12）与 API 22 失败/API 23 成功构建验证；尚未做 stock VM 设备回归，
-> 详见 `docs/12.0-openharmony-workload.md` 与 `docs/openharmony-x64-support-matrix.md`。
+> 1.0.25/1.0.12）与 API 22 失败/API 23 成功构建验证，并于 2027-01-02 在 stock
+> KaihongOS 6.1.2.00 x86_64/API 23 VM 完成 **V0–V7 PASS**（结果包 `14e5a361...`、
+> 报告 `a7565859...`）；详见 `docs/openharmony-x64-1.0.25-regression-validation.md`。
 
 **状态：** 已完成 — 2027-01-01 x86_64 / KaihongOS 6.1.2.00 VMware handoff 补跑，
 **V0–V7 全部 PASS**（V7 为可选补充项；结果与证据见第 6 节）。

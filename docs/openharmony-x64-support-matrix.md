@@ -8,7 +8,8 @@ KaihongOS `6.1.2.00` x86_64 / OpenHarmony 6.1.0.35 / API 23（VMware VM）。
 关联文档：
 
 - `docs/12.0-openharmony-workload.md`（12.0 包、1.0.25/1.0.12 当前候选与 1.0.24/1.0.11 历史记录）
-- `docs/openharmony-x64-1.0.11-regression-validation.md`（2027-01-01 V0–V7 回归单与结果）
+- `docs/openharmony-x64-1.0.25-regression-validation.md`（2027-01-02 当前 1.0.25/1.0.12 V0–V7 结果与偏差）
+- `docs/openharmony-x64-1.0.11-regression-validation.md`（2027-01-01 历史 1.0.24/1.0.11 V0–V7 回归单与结果）
 - `docs/openharmony-x64-kaihongos-vmware-physical-test-plan.md`（stock VMware/物理机手册）
 - `docs/openharmony-x64-vmware-public-network-9check.md`（独立公网能力 9 项检查）
 - `runtime-ohos/docs/plans/2026-12-24-ohos-x64-kaihongos-api-support-assessment.md`
@@ -48,7 +49,7 @@ ProcessFrameworkReferences;DesignTimeBuild;_GenerateRestoreGraph"`）：
 
 | 能力 | 状态 | 边界 / 证据 |
 | --- | --- | --- |
-| Sdk/workload 安装、x64 host/ICU/TZDIR、HAP 打包签名 | **支持（bounded）** | 当前重建候选 bundle `cc04d93d...`（1.0.25）/ Sdk `1.0.12` nupkg `eb250114...`，`verify-x64-workload-bundle.sh --require-x64` PASS；V0–V7 设备证据见 1.0.24 / Sdk `1.0.11` 历史回归单（bundle `f8c5b334...`），host `466297ea...` / UI abc `0a72c956...` / headless `51ebc414...` 未变；`GET_NETWORK_INFO` + `INTERNET` 已验证 |
+| Sdk/workload 安装、x64 host/ICU/TZDIR、HAP 打包签名 | **支持（bounded）** | 当前候选 bundle `cc04d93d...`（1.0.25）/ Sdk `1.0.12` nupkg `eb250114...` 已于 2027-01-02 在 stock KaihongOS 6.1.2.00 x86_64/API 23 VM 完成 **V0–V7 PASS**（结果包 `14e5a361...`、报告 `a7565859...`、证据归档 `evidence/x64-1.0.25-regression-20270102.tar.gz`，见 `docs/openharmony-x64-1.0.25-regression-validation.md`）；`verify-x64-workload-bundle.sh --require-x64` PASS；历史 1.0.24/1.0.11 证据仍保留。host `466297ea...` / UI abc `0a72c956...` / headless `51ebc414...`、`GET_NETWORK_INFO` + `INTERNET` 已验证 |
 | JIT 运行时（CoreCLR/JIT/GC/BCL） | **支持（bounded）** | V1/V2/V3 运行、TZDIR/Berlin `zones=419`、ASP.NET/MAUI 探针均通过；260+ 项 API 构建由既有自测与 V0 覆盖 |
 | NativeAOT | **已实测（bounded）** | 早期 stock KaihongOS 6.1.2.00 验证中 signed AOT HAP clean install/launch 通过（`dynamicCode=False`）；未纳入本次 1.0.11 V0–V7 重跑，保持为已记录能力、release gate 仍需复核 |
 | ASP.NET Core loopback / HTTP/2 / HTTP/3 / QUIC | **支持（bounded）** | V2 两次 `passed=23 failed=0`；`dp-persist` new→reused；`https-h3=ok(ok(http/3))`、`quic-loopback`、`quic-kestrel`；需使用含 HTTP/3 ILLink 修复的 `System.Net.Http.dll`（`6bfdb4d6...`）与 x86_64 `libmsquic.so` |
@@ -132,4 +133,7 @@ x64 架构 porting 差异，无法通过照搬 arm64 的 ArkTS/managed 代码解
   （`ohos-x64-workload-assets-2.tar.gz` sha256 `60fbd610...` + `SHA256SUMS`，由
   `scripts/pack-x64-workload-assets.sh` 确定性生成）；frozen 11.0.2 发布后按确认时机合入
   `feature/openharmony*` 仍待定；
-- x64 产品发布/商店/签名策略与支持级别决策。
+- x64 产品发布/商店/签名策略与支持级别决策；
+- 2027-01-02 1.0.25/Sdk 1.0.12 回归的 x86 构建侧 provenance/HAP 二进制与 API22/23 构建
+  日志尚未随结果包归档（目标机侧证据已独立复核）；如需完整独立重算 V0 构建侧，应补传
+  `build/` 目录。
