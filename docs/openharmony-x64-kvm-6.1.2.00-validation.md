@@ -79,6 +79,9 @@ bare-metal 未执行。x64 仍为 bounded feasibility，不构成发布/GA 声�
    锁屏错误文本。
 4. KVM 为 WSL2 嵌套 + Docker，不是原生 Linux KVM 或 bare-metal。
 5. V3 `entry-text:3x64probe` 根因待排查，严格判据记 FAIL，不得改写为 PASS。
+   最小化排查操作单与脚本见 `docs/openharmony-x64-v3-entry-diagnostic.md` 与
+   `test/x64-probes/kit/diagnose-entry-input.sh`（原始 hilog 显示 `textChange: text=3`
+   出现在首个物理 `keyDown x` 之前，优先验证 `inputText` 坐标点击与软键盘重叠假说）。
 
 本结果不改变 11.0.2 发布顺序与 x64 合并顺序；未修改任何代码、冻结/11.0.2/cleanup 分支或
 已交付 1.0.25 handoff ZIP（`9ff21909...`）。
